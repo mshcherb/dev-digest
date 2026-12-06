@@ -38,7 +38,7 @@ export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
     id: row.id,
     severity: row.severity as Finding['severity'],
     category: row.category as Finding['category'],
-    title: row.title.trim(),
+    title: row.title,
     file: row.file,
     start_line: row.startLine,
     end_line: row.endLine,
