@@ -34,5 +34,32 @@
     "usedBy": "Used by {agents} agents · {skills} skills",
     "loading": "Loading document…",
     "loadError": "Couldn’t load this document."
+  },
+  "attachments": {
+    "title": "Project context",
+    "badge": "{attached} of {total} attached",
+    "filterPlaceholder": "Filter documents by path",
+    "orderHint": "Attached documents enter the prompt in this order. Drag the handle or press Alt+Up / Alt+Down to reorder.",
+    "total": "≈ {count} tokens",
+    "softCap": "over 4K soft cap",
+    "preview": "Preview",
+    "previewPath": "Preview {path}",
+    "attach": "Attach",
+    "attached": "Attached",
+    "detach": "Detach",
+    "detachPath": "Detach {path}",
+    "missing": "missing",
+    "reorder": "Reorder {path}",
+    "moved": "{path} moved to position {position}",
+    "noMatch": "No document matches the filter.",
+    "empty": "No project documents were found in this repository.",
+    "fromSkills": "From skills",
+    "fromSkill": "from {skill}",
+    "inheritHint": "These documents come from the skills linked to this agent. Change them on the skill.",
+    "noRepo": "Select a repository to attach its documents",
+    "pickRepo": "Repository",
+    "loadError": "The documents could not be loaded.",
+    "serializesAs": "Serializes as",
+    "skillInherit": "Any agent using this skill inherits these documents."
   }
 }
