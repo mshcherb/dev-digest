@@ -129,6 +129,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the app reserves `.claude/` (agents, hooks, settings) to the session that owns the folder.
 **Do instead:** plan agent, hook and settings changes for the owning (dispatcher) session; a side session writes the new files and a `git apply`-able patch into its evidence folder, checks it with `git apply --check` and runs hook tests on a scratch copy of `.claude/`.
 
+### 2026-12-07 — Claude Code session logs: count usage per message id, find launches anywhere in the file
+**Where:** `.claude/skills/workflow-retro/scripts/lib.mjs:69` (`analyzeRecords`), `.claude/skills/workflow-retro/scripts/lib.mjs:212` (`launchedBy`), `.claude/skills/workflow-retro/scripts/retro.mjs:116` (`nestedSpawn`)
+**Symptom:** summing `message.usage` over assistant records nearly doubled the tokens (stage 2: 257 records, 138 requests); taking `derived-from` from the first line missed most launched sessions, and a "btw" chat was counted with a copy of its parent's history; nested subagents had no description.
+**Cause:** (Claude Code 2.1.335) streaming writes one record per content block with the same `message.id` and usage; `derived-from` records sit anywhere and list several relations (`fork`, `compact`, `clear`, `resume`, `launch` with `started`), and a btw fork has both `fork` and `launch`; `subagents/agent-*.meta.json` of depth 2+ has `parentAgentId` but no `toolUseId`, and a skill with a forked context (e.g. `code-review`) spawns one from a `Skill` call; an Agent result's `totalTokens` is the last request's size, not the subagent's total.
+**Do instead:** dedupe requests by `message.id` (also across logs), take `via: launch` whose `started` is the file's own id and skip it when the same parent is a `fork`, match nested agents to the parent's last Agent/Skill call before their start, and use `retro.mjs` instead of reading the jsonl by hand.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

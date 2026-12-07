@@ -31,7 +31,9 @@ main session through subagents and stops only at its gate, at disputed findings 
 Cheap defaults: no `test-writer` (the implementer writes the plan's tests) and one final `plan-verifier` pass;
 `--with-tests` and `--verify-early` turn them on. The optional `/sdd` ([skill](../skills/sdd/SKILL.md)) chains
 the spec and plan stages in front of `/run-plan`. Both are user-only. Run state and logs:
-`.claude/agent-runs/<slug>/`.
+`.claude/agent-runs/<slug>/`. After a full run the user may type `/workflow-retro` (add `deep` for exact usage of
+subagents and launched sessions from the logs, [skill](../skills/workflow-retro/SKILL.md)); it appends one row to
+`docs/retros/ledger.md`. No skill, agent or hook starts it.
 Each feature, of one package or several, gets one folder at the repository root, `specs/<YYYY-MM-DD>-<feature>/`,
 holding `spec.md`, `plan.md` and `verification.md`; all three are committed, the spec and the plan before any
 code. Package `specs/` folders keep only older specs. This repository realises it like this:
@@ -68,7 +70,7 @@ task ──> brainstorm  (optional, only when real options exist) ──> Option
                         v
            plan-verifier (final, on the committed HEAD) ──> <feature folder>/verification.md → commit
                         v
-           doc-writer ──> user runs /pr-self-review ──> workflow-retro
+           doc-writer ──> user runs /pr-self-review ──> user runs /workflow-retro [deep] ──> docs/retros/ledger.md
 ```
 
 In the lab, `test-writer` runs beside the architecture review; here it writes into the shared tree, so it runs before the evidence pack, and `security-reviewer` joins only when the diff touches an attack surface.
