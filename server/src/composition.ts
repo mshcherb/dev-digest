@@ -13,6 +13,7 @@ import type { Container } from './platform/container.js';
 import type { Logger } from './kernel/ports.js';
 import { createConventionsModule } from './modules/conventions/index.js';
 import { createBlastModule } from './modules/blast/index.js';
+import { createProjectContextModule } from './modules/project-context/index.js';
 import { createIntentModule } from './modules/intent/index.js';
 import { createSettingsModule } from './modules/settings/index.js';
 import { createSkillsModule } from './modules/skills/index.js';
@@ -80,6 +81,14 @@ export function composeModules(
     github: () => container.github(),
     logger,
   });
+  const projectContext = createProjectContextModule({
+    db: container.db,
+    repos: repos.facade,
+    agents: agents.facade,
+    skills: skills.facade,
+    clones: container.git,
+    tokenizer: container.tokenizer,
+  });
   const reviews = createReviewsModule({
     runtime: container,
     agents: agents.facade,
@@ -99,6 +108,7 @@ export function composeModules(
       createWorkspaceModule().routes,
       agents.routes,
       skills.routes,
+      projectContext.routes,
       reviews.routes,
       intent.routes,
       repoIntel.routes,
