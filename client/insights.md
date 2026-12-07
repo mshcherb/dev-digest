@@ -122,6 +122,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** Tailwind's preflight resets these elements and `Markdown` styles only inline nodes.
 **Do instead:** block styles live under `.dd-md` in `styles.css`; extend them there and check in a real browser.
 
+### 2026-12-07 — `mockApi` routes match the URL path only, not the query string
+**Where:** `client/src/test/render.tsx:52` (`mockApi`)
+**Symptom** A route keyed with `?repo_id=…` never matches, or two calls with different query values hit the same stub.
+**Cause** `mockApi` records and matches `new URL(url).pathname`.
+**Do instead** Key routes by path only and assert query parameters from the recorded request URL. To assert an optimistic cache update, hold the mutation's response with a pending promise: after it resolves the settle invalidation refetches and overwrites the cache.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

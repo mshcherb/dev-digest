@@ -17,6 +17,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the order of two independent requests is not controlled.
 **Do instead:** hold the advisory lock in a test transaction, start request A, wait until `pg_locks` shows one ungranted `advisory` lock, start B, wait for two, then commit. `startPg` has a pool of 5 connections.
 
+### 2026-12-07 — a real fixture clone for project-context tests without git
+**Where:** `server/src/adapters/mocks.ts:327` (`MockGitClient.clonePathFor`), `server/test/project-context-run.it.test.ts:178` (`tokenizer` override)
+**Symptom** Tests that read documents from a clone need real files, but the mock git client points at `/mock/clones`.
+**Cause** The project-context module ignores `repos.clone_path` and always reads `clonePathFor(owner/name)`.
+**Do instead** Pass `MockGitClient({ cloneRoot: <tmp dir> })`, set `repos.clone_path` to any non-null string (null means "not cloned"), and write the `.md` files under `<tmp>/<owner>/<name>`. For exact budget sizes pass the `buildApp` override `tokenizer: { count: (s) => s.length }`.
+
 ## What Doesn't Work
 <!-- Dead ends, rejected approaches, antipatterns: what was tried, why it failed, what to do instead. Most valuable section. -->
 

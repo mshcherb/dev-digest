@@ -29,6 +29,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the seeded PR files have no patch, so an open card shows only that text and a collapsed one nothing; the steps also assume every seeded file is at most 200 lines and only Core has files.
 **Do instead:** when you add a patch, a file over `AUTO_EXPAND_MAX_LINES` or a second non-empty group to the seed, rewrite those steps (and the flow 08 rows in `e2e/docs/how-e2e-works.md`) in the same change.
 
+### 2026-12-07 — a new flow needs a row in two docs
+**Where:** `e2e/README.md:108` (flow table), `e2e/docs/how-e2e-works.md` (determinism table)
+**Symptom** A new flow was documented only in `how-e2e-works.md`; the flow table in the README stayed one row short.
+**Cause** The README holds the one-row-per-flow table, `how-e2e-works.md` only the per-assertion text sources.
+**Do instead** For every new `NN-*.flow.json`, add a row to both files, naming the message keys the flow waits for.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 

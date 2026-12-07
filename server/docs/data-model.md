@@ -70,6 +70,46 @@ rows first.
   model answer in the statement parameters cannot reach a log:
   `server/src/modules/intent/infrastructure/intent-store.error.ts:14` (`IntentStoreError`).
 
+## Project context attachments
+
+Two twin tables hold which repository documents are attached to an agent or a skill (migration
+`server/src/db/migrations/0015_equal_menace.sql:1`, SPEC-01 Project Context). They store only the
+repo-relative `path` and its order, never document text. Both are filled by the `project-context`
+module: `server/src/modules/project-context/infrastructure/drizzle-context-attachments.repository.ts:56`
+(`replaceForAgent`), `:92` (`replaceForSkill`).
+
+| Table | Owner column | Code |
+|---|---|---|
+| `agent_context_documents` | `agent_id` → `agents` (cascade) | `server/src/db/schema/project-context.ts:13` (`agentContextDocuments`) |
+| `skill_context_documents` | `skill_id` → `skills` (cascade) | `server/src/db/schema/project-context.ts:38` (`skillContextDocuments`) |
+
+Columns (identical in both, owner column aside):
+
+| Column | Type | Meaning |
+|---|---|---|
+| `workspace_id` | uuid not null, FK → `workspaces` (cascade) | scope of every read and write |
+| `agent_id` / `skill_id` | uuid not null, FK (cascade) | the owner |
+| `repo_id` | uuid not null, FK → `repos` (cascade) | the repository the path belongs to |
+| `path` | text not null | document path, at most 1024 bytes |
+| `position` | integer not null, at least 0 | order in the attached list |
+| `created_at` | timestamptz not null, default `now()` | |
+
+- **Primary key** is `(agent_id, repo_id, path)` / `(skill_id, repo_id, path)`
+  (`server/src/db/schema/project-context.ts:30`, `:55`): a path is attached once per owner and repo.
+- **Indexes** per table: `(repo_id, path)` (`*_repo_path_idx`) and `(workspace_id)`
+  (`*_workspace_idx`) (`server/src/db/schema/project-context.ts:31-32`, `:56-57`).
+- **Checks**: `octet_length(path) <= 1024` (`*_path_bytes`) and `position >= 0` (`*_position_nn`)
+  (`server/src/db/schema/project-context.ts:33-34`, `:58-59`).
+- **`position` is not unique.** Readers order by `(position, path)`
+  (`server/src/db/schema/project-context.ts:10-11`;
+  `server/src/modules/project-context/infrastructure/drizzle-context-attachments.repository.ts:22`).
+- **Writes replace the whole list** for one owner and repo: delete, then insert with `position` = array
+  index, in one transaction that first locks the owner row (`FOR UPDATE`):
+  `server/src/modules/project-context/infrastructure/drizzle-context-attachments.repository.ts:63-85`
+  (`replaceForAgent`).
+- **No FK to a document table.** The path is not checked against the repo at the database level.
+- Deleting the agent, skill, repo or workspace removes its attachment rows (all four FKs cascade).
+
 ## Links that surprise people
 
 - **Run → findings goes through `reviews.run_id`.** There is no FK and no `findings.run_id`:

@@ -33,6 +33,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `reviewPullRequest` replaces `findings` and `score` but keeps the model's `verdict` (the worst verdict across chunks in map-reduce).
 **Do instead:** do not read the verdict as a deterministic signal. Use the score or `countBlockers`. A fix would derive the verdict from the kept findings too.
 
+### 2026-12-07 — `formatProjectContext` trusts the `###` path headings it is given
+**Where:** `reviewer-core/src/prompt.ts:64` (`formatProjectContext`), `server/src/modules/project-context/domain/document-path.ts:16` (`classifyDocumentPath`)
+**Symptom** None yet; a caller passing a raw path could put a newline or a fake delimiter into trusted prompt text.
+**Cause** Only document text goes through `wrapUntrusted`; the heading is trusted and the function does not validate paths.
+**Do instead** Pass only paths that passed `classifyDocumentPath` (`^[A-Za-z0-9._/-]+$`, 1024 bytes). A new caller must not build headings from user or PR input.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
