@@ -1,6 +1,6 @@
 # Spec: Project Context
 Spec ID: SPEC-01
-Status: draft
+Status: approved
 Supersedes: None (no earlier spec covers this feature; `client/messages/en/context.json` and the
 `useContextFiles` / `useReindexContext` hooks are unimplemented placeholders, not a spec).
 Date: 2026-12-07
