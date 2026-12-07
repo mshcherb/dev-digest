@@ -38,6 +38,7 @@ export function DocumentTree({
             role="treeitem"
             aria-selected={isSelected}
             aria-label={n.path}
+            title={n.path}
             style={{ ...s.file, ...indent, ...(isSelected ? s.selected : null) }}
             onClick={() => onSelect(n.path)}
           >

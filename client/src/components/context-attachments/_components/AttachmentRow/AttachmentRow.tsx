@@ -95,6 +95,7 @@ export function AttachmentRow({
           <Checkbox
             checked={row.attached}
             onChange={(on) => onToggle?.(on)}
+            ariaLabel={t("attachments.attachPath", { path: row.path })}
             label={
               <span className="mono" style={s.path}>
                 {row.path}

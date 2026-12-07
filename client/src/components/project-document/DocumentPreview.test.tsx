@@ -19,8 +19,16 @@ const doc = (text: string): ProjectDocumentDetail => ({
 describe("DocumentPreview", () => {
   it("AC-03: shows Used by N agents · M skills", () => {
     renderWithProviders(<DocumentPreview document={doc("# Title")} />);
-    expect(screen.getByText("Used by 2 agents · 1 skills")).toBeTruthy();
+    expect(screen.getByText("Used by 2 agents · 1 skill")).toBeTruthy();
     expect(screen.getByText("≈ 42 tokens")).toBeTruthy();
+  });
+
+  it("AC-03: plurals are singular for 1 and thousands are separated", () => {
+    renderWithProviders(
+      <DocumentPreview document={{ ...doc("x"), tokens: 1234, used_by: { agents: 1, skills: 0 } }} />,
+    );
+    expect(screen.getByText("Used by 1 agent · 0 skills")).toBeTruthy();
+    expect(screen.getByText("≈ 1,234 tokens")).toBeTruthy();
   });
 
   it("NFR-05: <script> and <img onerror> render as text, no script or img element", () => {

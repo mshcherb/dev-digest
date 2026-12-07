@@ -82,7 +82,7 @@ describe("ProjectContextView", () => {
     const api = mockApi({ [LIST]: () => ({ body: FIXTURE }), [FILE]: fileReply });
     renderWithProviders(<ProjectContextView repoId="r1" />);
     fireEvent.click(await screen.findByRole("treeitem", { name: "specs/a.md" }));
-    expect(await screen.findByText("Used by 2 agents · 1 skills")).toBeTruthy();
+    expect(await screen.findByText("Used by 2 agents · 1 skill")).toBeTruthy();
     expect(api.sent("GET", "/repos/r1/context/file")[0]).toBeTruthy();
   });
 
@@ -90,6 +90,23 @@ describe("ProjectContextView", () => {
     mockApi({ [LIST]: () => ({ body: FIXTURE }) });
     renderWithProviders(<ProjectContextView repoId="r1" />);
     expect(await screen.findByText("3 files · ≈ 150 tokens total")).toBeTruthy();
+  });
+
+  it("AC-04: footer and tree tokens use a thousands separator", async () => {
+    mockApi({ [LIST]: () => ({ body: { ...listOf([doc("specs/a.md", 12345)]), tokens_total: 12345 } }) });
+    renderWithProviders(<ProjectContextView repoId="r1" />);
+    expect(await screen.findByText("1 file · ≈ 12,345 tokens total")).toBeTruthy();
+    expect(screen.getByText("≈ 12,345 tokens")).toBeTruthy();
+  });
+
+  it("AC-02: tree rows carry the full path as a title and the footer sits in the tree column", async () => {
+    mockApi({ [LIST]: () => ({ body: FIXTURE }) });
+    renderWithProviders(<ProjectContextView repoId="r1" />);
+    const item = await screen.findByRole("treeitem", { name: "specs/a.md" });
+    expect(item.getAttribute("title")).toBe("specs/a.md");
+    const footer = screen.getByText("3 files · ≈ 150 tokens total").parentElement!;
+    expect(screen.getByRole("tree").closest("div")!.parentElement!.contains(footer)).toBe(true);
+    expect(screen.getByTestId("preview-pane").contains(footer)).toBe(false);
   });
 
   it("AC-05: the empty state names the scanned folders and offers a rescan", async () => {

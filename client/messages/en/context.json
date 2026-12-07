@@ -9,7 +9,7 @@
     "rescanning": "Scanning…",
     "retry": "Retry",
     "treeLabel": "Project documents",
-    "footer": "{count, plural, one {# file} other {# files}} · ≈ {tokens} tokens total",
+    "footer": "{count, plural, one {# file} other {# files}} · ≈ {tokens, number} tokens total",
     "capNotice": "showing {shown} of {total}",
     "selectPrompt": "Select a document to preview it.",
     "empty": {
@@ -24,27 +24,29 @@
     "repo_clone_unreadable": "The repository clone exists but cannot be read. Check the folder permissions, then rescan.",
     "generic": "The document list could not be loaded: {message}"
   },
-  "tokens": "≈ {count} tokens",
+  "tokens": "≈ {count, number} tokens",
   "sources": {
     "specs": "Specs",
     "docs": "Docs",
     "insights": "Insights"
   },
   "preview": {
-    "usedBy": "Used by {agents} agents · {skills} skills",
+    "usedBy": "Used by {agents, plural, one {# agent} other {# agents}} · {skills, plural, one {# skill} other {# skills}}",
     "loading": "Loading document…",
     "loadError": "Couldn’t load this document."
   },
   "attachments": {
     "title": "Project context",
+    "skillTitle": "Project context to use",
     "badge": "{attached} of {total} attached",
     "filterPlaceholder": "Filter documents by path",
     "orderHint": "Attached documents enter the prompt in this order. Drag the handle or press Alt+Up / Alt+Down to reorder.",
-    "total": "≈ {count} tokens",
+    "total": "≈ {count, number} tokens",
     "softCap": "over 4K soft cap",
     "preview": "Preview",
     "previewPath": "Preview {path}",
     "attach": "Attach",
+    "attachPath": "Attach {path}",
     "attached": "Attached",
     "detach": "Detach",
     "detachPath": "Detach {path}",

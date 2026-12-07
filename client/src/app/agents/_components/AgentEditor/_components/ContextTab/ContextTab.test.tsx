@@ -63,11 +63,11 @@ describe("agent ContextTab", () => {
   it("AC-09: check stores the ordered paths only, and the checked state comes back from the API after a remount", async () => {
     const api = server([]);
     const first = renderWithProviders(<ContextTab agent={AGENT} />);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "docs/a.md" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Attach docs/a.md" }));
     await waitFor(() => expect(api.puts()).toEqual([{ paths: ["docs/a.md"] }]));
     first.unmount();
     renderWithProviders(<ContextTab agent={AGENT} />);
-    const box = await screen.findByRole("checkbox", { name: "docs/a.md" });
+    const box = await screen.findByRole("checkbox", { name: "Attach docs/a.md" });
     await waitFor(() => expect(box.getAttribute("aria-checked")).toBe("true"));
   });
 
@@ -75,7 +75,7 @@ describe("agent ContextTab", () => {
     server(["docs/a.md"]);
     renderWithProviders(<ContextTab agent={AGENT} />);
     await waitFor(() => expect(screen.getByTestId("context-total").textContent).toBe("≈ 100 tokens"));
-    fireEvent.click(screen.getByRole("checkbox", { name: "docs/b.md" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Attach docs/b.md" }));
     await waitFor(() => expect(screen.getByTestId("context-total").textContent).toBe("≈ 300 tokens"));
   });
 
@@ -97,5 +97,17 @@ describe("agent ContextTab", () => {
     expect(within(section).getByText("from owasp")).toBeTruthy();
     expect(within(section).queryByRole("checkbox")).toBeNull();
     await waitFor(() => expect(screen.getByTestId("context-total").textContent).toBe("≈ 140 tokens"));
+    // From skills comes right after the attached rows and before the not-attached ones.
+    const attachedBox = screen.getByRole("checkbox", { name: "Attach docs/a.md" });
+    const otherBox = screen.getByRole("checkbox", { name: "Attach docs/b.md" });
+    expect(attachedBox.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.compareDocumentPosition(otherBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("AC-15: the agent heading stays Project context", async () => {
+    server([]);
+    renderWithProviders(<ContextTab agent={AGENT} />);
+    await screen.findByRole("checkbox", { name: "Attach docs/a.md" });
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Project context");
   });
 });

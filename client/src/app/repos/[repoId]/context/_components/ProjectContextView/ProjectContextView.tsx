@@ -78,30 +78,31 @@ export function ProjectContextView({ repoId }: { repoId: string }) {
     );
   } else {
     body = (
-      <>
-        <div style={s.split}>
-          <div style={s.pane}>
+      <div style={s.split}>
+        <div style={{ ...s.pane, ...s.treePane }}>
+          <div style={s.treeScroll}>
             <DocumentTree nodes={tree} documents={byPath} selected={selected} onSelect={setSelectedPath} />
           </div>
-          <div style={{ ...s.pane, ...s.preview }}>
-            {selected ? (
-              <DocumentPreview document={file.data} isLoading={file.isLoading} isError={file.isError} />
-            ) : (
-              <p style={s.note}>{t("page.selectPrompt")}</p>
+          <div style={s.footer}>
+            <span>
+              {t("page.footer", { count: data.documents.length, tokens: data.tokens_total })}
+            </span>
+            {data.total_found > data.documents.length && (
+              <span role="status">
+                {t("page.capNotice", { shown: data.documents.length, total: data.total_found })}
+              </span>
             )}
           </div>
         </div>
-        <div style={s.footer}>
-          <span>
-            {t("page.footer", { count: data.documents.length, tokens: data.tokens_total })}
-          </span>
-          {data.total_found > data.documents.length && (
-            <span role="status">
-              {t("page.capNotice", { shown: data.documents.length, total: data.total_found })}
-            </span>
+        {/* Keyed by the selection so a new document starts at the top of the pane. */}
+        <div key={selected ?? ""} data-testid="preview-pane" style={{ ...s.pane, ...s.preview }}>
+          {selected ? (
+            <DocumentPreview document={file.data} isLoading={file.isLoading} isError={file.isError} />
+          ) : (
+            <p style={s.note}>{t("page.selectPrompt")}</p>
           )}
         </div>
-      </>
+      </div>
     );
   }
 

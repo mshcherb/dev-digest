@@ -92,8 +92,8 @@ describe("ContextAttachments", () => {
       "docs/D.md",
     ]);
     expect(screen.getByText("2 of 4 attached")).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "specs/c.md" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("checkbox", { name: "docs/b.md" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("checkbox", { name: "Attach specs/c.md" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: "Attach docs/b.md" }).getAttribute("aria-checked")).toBe("false");
     expect(screen.getByRole("button", { name: "Preview docs/b.md" })).toBeTruthy();
     expect(screen.getAllByText("Specs").length).toBeGreaterThan(0);
   });
@@ -120,9 +120,9 @@ describe("ContextAttachments", () => {
   it("AC-11: total changes by the document's tokens on toggle", () => {
     renderWithProviders(<Harness initial={[att("docs/a.md")]} />);
     expect(screen.getByTestId("context-total").textContent).toBe("≈ 100 tokens");
-    fireEvent.click(screen.getByRole("checkbox", { name: "docs/b.md" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Attach docs/b.md" }));
     expect(screen.getByTestId("context-total").textContent).toBe("≈ 300 tokens");
-    fireEvent.click(screen.getByRole("checkbox", { name: "docs/a.md" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Attach docs/a.md" }));
     expect(screen.getByTestId("context-total").textContent).toBe("≈ 200 tokens");
   });
 
@@ -131,7 +131,7 @@ describe("ContextAttachments", () => {
     const docs = [doc("docs/a.md", 4000), doc("docs/b.md", 1)];
     renderWithProviders(<Harness documents={docs} initial={[att("docs/a.md")]} onChange={onChange} />);
     expect(screen.queryByText("over 4K soft cap")).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "docs/b.md" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Attach docs/b.md" }));
     expect(screen.getByText("over 4K soft cap")).toBeTruthy();
     expect(onChange).toHaveBeenCalledWith(["docs/a.md", "docs/b.md"]);
   });
@@ -148,6 +148,22 @@ describe("ContextAttachments", () => {
     expect(screen.getByText("No document matches the filter.")).toBeTruthy();
   });
 
+  it("AC-11: the attach checkbox has an accessible name and is a native, focusable button (Space/Enter toggle)", () => {
+    const onChange = vi.fn();
+    renderWithProviders(<Harness onChange={onChange} />);
+    const box = screen.getByRole("checkbox", { name: "Attach docs/b.md" });
+    expect(box.tagName).toBe("BUTTON");
+    expect(box.getAttribute("type")).toBe("button");
+    expect(box.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(box);
+    expect(onChange).toHaveBeenCalledWith(["docs/b.md"]);
+  });
+
+  it("AC-11: the token total uses a thousands separator", () => {
+    renderWithProviders(<Harness initial={[att("docs/big.md")]} documents={[doc("docs/big.md", 12345)]} />);
+    expect(screen.getByTestId("context-total").textContent).toBe("≈ 12,345 tokens");
+  });
+
   it("AC-14: Preview opens a read-only drawer with text, tokens, usage and an Attach toggle", async () => {
     const onChange = vi.fn();
     mockApi({
@@ -157,7 +173,7 @@ describe("ContextAttachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview docs/b.md" }));
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("Doc B")).toBeTruthy();
-    expect(within(dialog).getByText("Used by 2 agents · 1 skills")).toBeTruthy();
+    expect(within(dialog).getByText("Used by 2 agents · 1 skill")).toBeTruthy();
     expect(within(dialog).getByText("≈ 200 tokens")).toBeTruthy();
     expect(within(dialog).queryByRole("textbox")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Attach" }));

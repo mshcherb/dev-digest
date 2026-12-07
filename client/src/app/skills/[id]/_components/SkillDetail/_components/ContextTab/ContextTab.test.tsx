@@ -51,11 +51,30 @@ describe("skill ContextTab", () => {
   it("AC-15: mirrors the agent tab, stores paths only on the skill and shows the inherit text", async () => {
     const api = server([]);
     renderWithProviders(<ContextTab skill={SKILL} />);
-    expect(screen.getByText("Any agent using this skill inherits these documents.")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "docs/b.md" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Attach docs/b.md" }));
     await waitFor(() => expect(api.puts()).toEqual([{ paths: ["docs/b.md"] }]));
     // the skill itself (and its version) is never written from this tab
     expect(api.all().some((r) => r.path === "/skills/sk1")).toBe(false);
+  });
+
+  it("AC-15: heading reads Project context to use, with the inherit sentence directly below it", async () => {
+    server([]);
+    renderWithProviders(<ContextTab skill={SKILL} />);
+    await screen.findByRole("checkbox", { name: "Attach docs/a.md" });
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading.textContent).toBe("Project context to use");
+    const hint = screen.getByText("Any agent using this skill inherits these documents.");
+    expect(heading.parentElement?.nextElementSibling).toBe(hint);
+  });
+
+  it("AC-16: Serializes as sits between the attached rows and the not-attached rows", async () => {
+    server(["docs/a.md"]);
+    renderWithProviders(<ContextTab skill={SKILL} />);
+    const block = await screen.findByTestId("serialized");
+    const attachedBox = screen.getByRole("checkbox", { name: "Attach docs/a.md" });
+    const otherBox = screen.getByRole("checkbox", { name: "Attach docs/b.md" });
+    expect(attachedBox.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.compareDocumentPosition(otherBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("AC-16: Serializes as shows the server text when a document is attached", async () => {
@@ -69,7 +88,7 @@ describe("skill ContextTab", () => {
   it("AC-16: no Serializes as block while nothing is attached", async () => {
     server([]);
     renderWithProviders(<ContextTab skill={SKILL} />);
-    await screen.findByRole("checkbox", { name: "docs/a.md" });
+    await screen.findByRole("checkbox", { name: "Attach docs/a.md" });
     expect(screen.queryByTestId("serialized")).toBeNull();
   });
 

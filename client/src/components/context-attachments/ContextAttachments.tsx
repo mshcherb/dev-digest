@@ -49,12 +49,21 @@ export function ContextAttachments({
   list,
   context,
   onChange,
+  title,
+  hint,
+  afterAttached,
 }: {
   repoId: string | null;
   list: QueryState<ProjectDocumentList>;
   context: QueryState<OwnerContext>;
   /** Full ordered list of the owner's own attached paths. */
   onChange: (paths: string[]) => void;
+  /** Heading text; defaults to the agent wording. */
+  title?: string;
+  /** Sentence shown directly under the heading row. */
+  hint?: React.ReactNode;
+  /** Block rendered between the attached rows and the other rows (skill: "Serializes as"). */
+  afterAttached?: React.ReactNode;
 }) {
   const t = useTranslations("context");
   const [filter, setFilter] = React.useState("");
@@ -132,7 +141,7 @@ export function ContextAttachments({
   return (
     <div style={s.wrap}>
       <div style={s.header}>
-        <h2 style={s.h2}>{t("attachments.title")}</h2>
+        <h2 style={s.h2}>{title ?? t("attachments.title")}</h2>
         <Badge color="var(--accent-text)" bg="var(--accent-bg)">
           {t("attachments.badge", { attached: attachedCount(rows), total: documents.length })}
         </Badge>
@@ -147,6 +156,7 @@ export function ContextAttachments({
           />
         </div>
       </div>
+      {hint && <p style={s.hint}>{hint}</p>}
       <div style={s.summary}>
         <span data-testid="context-total">{t("attachments.total", { count: tokens })}</span>
         {overSoftCap(tokens) && (
@@ -160,10 +170,7 @@ export function ContextAttachments({
         <p style={s.empty}>{t("attachments.noMatch")}</p>
       ) : (
         <>
-          <ul style={s.list}>
-            {attachedRows.map(renderOwn)}
-            {otherRows.map(renderOwn)}
-          </ul>
+          <ul style={s.list}>{attachedRows.map(renderOwn)}</ul>
           {shownInherited.length > 0 && (
             <section aria-label={t("attachments.fromSkills")}>
               <h3 style={s.sectionTitle}>{t("attachments.fromSkills")}</h3>
@@ -180,6 +187,8 @@ export function ContextAttachments({
               </ul>
             </section>
           )}
+          {afterAttached}
+          {otherRows.length > 0 && <ul style={{ ...s.list, marginTop: 6 }}>{otherRows.map(renderOwn)}</ul>}
         </>
       )}
       <span role="status" style={s.srOnly}>

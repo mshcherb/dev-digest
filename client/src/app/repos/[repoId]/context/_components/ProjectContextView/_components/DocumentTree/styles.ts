@@ -18,7 +18,7 @@ export const s = {
     fontSize: 13,
   } satisfies CSSProperties,
   selected: { background: "var(--bg-hover)" } satisfies CSSProperties,
-  name: { flex: 1, minWidth: 0, overflowWrap: "anywhere" } satisfies CSSProperties,
+  name: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } satisfies CSSProperties,
   badge: { fontSize: 11, color: "var(--text-secondary)" } satisfies CSSProperties,
   tokens: { fontSize: 11.5, color: "var(--text-muted)", whiteSpace: "nowrap" } satisfies CSSProperties,
 };
