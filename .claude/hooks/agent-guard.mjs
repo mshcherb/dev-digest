@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const IN_PLACE = new Set([
-  'planner', 'implementer', 'test-writer', 'doc-writer', 'architecture-reviewer', 'plan-verifier',
+  'implementation-planner', 'implementer', 'test-writer', 'doc-writer', 'architecture-reviewer', 'plan-verifier',
   'brainstorm', 'security-reviewer',
 ]);
 const READ_ONLY = new Set(['architecture-reviewer', 'plan-verifier', 'brainstorm', 'security-reviewer']);

@@ -123,6 +123,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `gh pr edit` still queries `projectCards`, which GitHub now rejects.
 **Do instead:** `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f body="…"` (or `-f title=…`).
 
+### 2026-12-07 — a side session in a shared checkout cannot Write or Edit files under `.claude/`
+**Where:** n/a — Claude desktop app harness (PreToolUse hook on sessions started from another session)
+**Symptom:** stage 1b (rename `planner` → `implementation-planner`) got "is in this folder's .claude folder … This session only shares the folder, so it can't edit them" on Write; `git mv` through Bash had already passed, leaving a half-done rename in the index.
+**Cause:** the app reserves `.claude/` (agents, hooks, settings) to the session that owns the folder.
+**Do instead:** plan agent, hook and settings changes for the owning (dispatcher) session; a side session writes the new files and a `git apply`-able patch into its evidence folder, checks it with `git apply --check` and runs hook tests on a scratch copy of `.claude/`.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

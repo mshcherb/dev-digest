@@ -10,7 +10,7 @@ disagree, the file wins.
 | [spec-creator](spec-creator.md) | Writes one feature spec (what and why) with EARS acceptance criteria, after clarifying questions and a design analysis | Plans, code, any file outside the spec folders, paid model runs | `opus` |
 | [researcher](researcher.md) | Answers one question from the repository, external sources or both, with evidence | Changing files, running commands, implementing | `sonnet` |
 | [brainstorm](brainstorm.md) | Compares implementation options before planning and recommends one | Plan steps, code, web research, any write or command | `opus` |
-| [planner](planner.md) | Turns a feature or multi-file change into a Development Plan | Changing files, running commands, reviews | `opus` |
+| [implementation-planner](implementation-planner.md) | Turns an approved spec with AC-IDs into a Development Plan whose every step references an AC-ID (how and in what order) | Writing or changing specs, gathering requirements, changing files, running commands, reviews | `opus` |
 | [implementer](implementer.md) | Executes an approved plan and verifies its own changes | Architecture and security review, commit, push | `sonnet` |
 | [test-writer](test-writer.md) | Writes tests for the four packages and proves each new test can fail | Product code, configs, dependencies | `sonnet` |
 | [architecture-reviewer](architecture-reviewer.md) | Checks a change against the written boundary rules, with evidence | Style, security, correctness, any write or command | `opus` |
@@ -24,7 +24,7 @@ the push/PR gate.
 
 ## Flow
 
-The lab pipeline is `brainstorm → planner → implementer → (architecture-reviewer ∥ test-writer) → plan-verifier`.
+The lab pipeline is `brainstorm → implementation-planner → implementer → (architecture-reviewer ∥ test-writer) → plan-verifier`.
 This repository realises it like this:
 
 ```text
@@ -35,13 +35,14 @@ feature ──> spec-creator ──> questions ──> user answers (relayed, re
                         v
            specs/<feature>/spec.md  or  <package>/specs/<feature>.md   (Status draft; user approves)
                         │
-                        v  the spec is the input of the planner
+                        v  the spec is the input of the implementation-planner
 
 task ──> brainstorm  (optional, only when real options exist) ──> Options Brief
                         │  user picks an option
                         v
-           planner ──> Development Plan (reply)
-                        │  main session saves docs/plans/<date>-<slug>.md, user approves
+           implementation-planner  (input: spec with AC-IDs) ──> Development Plan (reply)
+                        │  main session saves docs/plans/<date>-<slug>.md (git-ignored),
+                        │  asks single agent or multi-agent, user approves
                         v
            implementer  (+ test-writer and doc-writer for steps with that owner, one at a time)
                         │  main session collects .claude/agent-runs/<slug>/evidence.md
@@ -56,7 +57,7 @@ In the lab, `test-writer` runs beside the architecture review; here it writes in
 
 - `researcher` is independent: no other agent calls it, and no agent can start another.
 - Subagents cannot ask the user. The main session relays questions and sends the answers to the same agent.
-- `brainstorm`, `planner`, `implementer`, `test-writer`, `doc-writer`, `architecture-reviewer`,
+- `brainstorm`, `implementation-planner`, `implementer`, `test-writer`, `doc-writer`, `architecture-reviewer`,
   `security-reviewer` and `plan-verifier` run in the current tree: a hook refuses `isolation`. Run the writing
   agents one at a time when their files can overlap, and do not switch branches while they work.
 - `brainstorm` and the reviewers do not save files. The main session saves their replies as
@@ -90,7 +91,7 @@ Put no secrets in the pack.
 | spec-creator | A feature request and its design sources (mockups, notes, specs, code) | One spec file with `SPEC-NN`, `AC-NN` EARS criteria, design findings; or a round of questions | `needs-input`, `ready` |
 | researcher | A concrete question | Repository or external research report, or a round of questions | none |
 | brainstorm | A task, its constraints, optionally a researcher report | `Options Brief`: criteria, 2 to 4 options, comparison, recommendation, or a round of questions | `ready`, `needs-input` |
-| planner | A task with its goal and limits | `Development Plan`: acceptance criteria, scope, constraints, steps (with optional `owner`), test plan, notes for reviewers | `ready`, `needs-input` |
+| implementation-planner | A spec path with AC-IDs, optional limits | `Development Plan`: AC-IDs from the spec, scope, constraints, steps each with `covers: AC-…` (and optional `owner`), traceability table, execution mode to ask the user, test plan, recommendations, notes for reviewers; or questions and spec recommendations | `ready`, `needs-input` |
 | implementer | A plan file path or the plan text | Changes in the tree, `insights.md` entries, `Implementation Report` | `done`, `partial`, `blocked` |
 | test-writer | A requirement or its ids, and target files or behaviour | Test files, `Test Report` with red and green evidence | `done`, `partial`, `blocked`, `needs-input` |
 | architecture-reviewer | Evidence pack | `Architecture Review`: tool results, findings with rule id and `file:line`, unknowns | `pass`, `findings`, `incomplete` |
@@ -109,7 +110,7 @@ return candidate or possible lessons, or nothing, and the main session records t
 | spec-creator | `Read, Grep, Glob, Write, Edit` and devdigest MCP `get_conventions`, `get_findings`, `get_blast_radius`, `list_agents` | `Bash, NotebookEdit, Agent, WebFetch, WebSearch`, MCP `run_agent_on_pr` | spec paths only | no |
 | researcher | `Read, Grep, Glob, WebSearch, WebFetch` | `Write, Edit, NotebookEdit` | no | no |
 | brainstorm | `Read, Grep, Glob` | `Write, Edit, NotebookEdit, Bash` | no | no |
-| planner | `Read, Grep, Glob` | none | no | no |
+| implementation-planner | `Read, Grep, Glob` | none | no | no |
 | implementer | `Read, Grep, Glob, Edit, Write, Bash, Skill` | none | yes | guarded |
 | test-writer | `Read, Grep, Glob, Edit, Write, Bash, Skill` | none | test paths and scratchpad | guarded, stricter |
 | architecture-reviewer | `Read, Grep, Glob` | `Write, Edit, NotebookEdit, Bash` | no | no |
@@ -125,8 +126,8 @@ or frontmatter `hooks`. Agents with Bash search through it (see the root `insigh
 | Agent | Preloaded | On demand |
 |---|---|---|
 | brainstorm | `onion-architecture`, `frontend-architecture` | none |
-| planner | `onion-architecture`, `frontend-architecture`, `fastify-best-practices`, `drizzle-orm-patterns`, `zod`, `react-best-practices`, `next-best-practices` | `postgresql-table-design`, `react-testing-library`, `typescript-expert` (read as files) |
-| implementer | same list as planner | the same three through Skill, plus `engineering-insights` |
+| implementation-planner | `onion-architecture`, `frontend-architecture`, `fastify-best-practices`, `drizzle-orm-patterns`, `zod`, `react-best-practices`, `next-best-practices` | `postgresql-table-design`, `react-testing-library`, `typescript-expert` (read as files) |
+| implementer | same list as implementation-planner | the same three through Skill, plus `engineering-insights` |
 | test-writer | `react-testing-library`, `onion-architecture`, `frontend-architecture` | `fastify-best-practices`, `drizzle-orm-patterns`, `zod`, `next-best-practices`, `react-best-practices`, `typescript-expert` |
 | architecture-reviewer | `onion-architecture`, `frontend-architecture` | none |
 | security-reviewer | `security` | none |
@@ -134,7 +135,7 @@ or frontmatter `hooks`. Agents with Bash search through it (see the root `insigh
 | doc-writer | `mermaid-diagram` | none |
 | spec-creator | `mermaid-diagram` | none |
 
-Keep the planner and implementer preload lists identical, so the plan and the code follow the same rules.
+Keep the implementation-planner and implementer preload lists identical, so the plan and the code follow the same rules.
 
 ### What actually enforces a limit
 
@@ -156,7 +157,7 @@ script, `node -e` or a test run writes. Wrappers such as `stdbuf` or `setsid` an
 or `curl -o` are not covered. Check the diff after `test-writer` runs. Commands without an `allow` rule in
 `settings.json` ask for approval.
 
-## Sources behind `planner` and `implementer`
+## Sources behind `implementation-planner` and `implementer`
 
 Checked on 2026-11-29. **Text**: the wording was found on the page. **Summary**: confirmed only from an
 automatic summary of part of a long page.
@@ -167,13 +168,13 @@ automatic summary of part of a long page.
 | Limit an agent to the tools it needs; omitting `tools` inherits all | `tools` | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
 | `skills` injects full skill text; other skills stay reachable through the Skill tool | `skills`, on-demand skills | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
 | `model` takes a model name | `model` | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
-| A subagent loads CLAUDE.md | planner's section on instructions that do not apply to it | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
+| A subagent loads CLAUDE.md | implementation-planner's section on instructions that do not apply to it | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
 | A subagent does not see the conversation | plan must stand alone; implementer takes a plan | [Subagents](https://code.claude.com/docs/en/sub-agents) | summary |
 | A subagent cannot ask the user | `needs-input`, `blocked` | [Subagents](https://code.claude.com/docs/en/sub-agents) | summary |
 | `memory` enables Read, Write and Edit; a parent in auto mode overrides `permissionMode`; without `Agent` no nested agents | those fields and tools are absent | [Subagents](https://code.claude.com/docs/en/sub-agents) | summary |
 | Load skill content only when it is relevant | three skills not preloaded | [Skill authoring](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | text |
 | A description says what and when (written for skills, applied here by analogy) | both `description` fields | [Skill authoring](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | text |
-| A plan names the files, the order and the tests, and works without the conversation | planner's Steps and Test plan | [Plan mode, AI-native SDLC playbook](https://academy.claude.com/courses/ai-native-sdlc-playbook/plan-mode) | text |
+| A plan names the files, the order and the tests, and works without the conversation | implementation-planner's Steps and Test plan | [Plan mode, AI-native SDLC playbook](https://academy.claude.com/courses/ai-native-sdlc-playbook/plan-mode) | text |
 | Build from a written spec in a clean context (the source uses a new session; here a subagent and a plan file) | implementer's Input | [Best practices](https://code.claude.com/docs/en/best-practices) | text |
 | Give a pass or fail check and show evidence | `verify`, Checks and Acceptance tables | [Best practices](https://code.claude.com/docs/en/best-practices) | text |
 | Review in a fresh context | review left to other agents, handoff sections | [Best practices](https://code.claude.com/docs/en/best-practices) | text |

@@ -94,7 +94,7 @@ describe('main session and other agents', () => {
 });
 
 const GUARDED = [
-  'planner', 'implementer', 'test-writer', 'doc-writer', 'architecture-reviewer', 'plan-verifier',
+  'implementation-planner', 'implementer', 'test-writer', 'doc-writer', 'architecture-reviewer', 'plan-verifier',
   'brainstorm', 'security-reviewer',
 ];
 
