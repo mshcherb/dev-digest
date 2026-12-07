@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { LLMProvider, StructuredResult } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
-import { reviewPullRequest } from '../src/index.js';
+import { reviewPullRequest, formatProjectContext } from '../src/index.js';
 
 /**
  * Engine-level test for reviewPullRequest (the core lifted out of the server's
@@ -164,5 +164,36 @@ describe('reviewPullRequest (engine)', () => {
       expect(req.messages[1]!.content).toContain('Intent: tidy two files');
     }
     expect(outcome.assembly.intent).toBe('Intent: tidy two files');
+  });
+
+  it('AC-33: every per-file prompt of a two-file map-reduce holds the section', async () => {
+    const llm = new MockLLMProvider('openai', {
+      structured: { verdict: 'approve', summary: 'ok', score: 100, findings: [] },
+    });
+    const diff = await new MockGitClient({
+      diff: [
+        'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,2 @@\n a\n+b',
+        'diff --git a/c.ts b/c.ts\n--- a/c.ts\n+++ b/c.ts\n@@ -1,1 +1,2 @@\n c\n+d',
+      ].join('\n'),
+    }).diff();
+    const specs = [{ path: 'specs/a.md', text: 'alpha' }];
+
+    const outcome = await reviewPullRequest({
+      systemPrompt: 's',
+      model: 'm',
+      diff,
+      llm,
+      strategy: 'map-reduce',
+      specs,
+    });
+
+    expect(outcome.mode).toBe('map-reduce');
+    expect(llm.calls).toHaveLength(2);
+    const section = formatProjectContext(specs);
+    for (const call of llm.calls) {
+      const req = call.req as { messages: { content: string }[] };
+      expect(req.messages[1]!.content).toContain(section);
+    }
+    expect(outcome.assembly.specs).toBe(section);
   });
 });
