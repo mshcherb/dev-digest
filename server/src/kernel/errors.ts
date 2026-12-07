@@ -24,6 +24,7 @@ export type ErrorCode =
   | 'skill_import_no_markdown'
   | 'skill_import_too_large'
   | 'repo_not_cloned'
+  | 'repo_clone_unreadable'
   | 'conventions_no_samples'
   | 'conventions_none_verified'
   | 'conventions_extraction_failed'

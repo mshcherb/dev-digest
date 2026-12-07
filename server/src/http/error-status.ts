@@ -24,6 +24,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   skill_import_no_markdown: 400,
   skill_import_too_large: 400,
   repo_not_cloned: 409,
+  repo_clone_unreadable: 409,
   conventions_no_samples: 409,
   conventions_none_verified: 422,
   conventions_extraction_failed: 502,

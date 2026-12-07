@@ -312,6 +312,8 @@ export interface MockGitOptions {
   head?: string;
   /** Head `currentHead()` returns AFTER `sync()` runs — simulates fetch+reset advancing HEAD. */
   syncedHead?: string;
+  /** Directory `clonePathFor` points at (a temp fixture clone); default `/mock/clones`. */
+  cloneRoot?: string;
 }
 
 export class MockGitClient implements GitClient {
@@ -322,7 +324,7 @@ export class MockGitClient implements GitClient {
   constructor(private opts: MockGitOptions = {}) {}
 
   clonePathFor(repo: RepoRef): string {
-    return `/mock/clones/${repo.owner}/${repo.name}`;
+    return `${this.opts.cloneRoot ?? '/mock/clones'}/${repo.owner}/${repo.name}`;
   }
   async clone(repo: RepoRef, url: string, _opts?: CloneOptions): Promise<{ path: string }> {
     this.cloned.push({ repo, url });
