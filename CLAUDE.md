@@ -52,9 +52,11 @@ Only Postgres runs in Docker; API and web run on the host.
 - Every package has the same set:
   - `README.md`: what the package is and how it is wired (diagrams live here)
   - `docs/`: deep dives on how things work today
-  - `specs/<feature>.md`: what we are building. Check it before starting a feature.
-    Exception: `e2e/specs/` holds test flows; e2e has no feature specs of its own.
+  - `specs/`: older flat specs (`<feature>.md`) only. Check them before starting a feature.
+    `e2e/specs/` holds test flows.
   - `insights.md`: lessons in 7 fixed sections. Read it before changing or debugging that package.
+- New features, of one package or several: root `specs/<YYYY-MM-DD>-<feature>/` (`spec.md`, `plan.md`,
+  `verification.md`), see `specs/README.md`.
 - Extra `insights.md`: `server/src/modules/repo-intel/` (indexer) and the repo root (cross-package, scripts, CI).
 
 ## Keeping these files healthy

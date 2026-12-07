@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // PreToolUse guard for the project agents (wired in .claude/settings.json).
 // - Agent calls: the agents in IN_PLACE must run in the current working tree, so `isolation` is refused.
-// - brainstorm, security-reviewer, architecture-reviewer, plan-verifier: Edit, Write, NotebookEdit and Bash
-//   are refused.
+// - brainstorm, security-reviewer, architecture-reviewer: Edit, Write, NotebookEdit and Bash are refused.
+// - spec-creator, implementation-planner, plan-verifier: Edit/Write only on their own file in a feature folder
+//   (FEATURE_FILES, root `specs/` only); Bash and NotebookEdit refused. The planner and the verifier write only next to a spec.md.
 // - doc-writer: Edit/Write only on DOC_PATHS (an existing ADR is not overwritten); Bash and NotebookEdit refused.
 // - test-writer: Edit/Write/NotebookEdit only on test paths of the project or in a session scratchpad.
 // - Bash calls made by `implementer`: git is read-only; gh, dev-DB writes and `docker compose down` are refused.
@@ -16,10 +17,17 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const IN_PLACE = new Set([
-  'implementation-planner', 'implementer', 'test-writer', 'doc-writer', 'architecture-reviewer', 'plan-verifier',
+  'spec-creator', 'implementation-planner', 'implementer', 'test-writer', 'doc-writer', 'architecture-reviewer', 'plan-verifier',
   'brainstorm', 'security-reviewer',
 ]);
-const READ_ONLY = new Set(['architecture-reviewer', 'plan-verifier', 'brainstorm', 'security-reviewer']);
+const READ_ONLY = new Set(['architecture-reviewer', 'brainstorm', 'security-reviewer']);
+// A feature folder is `specs/<YYYY-MM-DD>-<feature>/` at the repository root; each author owns one file.
+const FEATURE_DIR = String.raw`^specs\/\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\/`;
+const FEATURE_FILES = {
+  'spec-creator': new RegExp(`${FEATURE_DIR}spec\\.md$`),
+  'implementation-planner': new RegExp(`${FEATURE_DIR}plan\\.md$`),
+  'plan-verifier': new RegExp(`${FEATURE_DIR}verification\\.md$`),
+};
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
 
 // Project-relative POSIX paths.
@@ -374,6 +382,28 @@ function testPathReason(path, cwd, env) {
   return null;
 }
 
+/** Reason why a feature-folder author may not write to `path`, or null. */
+function featurePathReason(agent, tool, path, cwd, env) {
+  const file = { 'spec-creator': 'spec.md', 'implementation-planner': 'plan.md', 'plan-verifier': 'verification.md' }[agent];
+  for (const target of destinations(path, cwd)) {
+    const rel = inside(env.projectDir, target);
+    if (rel === null || NEVER.some((re) => re.test(rel)) || !FEATURE_FILES[agent].test(rel)) {
+      return `${agent} may write only ${file} in a feature folder specs/<YYYY-MM-DD>-<feature>/ at the ` +
+        `repository root, not ${target}`;
+    }
+    const stat = statOf(target);
+    if (stat?.isFile() && stat.nlink > 1) return `${target} is a hard link, so writing it may change another file`;
+    if (stat?.isSymbolicLink()) return `${target} is a symbolic link`;
+    if (agent === 'spec-creator' && tool === 'Write' && stat) {
+      return `${rel} already exists: the spec-creator changes an existing spec with Edit, never Write`;
+    }
+    if (agent !== 'spec-creator' && !statOf(join(dirname(target), 'spec.md'))?.isFile()) {
+      return `${agent} writes ${file} only next to an existing spec.md, and ${dirname(target)} has none`;
+    }
+  }
+  return null;
+}
+
 /** Reason to refuse an Edit, Write or NotebookEdit by `agent`, or null. */
 function pathVerdict(agent, tool, args, cwd, env) {
   const path = tool === 'NotebookEdit' ? args.notebook_path : args.file_path;
@@ -383,6 +413,7 @@ function pathVerdict(agent, tool, args, cwd, env) {
     return `${agent}: use a plain absolute or relative path, not "${path}"`;
   }
   if (agent === 'test-writer') return testPathReason(path, cwd, env);
+  if (Object.hasOwn(FEATURE_FILES, agent)) return featurePathReason(agent, tool, path, cwd, env);
   for (const target of destinations(path, cwd)) {
     const rel = inside(env.projectDir, target);
     if (rel === null || DOC_DENIED.some((re) => re.test(rel)) || !DOC_PATHS.some((re) => re.test(rel))) {
@@ -663,6 +694,10 @@ export function verdict(input, env = defaultEnv(input)) {
   }
   if (READ_ONLY.has(agent) && (WRITE_TOOLS.has(tool) || tool === 'Bash')) {
     return `${agent} is read-only: ${tool} is not allowed`;
+  }
+  if (Object.hasOwn(FEATURE_FILES, agent)) {
+    if (tool === 'Bash' || tool === 'NotebookEdit') return `${tool} is not allowed for the ${agent}`;
+    if (WRITE_TOOLS.has(tool)) return pathVerdict(agent, tool, args, cwd, env);
   }
   if (agent === 'doc-writer') {
     if (tool === 'Bash' || tool === 'NotebookEdit') return `${tool} is not allowed for the doc-writer`;
