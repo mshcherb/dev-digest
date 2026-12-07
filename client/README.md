@@ -28,9 +28,10 @@ flowchart TD
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
   PULLS ~~~ CONV["/repos/:repoId/conventions<br/>extract · decide · create skill"]
+  PULLS ~~~ CTX["/repos/:repoId/context<br/>Project Context: tree · read-only preview · rescan"]
 
-  AGENTS["/agents<br/>list · editor of the first agent"] --> AGENT["/agents/:id<br/>list · editor (config · skills)"]
-  SKILLS["/skills<br/>list · create · import"] --> SKILL["/skills/:id<br/>config · preview · evals · stats · versions"]
+  AGENTS["/agents<br/>list · editor of the first agent"] --> AGENT["/agents/:id<br/>list · editor (config · skills · context)"]
+  SKILLS["/skills<br/>list · create · import"] --> SKILL["/skills/:id<br/>config · preview · context · evals · stats · versions"]
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
@@ -39,7 +40,28 @@ flowchart TD
   SKILLS -->|"/skills · /skills/:id (versions · stats) · /skills/import · /skills/count-tokens"| API
   SETTINGS -->|"/settings · /providers"| API
   CONV -->|"/repos · /repos/:id/conventions (extract · :conventionId · skill-preview · skill) · /skills/count-tokens"| API
+  CTX -->|"GET /repos/:id/context · /repos/:id/context/file?path=<br/>POST /repos/:id/context/reindex"| API
+  AGENT -->|"GET · PUT /agents/:id/context?repo_id="| API
+  SKILL -->|"GET · PUT /skills/:id/context?repo_id="| API
 ```
+
+The Project Context page (`src/app/repos/[repoId]/context/`, sidebar item "Project Context" in
+`src/vendor/ui/nav.ts`) lists the Markdown documents found in the repository's local clone as a
+tree with source label and token count, shows a selected one read-only, and has a footer with the
+file and token totals. States: loading, error with the cause (not cloned, unreadable clone), empty
+(with rescan), and a "showing N of M" notice when the server caps the list at 500. Rescan
+(`POST /repos/:id/context/reindex`) replaces the list without a reload:
+`client/src/app/repos/[repoId]/context/_components/ProjectContextView/ProjectContextView.tsx:17`
+(`ProjectContextView`), `client/src/lib/hooks/context.ts:33` (`useReindexContext`). The page has no
+edit, create or upload action. The same list drives the **Context** tab of the agent editor and of a
+skill (`src/components/context-attachments/`, active repository from `useActiveRepo`): checkbox
+attach, reorder, filter, preview drawer, token total with a soft cap warning, and, on a skill, a
+"Serializes as" preview of the run-time section; the agent tab also lists documents inherited from
+linked skills read-only. Each change is a `PUT` of the full ordered path list
+(`client/src/lib/hooks/context.ts:86`, `useSetOwnerContext`). What the run does with them:
+[`../server/docs/review-execution.md`](../server/docs/review-execution.md#project-context). The run
+trace drawer shows the documents read, skipped and their tokens
+([`../server/docs/run-events-and-trace.md`](../server/docs/run-events-and-trace.md#project-context-in-the-trace)).
 
 The Overview tab of the PR page shows the intent and, beside it, the Blast radius card: it reads
 `/pulls/:id/blast` (changed symbols, callers, endpoints, crons; Tree or Graph view) and

@@ -89,6 +89,7 @@ means editing the flows.
 | 08 | buttons "Collapse all files" / "Expand all files" | `client/messages/en/prReview.json` (`smartDiff.collapseAll`, `smartDiff.expandAll`) |
 | 08 | one badge "Blocker findings: 1" and one "Warning findings: 1", each showing `1` | `client/messages/en/shell.json` (`diffViewer.severityCount`); the severities of the two seeded findings: `server/src/db/seed.ts:156` and `server/src/db/seed.ts:168` (`severity`) |
 | 08 | "No diff text available (binary or unfetched patch)." four times while the files are open, absent while they are collapsed | `client/messages/en/shell.json` (`diffViewer.noDiffText`); the seeded `pr_files` have no `patch` |
+| 09 | "Couldn’t load project documents" and "The repository is not cloned yet, so there is nothing to scan." | `client/messages/en/context.json` (`errors.title`, `errors.repo_not_cloned`); the seeded repo has `clone_path` null: `server/src/db/seed.ts:87` (`clonePath`), no clone folder involved |
 
 Two non-obvious facts behind flow 04:
 

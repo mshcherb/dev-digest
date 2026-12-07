@@ -81,6 +81,7 @@ flowchart TB
   subgraph Agents["Agents"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
     skills["skills<br/>/skills · /skills/:id (versions · stats)<br/>/skills/import · /skills/count-tokens"]
+    projectContext["project-context<br/>GET /repos/:id/context · /repos/:id/context/file · POST /repos/:id/context/reindex<br/>GET · PUT /agents/:id/context · /skills/:id/context"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -99,6 +100,20 @@ flowchart TB
   GraphQL query. Both answer 404 for a PR outside the workspace and 422 for an `:id` that is not a uuid;
   `/history` also answers 400 `github_unavailable` (no token) and 502 `external_service_error`. Flow, limits
   and degraded rules: [`docs/blast-radius.md`](docs/blast-radius.md).
+
+- **`project-context`** (`modules/project-context/`, onion rings): finds the Markdown documents of a
+  repository's local clone (`specs/`, `docs/`, `insights/` folders and `insights.md` files; ASCII-safe
+  paths only), lists them with token counts and usage, and stores which ones an agent or a skill
+  attaches, as ordered `(repository, path)` rows (`agent_context_documents`, `skill_context_documents`).
+  `GET /repos/:id/context` lists up to 500 documents; `GET /repos/:id/context/file?path=` returns one with
+  its text; `POST /repos/:id/context/reindex` rescans (no model call). `GET` and `PUT
+  /agents/:id/context?repo_id=` and `/skills/:id/context?repo_id=` read and replace the full ordered list
+  (`PUT` body `{ paths }`). A repo that is not cloned answers 409 `repo_not_cloned`, an unreadable clone
+  409 `repo_clone_unreadable`, a path that is not a discovered document 422 `validation_error`, an
+  unknown repo, agent, skill or document 404. Routes:
+  `server/src/modules/project-context/http/routes.ts:35` (`projectContextRoutes`); wired at
+  `server/src/composition.ts:84`. Rules, budget and log lines:
+  [`docs/review-execution.md`](docs/review-execution.md#project-context).
 
 ## Environment
 
@@ -145,6 +160,12 @@ What the reviewer actually sends to the model is assembled in
   goes on. Linked documents and issues are read from GitHub, only from
   repositories of the PR repository's owner. Details:
   [`docs/review-execution.md`](docs/review-execution.md#the-intent-step).
+- **Project context.** Documents attached to the agent, or to its linked and enabled skills, for
+  the PR's repository are read from the clone and passed as an untrusted `## Project context`
+  section after the repo skeleton, at most 12 000 tokens per model call, with no extra model call.
+  A document that is missing, unreadable, too large, refused or over budget is skipped with a log
+  line and a trace entry, and the run goes on. Details:
+  [`docs/review-execution.md`](docs/review-execution.md#project-context).
 - **Repo Intel is ON by default.** `REPO_INTEL_ENABLED` defaults to true (set it
   to `false` to opt out); each agent also has a `repo_intel` toggle in the Agent
   editor that gates enrichment per-agent. When on, the prompt gains a repo
