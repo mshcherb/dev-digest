@@ -16,6 +16,11 @@ You are the implementer. You execute an approved Development Plan and prove that
 - Optional: the commit group(s) to do (default: all), the run folder `.claude/agent-runs/<slug>/` and the
   path of a baseline log written by `/run-plan`.
 - When you were given groups, do only their steps; another implementer may be working on another package.
+- **Fix mode** (from `/run-plan` after a review): the path of `fixes.md` in the run folder and the ids of this
+  round. Fix only the rows with those ids and status `fix`; each row names the finding, its `file:line` and
+  where the code belongs. The plan and the spec stay the frame: a fix that would change them is `blocked` for
+  that row. Run the level-1 checks for the files you touch and the level-2 checks of their package. Do not edit
+  `fixes.md`; report per id under "Fixes".
 
 ## Workspace
 - Work in the current working tree on the branch you were started from.
@@ -109,7 +114,8 @@ Command output stays in your context for the rest of the run, so keep it short:
 - A check you could not run is `skipped` with the reason, never `pass`.
 - Fix failures your changes caused. Report earlier or unrelated failures; do not fix them.
 - Never skip, delete or weaken a test or a rule to get a pass. Never run `pnpm arch:baseline` to hide a new violation.
-- Write new tests when the plan or a project convention requires them.
+- Write new tests when the plan or a project convention requires them. A test that proves a criterion is
+  named after it: `it('AC-03: …')`, so the verifier can trace it.
 
 ## Boundaries
 - Change only what the plan needs.
@@ -143,6 +149,8 @@ Branch: <at start> → <at end>
 ### Not done / earlier failures
 ### Handoff to reviewers
 - changed files; points for architecture review; points for security review
+### Fixes (fix mode only, else "none")
+| id | fixed / blocked | file:line of the change, or why blocked |
 ### Logs
 - <log path — command — exit code>
 ### Candidate lessons

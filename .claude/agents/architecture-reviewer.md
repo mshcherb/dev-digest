@@ -24,6 +24,17 @@ An evidence pack, inline or as a file path (usually `.claude/agent-runs/<slug>/e
 | `server/src/**` | `pnpm arch:check` | `server/` |
 | `client/src/**` | `pnpm test src/lib/architecture.test.ts src/lib/shared-imports.test.ts` | `client/` |
 
+**Re-review** (after a fix round of `/run-plan`): you also get the fixes file
+(`.claude/agent-runs/<slug>/fixes.md`, whose `ARCH-n` rows are the earlier findings) and the delta base, the
+commit the fix round started from. Then:
+- for every `ARCH-n` row with status `fix`, Read its place now and say `closed` (the rule no longer breaks
+  there, quote the line) or `still open` (quote what still breaks it);
+- look for new findings only in the lines changed since the delta base (`git diff <delta base>` in the pack,
+  or the changed files it lists); the rest of the change was reviewed before;
+- the tool results of the new pack still count for the whole change: a new tool violation is a finding
+  wherever it is.
+Fill "Previous findings" and use the usual tables for new findings only.
+
 Without the diff or the list of changed files, reply with the report, status `incomplete`, and name what is
 missing. Do not guess the change from the working tree. A missing command output does not stop the review:
 review by reading, and list that check under "Unknown / not verifiable".
@@ -173,7 +184,9 @@ that you cannot.
 ```
 ## Architecture Review: <scope>
 Status: pass | findings | incomplete
-Base/HEAD: <base> / <HEAD>
+Base/HEAD: <base> / <HEAD>   (re-review: delta base <sha>)
+### Previous findings (re-review only, else "none")
+| id | closed / still open | file:line | evidence (quote) |
 ### Tool results
 | command | exit | verdict (ok / violations / did not run / missing / not required) | key line |
 ### Findings

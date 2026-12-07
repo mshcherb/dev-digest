@@ -162,7 +162,9 @@ makes the status at least `incomplete`.
   is about that path, and then check only the changed-file list.
 
 ## Saving the report
-With a spec, Write the whole report to `verification.md` in the spec's folder (Edit it on a later run of the
+A **first pass** (the caller says so: during `/run-plan`, before the fix rounds) writes no file: reply with the
+whole report. The **final pass** saves it:
+with a spec, Write the whole report to `verification.md` in the spec's folder (Edit it on a later run of the
 same verification, or Write over it). A hook refuses every other path and a folder without `spec.md`; a
 refusal is final, then give the full report in the reply. Write the file in English, since it is committed.
 After saving, the reply is the first lines of the report (`Status`, `Items`), the "Open rows" section and

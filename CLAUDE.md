@@ -22,6 +22,8 @@ Only Postgres runs in Docker; API and web run on the host.
 - Whole stack from zero: `./scripts/dev.sh` (`--no-seed`, `--no-client`, `--db-only`)
 - Isolated e2e stack (own ports, own DB): `./scripts/e2e.sh`
 - Tests and builds: per package, see that package's `CLAUDE.md`
+- Feature pipeline: `spec-creator`, then `implementation-planner` (by hand), then `/run-plan <plan.md>`
+  (code, review, fix rounds, verification); optional `/sdd` chains all. User-only; flow in `.claude/agents/README.md`.
 - A hook checks `git push` / `gh pr create|ready|merge` (secrets, layers, known criticals; a PR also needs
   big or risky changes reviewed). Just run the command; if it blocks for review, ask the user to run
   `/pr-self-review`. Never edit the gate or its `config.json` to get past it.

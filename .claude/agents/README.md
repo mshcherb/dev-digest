@@ -25,6 +25,13 @@ the push/PR gate.
 ## Flow
 
 The lab pipeline is `spec-creator → implementation-planner → run-plan (implementer, test-writer, reviewers) → plan-verifier`.
+The usual way: run `spec-creator` and `implementation-planner` by hand, commit the approved spec and plan,
+then `/run-plan specs/<slug>/plan.md` ([skill](../skills/run-plan/SKILL.md)). It orchestrates the rest in the
+main session through subagents and stops only at its gate, at disputed findings and at fix-loop stops.
+Cheap defaults: no `test-writer` (the implementer writes the plan's tests) and one final `plan-verifier` pass;
+`--with-tests` and `--verify-early` turn them on. The optional `/sdd` ([skill](../skills/sdd/SKILL.md)) chains
+the spec and plan stages in front of `/run-plan`. Both are user-only. Run state and logs:
+`.claude/agent-runs/<slug>/`.
 Each feature, of one package or several, gets one folder at the repository root, `specs/<YYYY-MM-DD>-<feature>/`,
 holding `spec.md`, `plan.md` and `verification.md`; all three are committed, the spec and the plan before any
 code. Package `specs/` folders keep only older specs. This repository realises it like this:
@@ -48,12 +55,16 @@ task ──> brainstorm  (optional, only when real options exist) ──> Option
                         │  cross-model review of the plan in another chat → plan-review.md
                         │  user approves, picks single agent or multi-agent → commit plan.md
                         v
-           run-plan: baseline once → implementer per commit group (two at once only for parallel groups
-                     in different packages) → commit per group → test-writer from spec.md → commit tests
+           run-plan: baseline once → implementer per commit group, with the plan's tests (two at once only
+                     for parallel groups in different packages) → commit per group
+                     → test-writer from spec.md (only --with-tests) → commit tests
                         │  main session collects .claude/agent-runs/<slug>/evidence.md (all outputs as files)
                         v
-           architecture-reviewer  ∥  security-reviewer (attack surface only)  ∥  plan-verifier (first pass)
-                        │  one fix round for gaps and findings together, at most two, then ask the user
+           architecture-reviewer  ∥  security-reviewer (attack surface only)  ∥  plan-verifier (only --verify-early)
+                        │  fixes.md (ARCH-n, SEC-n, GAP-…) → triage (fix / pre-existing / disputed → user)
+                        │  implementer in fix mode → commit → evidence with delta.patch
+                        │  → architecture-reviewer re-review (old findings closed / still open, new ones in the delta)
+                        │  stop: all closed, or 3 rounds, no progress or a reopened finding → ask the user
                         v
            plan-verifier (final, on the committed HEAD) ──> <feature folder>/verification.md → commit
                         v
@@ -106,9 +117,9 @@ Put no secrets in the pack.
 | researcher | A concrete question | Repository or external research report, or a round of questions | none |
 | brainstorm | A task, its constraints, optionally a researcher report | `Options Brief`: criteria, 2 to 4 options, comparison, recommendation, or a round of questions | `ready`, `needs-input` |
 | implementation-planner | A spec path with AC-IDs, optional limits | `plan.md` next to the spec (`Development Plan`: AC-IDs from the spec, scope, constraints, steps each with `covers: AC-…` (and optional `owner`), traceability table, execution mode, commit plan, test plan, recommendations, notes for reviewers) and a short reply; or questions and spec recommendations | `ready`, `needs-input` |
-| implementer | A plan file path or the plan text, optionally its commit groups and a baseline log | Changes in the tree, log files, `Implementation Report` with candidate lessons | `done`, `partial`, `blocked` |
+| implementer | A plan file path or the plan text, optionally its commit groups and a baseline log; in fix mode `fixes.md` and the round's ids | Changes in the tree, log files, `Implementation Report` with candidate lessons | `done`, `partial`, `blocked` |
 | test-writer | `spec.md` and the AC/NFR ids to cover (or a requirement), target files or behaviour | Test files named `AC-NN: …`, `Test Report` with red and green evidence and architecture invariants | `done`, `partial`, `blocked`, `needs-input` |
-| architecture-reviewer | Evidence pack | `Architecture Review`: tool results, findings with rule id and `file:line`, unknowns | `pass`, `findings`, `incomplete` |
+| architecture-reviewer | Evidence pack; in re-review mode also `fixes.md` and the delta base | `Architecture Review`: tool results, findings with rule id and `file:line`, unknowns | `pass`, `findings`, `incomplete` |
 | security-reviewer | Evidence pack | `Security Review`: attack surfaces, findings with severity, `file:line`, quote and exploit scenario, items for manual check | `pass`, `findings`, `incomplete` |
 | plan-verifier | Spec, plan, evidence pack with git log, optionally the reports | `verification.md` next to the spec (`Plan Verification`: one row per item, traceability AC → step → test → commit, open rows, unplanned changes, unbacked claims) | `complete`, `gaps`, `incomplete` |
 | doc-writer | Source material and what to document | Documentation files, `Documentation Report` with claims and evidence | `done`, `partial`, `blocked`, `needs-input` |
