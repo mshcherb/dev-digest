@@ -1,24 +1,38 @@
 {
-  "title": "Project Context",
-  "chunks": "{count} chunks",
-  "reindex": "Re-index",
-  "indexing": "Indexing…",
-  "resync": "Resync",
-  "resyncing": "Resyncing…",
-  "indexStatus": "Index status: {status}",
-  "loadError": "Couldn’t load specs",
-  "kb": "{kb}kb",
-  "empty": {
-    "title": "No spec files yet",
-    "body": "Drop your PRDs, tech specs, and acceptance criteria under .devdigest/specs/. Every agent and the PR brief read them as grounding context."
+  "page": {
+    "crumbWorkspace": "Workspace",
+    "crumbContext": "Project Context",
+    "title": "Project Context",
+    "subtitle": "Markdown documents found in the clone of {repo}. Read-only: attach them to agents and skills from their Context tab.",
+    "repoFallback": "this repository",
+    "rescan": "Rescan",
+    "rescanning": "Scanning…",
+    "retry": "Retry",
+    "treeLabel": "Project documents",
+    "footer": "{count, plural, one {# file} other {# files}} · ≈ {tokens} tokens total",
+    "capNotice": "showing {shown} of {total}",
+    "selectPrompt": "Select a document to preview it.",
+    "empty": {
+      "title": "No project documents found",
+      "body": "Looked for Markdown files under specs/, docs/ and insights/, and for insights.md files, in the repository clone. Names with spaces or non-ASCII characters are skipped.",
+      "cta": "Rescan"
+    }
   },
-  "mode": {
-    "preview": "preview",
-    "edit": "edit"
+  "errors": {
+    "title": "Couldn’t load project documents",
+    "repo_not_cloned": "The repository is not cloned yet, so there is nothing to scan. Clone it first, then rescan.",
+    "repo_clone_unreadable": "The repository clone exists but cannot be read. Check the folder permissions, then rescan.",
+    "generic": "The document list could not be loaded: {message}"
   },
-  "editor": {
-    "loadError": "Couldn’t load spec",
-    "save": "Save",
-    "saving": "Saving…"
+  "tokens": "≈ {count} tokens",
+  "sources": {
+    "specs": "Specs",
+    "docs": "Docs",
+    "insights": "Insights"
+  },
+  "preview": {
+    "usedBy": "Used by {agents} agents · {skills} skills",
+    "loading": "Loading document…",
+    "loadError": "Couldn’t load this document."
   }
 }
