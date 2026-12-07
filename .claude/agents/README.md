@@ -7,6 +7,7 @@ disagree, the file wins.
 
 | Agent | Responsibility | Not its job | Model |
 |---|---|---|---|
+| [spec-creator](spec-creator.md) | Writes one feature spec (what and why) with EARS acceptance criteria, after clarifying questions and a design analysis | Plans, code, any file outside the spec folders, paid model runs | `opus` |
 | [researcher](researcher.md) | Answers one question from the repository, external sources or both, with evidence | Changing files, running commands, implementing | `sonnet` |
 | [brainstorm](brainstorm.md) | Compares implementation options before planning and recommends one | Plan steps, code, web research, any write or command | `opus` |
 | [planner](planner.md) | Turns a feature or multi-file change into a Development Plan | Changing files, running commands, reviews | `opus` |
@@ -28,6 +29,13 @@ This repository realises it like this:
 
 ```text
 question ──> researcher ──> research report
+
+feature ──> spec-creator ──> questions ──> user answers (relayed, repeated until no [NEEDS CLARIFICATION] is left)
+                        │
+                        v
+           specs/<feature>/spec.md  or  <package>/specs/<feature>.md   (Status draft; user approves)
+                        │
+                        v  the spec is the input of the planner
 
 task ──> brainstorm  (optional, only when real options exist) ──> Options Brief
                         │  user picks an option
@@ -79,6 +87,7 @@ Put no secrets in the pack.
 
 | Agent | Input | Output | Statuses |
 |---|---|---|---|
+| spec-creator | A feature request and its design sources (mockups, notes, specs, code) | One spec file with `SPEC-NN`, `AC-NN` EARS criteria, design findings; or a round of questions | `needs-input`, `ready` |
 | researcher | A concrete question | Repository or external research report, or a round of questions | none |
 | brainstorm | A task, its constraints, optionally a researcher report | `Options Brief`: criteria, 2 to 4 options, comparison, recommendation, or a round of questions | `ready`, `needs-input` |
 | planner | A task with its goal and limits | `Development Plan`: acceptance criteria, scope, constraints, steps (with optional `owner`), test plan, notes for reviewers | `ready`, `needs-input` |
@@ -97,6 +106,7 @@ return candidate or possible lessons, or nothing, and the main session records t
 
 | Agent | `tools` | `disallowedTools` | Writes | Bash |
 |---|---|---|---|---|
+| spec-creator | `Read, Grep, Glob, Write, Edit` and devdigest MCP `get_conventions`, `get_findings`, `get_blast_radius`, `list_agents` | `Bash, NotebookEdit, Agent, WebFetch, WebSearch`, MCP `run_agent_on_pr` | spec paths only | no |
 | researcher | `Read, Grep, Glob, WebSearch, WebFetch` | `Write, Edit, NotebookEdit` | no | no |
 | brainstorm | `Read, Grep, Glob` | `Write, Edit, NotebookEdit, Bash` | no | no |
 | planner | `Read, Grep, Glob` | none | no | no |
@@ -107,7 +117,7 @@ return candidate or possible lessons, or nothing, and the main session records t
 | plan-verifier | `Read, Grep, Glob` | `Write, Edit, NotebookEdit, Bash` | no | no |
 | doc-writer | `Read, Grep, Glob, Edit, Write` | `NotebookEdit, Bash` | documentation paths | no |
 
-Only `researcher` has web access. No agent can start subagents or sets `permissionMode`, `memory`, `isolation`
+Only `researcher` has web access. Only `spec-creator` reads the running system, through the read-only devdigest MCP tools. No agent can start subagents or sets `permissionMode`, `memory`, `isolation`
 or frontmatter `hooks`. Agents with Bash search through it (see the root `insights.md`).
 
 ### Skills
@@ -122,6 +132,7 @@ or frontmatter `hooks`. Agents with Bash search through it (see the root `insigh
 | security-reviewer | `security` | none |
 | plan-verifier | none | reads the rule a plan item names |
 | doc-writer | `mermaid-diagram` | none |
+| spec-creator | `mermaid-diagram` | none |
 
 Keep the planner and implementer preload lists identical, so the plan and the code follow the same rules.
 
@@ -137,6 +148,7 @@ Keep the planner and implementer preload lists identical, so the plan and the co
 | `implementer` only reads git state; no `gh`, dev-DB migrate or seed, `docker compose down` | `agent-guard.mjs` | hook on command text |
 | `test-writer` Bash: the above, no dependency changes, baselines, snapshot updates, in-place edits or shell writes outside its paths | `agent-guard.mjs` | hook on command text, bypassable |
 | Secrets files, force push, `down -v` and other `deny` rules | [settings.json](../settings.json), all sessions | permission rule on tool call patterns |
+| `spec-creator` writes only `specs/<feature>/spec.md` or `<package>/specs/<feature>.md`; no paid `run_agent_on_pr` | agent prompt; `run_agent_on_pr` also in `disallowedTools` | instruction only for the paths (the user chose no hook) |
 | Not weakening tests on allowed paths; no tests against the dev DB; review boundaries; no plan or code from `brainstorm`; `.claude/` config | agent prompt | instruction only |
 
 This is not a sandbox. The hook reads command text: it does not follow `cd`, expand variables or see what a
