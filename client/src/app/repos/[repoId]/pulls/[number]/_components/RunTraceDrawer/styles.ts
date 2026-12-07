@@ -162,6 +162,12 @@ export const s = {
   badgesWrap: { display: "flex", gap: 5, flexWrap: "wrap", minWidth: 0 } satisfies CSSProperties,
   specsWrap: { display: "flex", gap: 5, flexWrap: "wrap" } satisfies CSSProperties,
   specsNone: { color: "var(--text-muted)" } satisfies CSSProperties,
+  specsCol: { display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" } satisfies CSSProperties,
+  specLine: { display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" } satisfies CSSProperties,
+  specTokens: { fontSize: 11, color: "var(--text-muted)" } satisfies CSSProperties,
+  specsTotal: { fontSize: 11, color: "var(--text-secondary)" } satisfies CSSProperties,
+  specsSkippedTitle: { fontSize: 11, color: "var(--text-muted)", marginTop: 4 } satisfies CSSProperties,
+  specsSkippedReason: { fontSize: 11, color: "var(--warn, var(--text-muted))" } satisfies CSSProperties,
   spec: { fontSize: 11, color: "var(--text-secondary)" } satisfies CSSProperties,
   statsRow: { display: "flex", gap: 8 } satisfies CSSProperties,
   rawPre: {
