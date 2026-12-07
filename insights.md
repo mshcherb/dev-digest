@@ -135,6 +135,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** (Claude Code 2.1.335) streaming writes one record per content block with the same `message.id` and usage; `derived-from` records sit anywhere and list several relations (`fork`, `compact`, `clear`, `resume`, `launch` with `started`), and a btw fork has both `fork` and `launch`; `subagents/agent-*.meta.json` of depth 2+ has `parentAgentId` but no `toolUseId`, and a skill with a forked context (e.g. `code-review`) spawns one from a `Skill` call; an Agent result's `totalTokens` is the last request's size, not the subagent's total.
 **Do instead:** dedupe requests by `message.id` (also across logs), take `via: launch` whose `started` is the file's own id and skip it when the same parent is a `fork`, match nested agents to the parent's last Agent/Skill call before their start, and use `retro.mjs` instead of reading the jsonl by hand.
 
+### 2026-12-07 — a PR meant for the fork landed in the course upstream; closing it deleted the head branch
+**Where:** n/a — `gh` CLI and GitHub UI with remotes `origin` = `mshcherb/dev-digest`, `upstream` = `ai-agentic-engineering-neo/dev-digest`
+**Symptom:** a demo PR for `demo/spec-violation` appeared as upstream PR #336 (896 files, visible to the whole course) instead of in the fork; after it was closed, `gh pr create --repo mshcherb/dev-digest …` failed with "Head sha can't be blank … Head ref must be a branch".
+**Cause:** `gh` / the GitHub compare page default to the parent repository of a fork; closing the PR with "Delete branch" removed the pushed head branch.
+**Do instead:** every `gh pr …` command, yours or one handed to the user, carries `--repo mshcherb/dev-digest --base main`; never open PRs upstream. Check with `gh pr list --repo mshcherb/dev-digest` right after; if the head branch is gone, re-push it (`git ls-remote origin 'refs/heads/<branch>'`).
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

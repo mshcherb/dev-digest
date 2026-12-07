@@ -128,6 +128,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause** `mockApi` records and matches `new URL(url).pathname`.
 **Do instead** Key routes by path only and assert query parameters from the recorded request URL. To assert an optimistic cache update, hold the mutation's response with a pending promise: after it resolves the settle invalidation refetches and overwrites the cache.
 
+### 2026-12-07 — `scrollIntoView` in the Browser pane scrolls the app shell itself
+**Where:** `client/src/components/context-attachments/ContextAttachments.tsx` (long Context tab lists), n/a — Browser pane check
+**Symptom:** after `el.scrollIntoView()` from `javascript_tool`, the sidebar and header slide up and a black band fills the bottom, which looks like a layout bug.
+**Cause:** `scrollIntoView` also scrolls ancestors with `overflow: hidden`, including the root shell container.
+**Do instead:** find the nearest ancestor whose `overflowY` is `auto`/`scroll` and set its `scrollTop`, or use `computer` `scroll_to` with a ref; reload the page if the shell has shifted.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
@@ -154,3 +160,9 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** opening the trace of an in-flight run shows only the persisted log; the SSE live log never streams in the drawer.
 **Cause:** the only caller never passes `running`, so it defaults to `false` and `useRunEvents` gets `[]`.
 **Fix / status:** open. Decide whether to pass `running={liveRunIds.includes(traceRunId)}` from the page or drop the prop.
+
+### 2026-12-07 — the active repository silently differs between a `/repos/:id` page and `/agents`
+**Where:** `client/src/lib/repo-context.tsx:48` (`RepoProvider`, `repoId = fromPath ?? stored ?? list[0]`), `client/src/app/agents/_components/AgentPane/AgentPane.tsx:38` (`router.push("/")`), `client/src/app/page.tsx` (`router.replace` to `repos[0]`)
+**Symptom:** opening `/repos/<B>/context` and then Agents shows repo A (stored or first) in the Context tab; "Run on a PR…" always lands on the first repo's PR list. Seen in the stage 7 live check (pre-existing, outside the Project Context spec).
+**Cause:** a repo taken from the URL is never written to `localStorage` `dd-repo`; the root page ignores the stored repo.
+**Do instead:** open question — persist the URL repo in `RepoProvider` and make "Run on a PR…" go to the active repo's PR list; until then pick the repo in the shell switcher before testing a Context tab.
