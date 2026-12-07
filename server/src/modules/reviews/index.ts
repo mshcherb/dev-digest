@@ -6,6 +6,7 @@ import type { AgentRow } from '../../db/rows.js';
 import type {
   ReviewAgents,
   ReviewIntent,
+  ReviewProjectContext,
   ReviewRepoIntel,
   TokenCounter,
 } from './application/ports.js';
@@ -34,6 +35,8 @@ export function createReviewsModule(deps: {
   tokenizer: TokenCounter;
   /** Without it runs carry no `## Stated intent` section. */
   intent?: ReviewIntent;
+  /** Without it runs carry no `## Project context` section. */
+  projectContext?: ReviewProjectContext;
 }): ReviewsModule {
   const runSkills = new RunSkills({
     agents: deps.agents,
@@ -45,6 +48,7 @@ export function createReviewsModule(deps: {
     repoIntel: deps.repoIntel,
     runSkills,
     ...(deps.intent ? { intent: deps.intent } : {}),
+    ...(deps.projectContext ? { projectContext: deps.projectContext } : {}),
   });
   const getSmartDiff = new GetSmartDiff({
     reader: new DrizzleSmartDiffReader(deps.runtime.db),

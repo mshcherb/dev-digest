@@ -95,6 +95,7 @@ export function composeModules(
     repoIntel: repoIntel.facade,
     tokenizer: container.tokenizer,
     intent: intent.facade,
+    projectContext: projectContext.facade,
   });
 
   return {

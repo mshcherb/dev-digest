@@ -5,12 +5,30 @@ import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
-import type { ReviewAgents, ReviewIntent, ReviewRepoIntel } from './application/ports.js';
+import type {
+  ReviewAgents,
+  ReviewIntent,
+  ReviewProjectContext,
+  ReviewProjectContextResult,
+  ReviewRepoIntel,
+} from './application/ports.js';
 import type { RunSkills } from './application/run-skills.js';
 import { INTENT_DEADLINE_MS, REVIEW_STRATEGY } from './constants.js';
 import { changedFilesOf, intentLogLine, taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import { TimeoutError, withTimeout } from '../../platform/resilience.js';
+
+/** Optional trace fields for project context; absent when the run had no effective document. */
+function specsTraceFields(
+  ctx: ReviewProjectContextResult | undefined,
+): Pick<RunTrace, 'specs_read_tokens' | 'specs_tokens' | 'specs_skipped'> {
+  if (!ctx || ctx.effectiveCount === 0) return {};
+  return {
+    specs_read_tokens: ctx.documents.map((d) => ({ path: d.path, tokens: d.tokens })),
+    specs_tokens: ctx.tokens,
+    specs_skipped: ctx.skipped.map((s) => ({ path: s.path, reason: s.reason })),
+  };
+}
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -54,7 +72,11 @@ export class ReviewRunExecutor {
     private agents: ReviewAgents<AgentRow>,
     private repoIntel: ReviewRepoIntel,
     private runSkills: RunSkills,
-    private options: { intent?: ReviewIntent; intentDeadlineMs?: number } = {},
+    private options: {
+      intent?: ReviewIntent;
+      intentDeadlineMs?: number;
+      projectContext?: ReviewProjectContext;
+    } = {},
   ) {}
 
   /**
@@ -258,6 +280,9 @@ export class ReviewRunExecutor {
         runLog.info(`skills: ${skills.blocks.length} blocks · ~${skills.tokens} tokens`);
       }
 
+      // Attached project documents (own + linked skills'), read from the clone.
+      const projectContext = await this.collectProjectContext(workspaceId, agent.id, pull.repoId, runLog);
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -281,6 +306,10 @@ export class ReviewRunExecutor {
         ...(pull.body ? { prDescription: pull.body } : {}),
         // Derived intent — untrusted, same omit-when-empty contract.
         ...(intent ? { intent } : {}),
+        // Project documents — untrusted, omitted when none was read.
+        ...(projectContext && projectContext.documents.length > 0
+          ? { specs: projectContext.documents.map((d) => ({ path: d.path, text: d.text })) }
+          : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -361,7 +390,8 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: projectContext?.documents.map((d) => d.path) ?? [],
+        ...specsTraceFields(projectContext),
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -396,6 +426,35 @@ export class ReviewRunExecutor {
       this.container.runBus.complete(runId);
       throw err;
     }
+  }
+
+  /**
+   * Documents attached to the agent (and its skills) for this repository.
+   * Optional context: an exception is one `info` line and the run goes on
+   * without the section. Logs one line per skipped document and a summary.
+   */
+  private async collectProjectContext(
+    workspaceId: string,
+    agentId: string,
+    repoId: string,
+    runLog: RunLogger,
+  ): Promise<ReviewProjectContextResult | undefined> {
+    const { projectContext } = this.options;
+    if (!projectContext) return undefined;
+    let result: ReviewProjectContextResult;
+    try {
+      result = await projectContext.collectForRun(workspaceId, { agentId, repoId });
+    } catch (err) {
+      runLog.info(`project context: unavailable — ${(err as Error).name}`);
+      return undefined;
+    }
+    for (const s of result.skipped) runLog.info(`project context: skipped ${s.path} (${s.reason})`);
+    if (result.effectiveCount > 0) {
+      runLog.info(
+        `project context: ${result.documents.length} read · ${result.skipped.length} skipped · ≈${result.tokens} tokens`,
+      );
+    }
+    return result;
   }
 
   /**
