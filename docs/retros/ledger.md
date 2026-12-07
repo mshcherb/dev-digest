@@ -11,3 +11,4 @@ whole run; active time of the root session; most subagents running at once; the 
 
 | Date | Session | Title | Mode | Sessions | Agents | Requests | Tool calls | Input | Cache read | Cache write | Output | Cost (API est.) | Wall | Active | Max parallel | Top action |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-07 | f1b161f5 | ДЗ 5, этап 6: /run-plan Project Context | deep | 1 | 14 | 281 | 467 | 632 | 27.43M | 1.51M | 325.9k | $12.10 | 38m17s | 31m39s | 2 | plan-verifier: verify AC/NFR traceability + commit plan only; evidence pack records exact commands |
