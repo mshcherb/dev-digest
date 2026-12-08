@@ -99,6 +99,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the seed review has no `agent_id`, and code that grouped by agent skipped it. `reviews.agent_id` has no foreign key, so a deleted agent's review keeps its id (unlike `agent_runs.agent_id`; read from the schema).
 **Do instead:** group agent-less reviews explicitly (or reuse `pickLatestReviews`) and test with the seed shape.
 
+### 2026-12-08 — `StructuredResult.attempts` counts re-asks, not HTTP requests
+**Where:** `reviewer-core/src/llm/openrouter.ts:82` (`OpenRouterProvider`), `reviewer-core/src/llm/openrouter.ts:139` (`attempts`), `server/src/adapters/llm/openai.ts:56` (`withRetry`)
+**Symptom:** a spec that bounds HTTP requests per model call ("≤ 3 requests", "exactly one call") cannot be checked through the existing `LLMProvider` adapters.
+**Cause:** the OpenRouter SDK client retries on its own (`maxRetries: 2`) where the caller cannot see it, `attempts` counts only invalid-JSON re-asks, and `OpenAIProvider` wraps `withRetry` around the SDK's own retries (up to 12 requests); the SDK timeout also stops once headers arrive.
+**Do instead:** for a bounded call build the SDK client with `maxRetries: 0` and a counting `fetch`, one whole-call abort timer, and count/verify at transport level (SPEC-02 plan, step 16).
+
+### 2026-12-08 — repo sync moves `head_sha` without refreshing `pr_files`
+**Where:** `server/src/modules/polling/routes.ts:42` (`headSha: pr.head_sha`)
+**Symptom:** anything cached "per head SHA" from `pr_files` (e.g. the PR brief) can be stored under the new SHA while built from the old file list, so a SHA-only staleness check never fires.
+**Cause:** the poll upsert updates the PR row; `pr_files` is refreshed only by `GET /pulls/:id`.
+**Do instead:** store a fingerprint of the files used next to the SHA and treat a mismatch as stale (SPEC-02 plan, finding 1 of plan-review).
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
