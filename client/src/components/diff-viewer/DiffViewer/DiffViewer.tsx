@@ -10,6 +10,7 @@ import type { PrFile } from "@/lib/types";
 import { type DiffCommentApi } from "../comments";
 import { type DiffFindingsApi } from "../findings";
 import { type DiffOpenApi } from "../open-state";
+import { type DiffHighlight } from "../highlight";
 import { s } from "../styles";
 import { FileCard } from "../FileCard";
 
@@ -18,12 +19,15 @@ export function DiffViewer({
   commenting,
   findings,
   openState,
+  highlight,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   findings?: DiffFindingsApi;
   /** Without it every file card keeps its own open state. */
   openState?: DiffOpenApi;
+  /** A new-side line to mark; only the card of its path receives it. */
+  highlight?: DiffHighlight | null;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -37,6 +41,7 @@ export function DiffViewer({
           file={f}
           commenting={commenting}
           findings={findings}
+          highlightLine={highlight?.path === f.path ? highlight.line : null}
           open={openState?.isOpen(f)}
           onToggle={openState && (() => openState.onToggle(f))}
         />

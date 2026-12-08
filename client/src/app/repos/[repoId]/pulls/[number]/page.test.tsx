@@ -15,12 +15,12 @@ import runs from "../../../../../../messages/en/runs.json";
 import shell from "../../../../../../messages/en/shell.json";
 import PRDetailPage from "./page";
 
-const route = vi.hoisted(() => ({ search: "", push: vi.fn() }));
+const route = vi.hoisted(() => ({ search: "", push: vi.fn(), replace: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ repoId: "r1", number: "7" }),
   useSearchParams: () => new URLSearchParams(route.search),
-  useRouter: () => ({ replace: () => {}, push: route.push }),
+  useRouter: () => ({ replace: route.replace, push: route.push }),
 }));
 // The shell (sidebar, palette, shortcuts) is not part of this page's behaviour.
 vi.mock("@/components/app-shell", () => ({
@@ -76,6 +76,7 @@ const RECORD: PrIntentRecord = {
 function open(search: string, stored: PrIntentRecord | null, extra: Record<string, () => ApiReply> = {}) {
   route.search = search;
   route.push.mockClear();
+  route.replace.mockClear();
   const found = (intent: PrIntentRecord | null): ApiReply => ({ body: { intent } });
   const http = mockApi({
     "GET /repos/r1/pulls": () => ({ body: [{ ...DETAIL }] }),
@@ -168,6 +169,40 @@ describe("PR page: brief", () => {
     fireEvent.click(await screen.findByRole("button", { name: /key check removed/ }));
     expect(await screen.findByText("File not in this PR's diff")).toHaveAttribute("role", "status");
     expect(route.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("PR page: Files changed deep link", () => {
+  const WITH_PATCH: PrDetail = {
+    ...DETAIL,
+    files_count: 1,
+    files: [{ path: "src/a.ts", additions: 2, deletions: 0, patch: "@@ -0,0 +1,2 @@\n+const a = 1;\n+const b = 2;" }],
+  };
+  const SMART = {
+    groups: [{ role: "core", files: [{ path: "src/a.ts", additions: 2, deletions: 0, finding_lines: [] }] }],
+    split_suggestion: { too_big: false, total_lines: 2, proposed_splits: [] },
+  };
+  const routes = {
+    "GET /pulls/p1": () => ({ body: WITH_PATCH }),
+    "GET /pulls/p1/comments": () => ({ body: [] }),
+    "GET /pulls/p1/smart-diff": () => ({ body: SMART }),
+  };
+
+  it("AC-64: ?tab=diff&file=&line= opens Files changed with the line highlighted", async () => {
+    open("tab=diff&file=src%2Fa.ts&line=2", RECORD, routes);
+    const line = await waitFor(() => {
+      const el = document.querySelector('[data-new-line="2"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(line).toHaveAttribute("data-highlighted", "true");
+    expect(document.querySelector('[data-new-line="1"]')).not.toHaveAttribute("data-highlighted");
+  });
+
+  it("AC-69: a header tab change drops file and line from the URL", async () => {
+    open("tab=diff&file=src%2Fa.ts&line=2", RECORD, routes);
+    fireEvent.click(await screen.findByText("Overview"));
+    expect(route.replace).toHaveBeenLastCalledWith("/repos/r1/pulls/7?tab=overview");
   });
 });
 

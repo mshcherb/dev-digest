@@ -36,3 +36,8 @@ export function parsePatch(patch: string | null | undefined): Line[] {
   }
   return out;
 }
+
+/** Whether the patch renders `line` as a line of the new file (added or context row). */
+export function hasNewSideLine(patch: string | null | undefined, line: number): boolean {
+  return parsePatch(patch).some((ln) => ln.kind !== "del" && ln.kind !== "hunk" && ln.newNo === line);
+}
