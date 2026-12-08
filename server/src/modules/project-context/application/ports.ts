@@ -21,6 +21,8 @@ export interface CloneLocator {
 export interface AgentLookup {
   /** undefined when the agent is not in this workspace. */
   getById(workspaceId: string, id: string): Promise<{ id: string } | undefined>;
+  /** Enabled agents of the workspace (any order). */
+  listEnabled(workspaceId: string): Promise<{ id: string; name: string }[]>;
   /** Linked AND enabled skills of the agent, in prompt order. */
   promptSkillsFor(workspaceId: string, agentId: string): Promise<{ id: string; name: string }[]>;
 }

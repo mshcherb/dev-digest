@@ -2,6 +2,10 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { Db } from '../../db/client.js';
 import { GetAgentContext, SetAgentContext } from './application/agent-context.js';
 import { CollectRunContext, type RunContext } from './application/collect-run-context.js';
+import {
+  CollectWorkspaceDocuments,
+  type WorkspaceDocuments,
+} from './application/collect-workspace-documents.js';
 import { GetProjectDocument } from './application/get-document.js';
 import { ListProjectDocuments } from './application/list-documents.js';
 import type {
@@ -22,6 +26,11 @@ import { ReviewerCoreContextSerializer } from './infrastructure/reviewer-core-co
 
 /** What other modules (reviews) may ask of project-context. */
 export interface ProjectContextFacade {
+  /**
+   * Documents attached to any enabled agent (or its enabled linked skills) of this repository,
+   * agents in name order, each path once. No budget, no model.
+   */
+  collectForWorkspace(workspaceId: string, repoId: string): Promise<WorkspaceDocuments>;
   /** Documents of one run: own + linked enabled skills' attachments of this repository. */
   collectForRun(
     workspaceId: string,
@@ -34,6 +43,7 @@ export interface ProjectContextModule {
   facade: ProjectContextFacade;
 }
 
+export type { WorkspaceDocuments } from './application/collect-workspace-documents.js';
 export type { RunContext } from './application/collect-run-context.js';
 
 export function createProjectContextModule(deps: {
@@ -74,9 +84,19 @@ export function createProjectContextModule(deps: {
     tokens: deps.tokenizer,
   });
 
+  const collectWorkspace = new CollectWorkspaceDocuments({
+    repos,
+    clones,
+    agents,
+    attachments,
+    source,
+  });
+
   return {
     routes: async (app: FastifyInstance) => projectContextRoutes(app, useCases),
     facade: {
+      collectForWorkspace: (workspaceId, repoId) =>
+        collectWorkspace.execute({ workspaceId, repoId }),
       collectForRun: (workspaceId, input) => collect.execute({ workspaceId, ...input }),
     },
   };

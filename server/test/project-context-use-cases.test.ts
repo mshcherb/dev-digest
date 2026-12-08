@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { assemblePrompt } from '@devdigest/reviewer-core';
 import { GetAgentContext, SetAgentContext } from '../src/modules/project-context/application/agent-context.js';
 import { GetSkillContext, SetSkillContext } from '../src/modules/project-context/application/skill-context.js';
+import { CollectWorkspaceDocuments } from '../src/modules/project-context/application/collect-workspace-documents.js';
 import { CollectRunContext } from '../src/modules/project-context/application/collect-run-context.js';
 import { ListProjectDocuments } from '../src/modules/project-context/application/list-documents.js';
 import { GetProjectDocument } from '../src/modules/project-context/application/get-document.js';
@@ -369,5 +370,128 @@ describe('project-context use cases', () => {
       );
       expect(src).not.toMatch(/llm|LLMProvider/i);
     }
+  });
+});
+
+describe('CollectWorkspaceDocuments', () => {
+  interface Setup {
+    files?: Record<string, string | ReadResult>;
+    agents?: { id: string; name: string }[];
+    clonePath?: string | null;
+    root?: 'ok' | 'missing' | 'unreadable';
+    linked?: Record<string, { id: string; name: string }[]>;
+  }
+  function make(opts: Setup = {}) {
+    const attachments = new MemoryAttachments();
+    const source = new FakeSource(opts.files ?? {}, opts.root ?? 'ok');
+    const collect = new CollectWorkspaceDocuments({
+      repos: {
+        getCheckout: async (_ws, id) =>
+          id === REPO || id === OTHER_REPO
+            ? {
+                owner: 'acme',
+                name: 'app',
+                fullName: 'acme/app',
+                clonePath: opts.clonePath === undefined ? ROOT : opts.clonePath,
+              }
+            : null,
+      },
+      clones: { clonePathFor: () => ROOT },
+      agents: {
+        getById: async (_ws, id) => ({ id }),
+        listEnabled: async () => opts.agents ?? [],
+        promptSkillsFor: async (_ws, agentId) => opts.linked?.[agentId] ?? [],
+      },
+      attachments,
+      source,
+    });
+    return { attachments, collect };
+  }
+  const run = (c: ReturnType<typeof make>) => c.collect.execute({ workspaceId: WS, repoId: REPO });
+
+  it('AC-50: a disabled agent and another repository\'s attachment contribute nothing', async () => {
+    const c = make({
+      files: { 'a.md': 'A', 'off.md': 'OFF', 'other.md': 'OTHER' },
+      agents: [{ id: 'on', name: 'On' }],
+    });
+    c.attachments.agent.set('on|repo-1', ['a.md']);
+    c.attachments.agent.set('on|repo-2', ['other.md']);
+    c.attachments.agent.set('disabled|repo-1', ['off.md']);
+    const out = await run(c);
+    expect(out.clone).toBe('ok');
+    expect(out.documents.map((d) => d.path)).toEqual(['a.md']);
+    expect(out.skipped).toEqual([]);
+  });
+
+  it('AC-50: a document attached only to a linked enabled skill of an enabled agent is included at the skill\'s position', async () => {
+    const c = make({
+      files: { 'own.md': 'o', 'skill.md': 's', 'later.md': 'l' },
+      agents: [{ id: 'ag', name: 'Ag' }],
+      linked: { ag: [{ id: 'sk', name: 'Sk' }] },
+    });
+    c.attachments.agent.set('ag|repo-1', ['own.md']);
+    c.attachments.skill.set('sk|repo-1', ['skill.md', 'later.md']);
+    const out = await run(c);
+    expect(out.documents.map((d) => d.path)).toEqual(['own.md', 'skill.md', 'later.md']);
+  });
+
+  it('AC-50: a document attached only to a disabled (or unlinked) skill is not included', async () => {
+    const c = make({
+      files: { 'own.md': 'o', 'dead.md': 'd' },
+      agents: [{ id: 'ag', name: 'Ag' }],
+      linked: { ag: [] },
+    });
+    c.attachments.agent.set('ag|repo-1', ['own.md']);
+    c.attachments.skill.set('disabled-skill|repo-1', ['dead.md']);
+    const out = await run(c);
+    expect(out.documents.map((d) => d.path)).toEqual(['own.md']);
+  });
+
+  it('AC-50: agents are read in name-then-id order and a shared path keeps its first position', async () => {
+    const c = make({
+      files: { 'b.md': 'b', 'a.md': 'a', 'shared.md': 's' },
+      agents: [
+        { id: 'z', name: 'beta' },
+        { id: 'y', name: 'alpha' },
+        { id: 'x', name: 'Alpha' },
+      ],
+    });
+    c.attachments.agent.set('z|repo-1', ['shared.md', 'b.md']);
+    c.attachments.agent.set('y|repo-1', ['a.md', 'shared.md']);
+    const out = await run(c);
+    expect(out.documents.map((d) => d.path)).toEqual(['a.md', 'shared.md', 'b.md']);
+  });
+
+  it('AC-51: a deleted document is skipped with path and reason missing; other reasons are mapped', async () => {
+    const c = make({
+      files: {
+        'ok.md': 'ok',
+        'big.md': { ok: false, reason: 'too large' },
+        'bad.md': { ok: false, reason: 'refused' },
+      },
+      agents: [{ id: 'ag', name: 'Ag' }],
+    });
+    c.attachments.agent.set('ag|repo-1', ['ok.md', 'gone.md', 'big.md', 'bad.md']);
+    const out = await run(c);
+    expect(out.documents.map((d) => d.path)).toEqual(['ok.md']);
+    expect(out.skipped).toEqual([
+      { path: 'gone.md', reason: 'missing' },
+      { path: 'big.md', reason: 'too_large' },
+      { path: 'bad.md', reason: 'refused' },
+    ]);
+  });
+
+  it('AC-52: clone_path null, missing directory and unreadable directory → not_cloned', async () => {
+    const empty = { clone: 'not_cloned', documents: [], skipped: [] };
+    for (const opts of [
+      { clonePath: null },
+      { root: 'missing' as const },
+      { root: 'unreadable' as const },
+    ]) {
+      const c = make({ ...opts, files: { 'a.md': 'A' }, agents: [{ id: 'ag', name: 'Ag' }] });
+      c.attachments.agent.set('ag|repo-1', ['a.md']);
+      expect(await run(c)).toEqual(empty);
+    }
+    expect(await make().collect.execute({ workspaceId: WS, repoId: 'unknown' })).toEqual(empty);
   });
 });

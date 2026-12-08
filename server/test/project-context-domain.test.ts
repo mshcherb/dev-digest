@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { classifyDocumentPath } from '../src/modules/project-context/domain/document-path.js';
-import { mergeEffective } from '../src/modules/project-context/domain/effective-documents.js';
+import {
+  mergeAcrossAgents,
+  mergeEffective,
+  orderAgentsByName,
+} from '../src/modules/project-context/domain/effective-documents.js';
 import { selectWithinBudget } from '../src/modules/project-context/domain/run-budget.js';
 import { comparePaths, sortAndCap } from '../src/modules/project-context/domain/listing.js';
 import {
@@ -63,6 +67,23 @@ describe('mergeEffective', () => {
 
   it('AC-18: no skills contribute nothing', () => {
     expect(mergeEffective(['x.md'], [])).toEqual([{ path: 'x.md', origin: null }]);
+  });
+});
+
+describe('orderAgentsByName / mergeAcrossAgents', () => {
+  it('AC-50: agents "beta", "Alpha", "alpha"(id b) are merged in name-then-id order and a shared path keeps its first position', () => {
+    const ordered = orderAgentsByName([
+      { id: 'c', name: 'beta' },
+      { id: 'b', name: 'alpha' },
+      { id: 'a', name: 'Alpha' },
+    ]);
+    expect(ordered.map((a) => a.id)).toEqual(['a', 'b', 'c']);
+    const merged = mergeAcrossAgents([
+      [{ path: 'x.md', origin: null }, { path: 'shared.md', origin: null }],
+      [{ path: 'shared.md', origin: null }, { path: 'y.md', origin: null }],
+      [{ path: 'x.md', origin: null }, { path: 'z.md', origin: null }],
+    ]);
+    expect(merged.map((d) => d.path)).toEqual(['x.md', 'shared.md', 'y.md', 'z.md']);
   });
 });
 
