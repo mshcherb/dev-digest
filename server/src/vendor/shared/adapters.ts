@@ -169,6 +169,11 @@ export interface GitHubClient {
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /**
+   * One HTTP request, no retry, no throttle retry. The caller owns the deadline through `signal`.
+   * Use for reads that must stay within a hard time budget (the PR brief's linked issue).
+   */
+  fetchIssueOnce(repo: RepoRef, n: number, opts: { signal: AbortSignal }): Promise<IssueMeta>;
+  /**
    * Read-only: merged and unmerged PRs associated with the last `perFile` commits touching each
    * path on branch `ref`. One call, one GraphQL query; paths travel as variables.
    */

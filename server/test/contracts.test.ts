@@ -7,6 +7,9 @@ import {
   Intent,
   BlastRadius,
   Risks,
+  PrBrief,
+  PrBriefResponse,
+  BriefFailureCause,
   PrHistory,
   SmartDiff,
   Conformance,
@@ -307,5 +310,42 @@ describe('project-context contracts', () => {
       .filter((p: string) => !missing.has(p))
       .reduce((n: number, p: string) => n + (tokens.get(p) ?? 0), 0);
     expect(sum).toBe(fx.expected.tokens_total);
+  });
+});
+
+describe('PR brief contract', () => {
+  const fixture = () =>
+    JSON.parse(readFileSync(resolve(__dirname, 'fixtures/pr-brief.json'), 'utf8')) as Record<string, unknown>;
+
+  it('AC-31: the shared fixture parses', () => {
+    const brief = PrBrief.parse(fixture());
+    expect(brief.review_focus[1]?.line).toBeNull();
+    expect(brief.meta.cost_usd).toBeNull();
+    expect(PrBriefResponse.parse({ brief: fixture(), stale: false }).stale).toBe(false);
+    expect(PrBriefResponse.parse({ brief: null, stale: false }).brief).toBeNull();
+  });
+
+  it('AC-31: a PrBrief without intent, blast and history parses', () => {
+    const { intent: _i, blast: _b, history: _h, ...rest } = fixture();
+    const brief = PrBrief.parse(rest);
+    expect(brief.intent).toBeUndefined();
+    expect(brief.blast).toBeUndefined();
+    expect(brief.history).toBeUndefined();
+  });
+
+  it('AC-26: risks is the Risks wrapper', () => {
+    const brief = PrBrief.parse(fixture());
+    expect(Array.isArray(brief.risks.risks)).toBe(true);
+    expect(PrBrief.safeParse({ ...fixture(), risks: [] }).success).toBe(false);
+  });
+
+  it('AC-30: the meta carries every stored field and rejects a missing one', () => {
+    const f = fixture();
+    const meta = f.meta as Record<string, unknown>;
+    const { attempts: _a, ...noAttempts } = meta;
+    expect(PrBrief.safeParse({ ...f, meta: noAttempts }).success).toBe(false);
+    const { files_fingerprint: _x, ...noFp } = meta;
+    expect(PrBrief.safeParse({ ...f, meta: noFp }).success).toBe(false);
+    expect(BriefFailureCause.options).toEqual(['timeout', 'provider_error', 'invalid_answer']);
   });
 });
