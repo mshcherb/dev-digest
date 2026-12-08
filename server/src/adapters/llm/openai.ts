@@ -20,7 +20,7 @@ const EMBED_MODEL = 'text-embedding-3-small';
  * the default is allowed) and use `max_completion_tokens` instead of
  * `max_tokens`. Detect them so we can omit/remap those params.
  */
-function isReasoningModel(model: string): boolean {
+export function isReasoningModel(model: string): boolean {
   return /^(gpt-5|o1|o3|o4)/.test(model);
 }
 

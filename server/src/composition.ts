@@ -13,6 +13,7 @@ import type { Container } from './platform/container.js';
 import type { Logger } from './kernel/ports.js';
 import { createConventionsModule } from './modules/conventions/index.js';
 import { createBlastModule } from './modules/blast/index.js';
+import { createBriefModule, type Timer } from './modules/brief/index.js';
 import { createProjectContextModule } from './modules/project-context/index.js';
 import { createIntentModule } from './modules/intent/index.js';
 import { createSettingsModule } from './modules/settings/index.js';
@@ -29,6 +30,8 @@ import { createRepoIntelModule, type RepoIntel } from './modules/repo-intel/inde
 export interface ModuleOverrides {
   /** Replaces the repo-intel read facade (reviews, blast + `/index-state`); jobs stay real. */
   repoIntel?: RepoIntel;
+  /** Brief module doubles: the model transport, its timers and its logger. */
+  brief?: { fetch?: typeof fetch; timer?: Timer; logger?: Logger };
 }
 
 /** Facades of modules that other modules or the app consume. */
@@ -97,6 +100,22 @@ export function composeModules(
     intent: intent.facade,
     projectContext: projectContext.facade,
   });
+  const brief = createBriefModule({
+    db: container.db,
+    intent: intent.facade,
+    blast: blast.facade,
+    reviews: reviews.facade,
+    projectContext: projectContext.facade,
+    models: settings.facade,
+    github: () => container.github(),
+    secrets: container.secrets,
+    tokenizer: container.tokenizer,
+    estimateCost: (model, tokensIn, tokensOut) =>
+      container.priceBook.estimate(model, tokensIn, tokensOut),
+    logger: overrides.brief?.logger ?? logger,
+    ...(overrides.brief?.fetch ? { fetch: overrides.brief.fetch } : {}),
+    ...(overrides.brief?.timer ? { timer: overrides.brief.timer } : {}),
+  });
 
   return {
     modules: { agents: agents.facade, reviews: reviews.facade, repoIntel: repoIntel.facade },
@@ -114,6 +133,7 @@ export function composeModules(
       intent.routes,
       repoIntel.routes,
       blast.routes,
+      brief.routes,
       conventions.routes,
     ],
     registerJobs() {
