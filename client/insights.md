@@ -101,6 +101,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the test harness imports each JSON file by hand; nothing picks up new files.
 **Do instead:** import the new `messages/en/<area>.json` into the harness and add it to the `messages` object.
 
+### 2026-12-08 — `architecture.test.ts` also checks test files, so a lib test cannot reach `vendor/` with `../`
+**Where:** `client/src/lib/architecture.test.ts:6` (rule 3), `client/src/lib/brief-contract.test.ts:1`
+**Symptom:** a new contract test in `src/lib/` importing the client shared copy by a relative path failed the architecture test, though only product code was expected to be checked.
+**Cause:** the test walks every `.ts`/`.tsx` under `src/` except itself; cross-folder imports must use the `@/` alias.
+**Do instead:** import `@/vendor/shared/...` from tests as well; a relative path is fine only for files outside `src/` (e.g. `messages/en/*.json`).
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
@@ -133,6 +139,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** after `el.scrollIntoView()` from `javascript_tool`, the sidebar and header slide up and a black band fills the bottom, which looks like a layout bug.
 **Cause:** `scrollIntoView` also scrolls ancestors with `overflow: hidden`, including the root shell container.
 **Do instead:** find the nearest ancestor whose `overflowY` is `auto`/`scroll` and set its `scrollTop`, or use `computer` `scroll_to` with a ref; reload the page if the shell has shifted.
+
+### 2026-12-08 — no `@testing-library/user-event` in `client/`: keyboard activation needs a browser
+**Where:** `client/package.json` (devDependencies), `client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/RiskAreas/RiskAreas.test.tsx:54`
+**Symptom:** an AC asking "Enter and Space activate the button" could not be simulated; `fireEvent.keyDown` on a native `<button>` does not click it in jsdom.
+**Cause:** only `fireEvent` is available, and jsdom does not implement the default key action of buttons.
+**Do instead:** in jsdom assert `tagName === "BUTTON"`, `aria-expanded` and the accessible name; prove Enter/Space with real key presses in the browser (e.g. Browser pane `computer` `key` after focusing the button) and record it, or add `user-event` as a planned dependency.
 
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->

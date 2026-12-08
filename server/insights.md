@@ -23,6 +23,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause** The project-context module ignores `repos.clone_path` and always reads `clonePathFor(owner/name)`.
 **Do instead** Pass `MockGitClient({ cloneRoot: <tmp dir> })`, set `repos.clone_path` to any non-null string (null means "not cloned"), and write the `.md` files under `<tmp>/<owner>/<name>`. For exact budget sizes pass the `buildApp` override `tokenizer: { count: (s) => s.length }`.
 
+### 2026-12-08 — with a manual timer, wait for the request itself before advancing the deadline
+**Where:** `server/test/helpers/manual-timer.ts:45` (`waitForPending`), `server/test/brief-model-gateway.test.ts:262` (`vi.waitFor`)
+**Symptom:** a deadline test advanced 90 s and read `attempts: 0`, because the SDK had not yet called the injected `fetch`.
+**Cause:** `waitForPending(n)` only proves the timer is registered; the SDK issues the request a few microtasks later.
+**Do instead:** `await vi.waitFor(() => expect(seen).toHaveLength(1))` on the recording `fetch`, then `waitForPending(n)`, then `advance`; for backoff tests wait for `waitForPending(2)` and advance each backoff step (`brief-transport.it.test.ts`).
+
 ## What Doesn't Work
 <!-- Dead ends, rejected approaches, antipatterns: what was tried, why it failed, what to do instead. Most valuable section. -->
 
@@ -173,6 +179,24 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** with `"include": ["src", "test"]`, `tsc` fails in five files (also `adapters.test.ts`, `agents-versions.it.test.ts`).
 **Cause:** tests are never type-checked (see "`pnpm typecheck` does not type-check `server/test/**`").
 **Do instead:** read the output for the files you touched; zero errors overall is not the baseline.
+
+### 2026-12-08 — `TiktokenTokenizer.count` is quadratic on one long run of non-space characters
+**Where:** `server/src/adapters/tokenizer/index.ts:29` (`count`), `server/src/modules/brief/domain/fit-input.ts:123` (`boundedCount`)
+**Symptom:** one `count` of 12 000 `a` or `~` took 8–10 s (3 000 took 0.5 s); a fitting loop that probes counts many times over author text would block the event loop for minutes.
+**Cause:** js-tiktoken's BPE merge cost grows with the length of a single pre-tokenized piece, and a run without spaces is one piece.
+**Do instead:** count author text through `boundedCount` (runs over 32 characters counted in slices; same result for normal text) and clip raw text to `cap × 8` characters before counting; a hostile 64 KB description now takes about 2 s in `brief-input.test.ts`.
+
+### 2026-12-08 — a route-level `rateLimit` is only testable with `nodeEnv: 'production'`, and a 409 counts
+**Where:** `server/src/app.ts:117` (`if (config.nodeEnv !== 'test')`), `server/test/brief.it.test.ts:586` (`AC-83`)
+**Symptom:** `config: { rateLimit: { max: 5 } }` on a route never answered 429 in a suite.
+**Cause:** `@fastify/rate-limit` is registered only outside `test`, and the limiter runs before the handler, so 409/422 answers use up the budget too.
+**Do instead:** build the app with `config: { ...loadConfig(...), nodeEnv: 'production', logLevel: 'silent' }` for the rate-limit test only, and count every response (incl. errors) in the sequence.
+
+### 2026-12-08 — the umbrella `octokit` retries and throttles unless both plugins are disabled
+**Where:** `server/src/adapters/github/octokit.ts:41` (`retry`/`throttle` `enabled: false`), `server/src/adapters/github/octokit.ts:377` (`fetchIssueOnce`)
+**Symptom:** a "one request, caller owns the deadline" GitHub call can turn into several requests on a 5xx or a 403/429 rate-limit answer.
+**Cause:** `new Octokit()` from the `octokit` package bundles the retry and throttling plugins, on by default.
+**Do instead:** build a dedicated instance with `retry: { enabled: false }, throttle: { enabled: false }`, pass `request: { signal }`, and prove it with a counting `request.fetch` (`server/test/github-issue-once.test.ts`).
 
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->

@@ -143,7 +143,9 @@ The top block of the Overview tab. The server side (inputs, limits, staleness, e
 - **Banner sources.** One banner, two sources:
   - from the brief response: the summary, the cost line, and the "Outdated" mark when `stale` is true
     (`OV/_components/BriefBanner/BriefBanner.tsx:58`); the cost line is `formatBriefCost`
-    (`OV/helpers.ts:18`), whose exact format is not described here;
+    (`OV/helpers.ts:21`): tokens are always in thousands with one decimal and a lower-case `k`
+    (900 → `0.9k`, shown as `<in>k→<out>k`), money goes through `formatUsd`, and the line is the tokens alone
+    when `cost_usd` is null (`$<usd> · <in>k→<out>k` otherwise); cases in `OV/helpers.test.ts:11`;
   - from the reviews query (`usePrReviews`, already on the page): the verdict, findings count, blockers and
     score of the **newest review** of kind `review`. Blockers are the matching run's server-side `blockers`,
     and only when that is missing the count of CRITICAL findings not dismissed. Without a review the banner
@@ -151,11 +153,11 @@ The top block of the Overview tab. The server side (inputs, limits, staleness, e
     (`reviewBannerFacts`), `OV/OverviewTab.tsx:62`.
 - **Missing inputs** (`meta.missing_inputs`) show in a notice under the banner, not while a generation is
   pending. Each entry is mapped to a message by `describeMissing`; an entry outside the vocabulary is shown as
-  it came: `OV/OverviewTab.tsx:108`, `OV/helpers.ts:64` (`describeMissing`).
+  it came: `OV/OverviewTab.tsx:108`, `OV/helpers.ts:67` (`describeMissing`).
 - **Failed generation.** `generationNoticeOf` maps the error: `config_error` with a provider gives a link to
   Settings (`/settings/api-keys`), `brief_generation_failed` gives a message per cause with Retry,
   `brief_in_progress`, `rate_limited` and `validation_error` (no changed files) give their own text:
-  `OV/helpers.ts:120` (`generationNoticeOf`).
+  `OV/helpers.ts:123` (`generationNoticeOf`).
 - All model- and PR-derived text is rendered as React text, never as HTML.
 
 ### The deep link `?tab=diff&file=&line=`
@@ -164,7 +166,7 @@ A click on a risk file reference or a review-focus item opens Files changed on t
 
 1. `OverviewTab` checks the path against the PR's own file paths, by exact match. A file that is not in the
    diff (a blast-only file) does not navigate; the block shows the status "File not in this PR's diff" instead (`client/messages/en/brief.json:86`):
-   `OV/OverviewTab.tsx:70` (`open`), `OV/helpers.ts:164` (`navTargetOf`).
+   `OV/OverviewTab.tsx:70` (`open`), `OV/helpers.ts:167` (`navTargetOf`).
 2. The page's `openFile` sets `tab=diff`, `file` and `line` (the `line` parameter is removed when the line is
    `null`) and **pushes** a history entry, so Back returns to the Overview. The other URL changes of the page
    use `replace`: `PG/page.tsx:106` (`openFile`).
@@ -237,7 +239,8 @@ page.tsx
 - The accordion's blocker count is the matching run's server-side `blockers`:
   `client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/ReviewRunAccordion.tsx:54` (`blockers`).
   Only when that value is missing does the client count CRITICAL, not dismissed findings:
-  `client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/helpers.ts:4` (`countBlockers`).
+  `client/src/app/repos/[repoId]/pulls/[number]/review-summary.ts:4` (`countBlockers`), which the brief banner also
+  uses through `reviewBannerFacts` (`:32`).
   The fallback can differ from `agent_runs.blockers`, which uses the agent's `ci_fail_on`.
 
 ## Filters inside one run
