@@ -5,10 +5,13 @@ import { formatUsd } from "@/lib/format";
 
 // ---- Cost line ----
 
-/** Token count for the brief's cost line: plain below 1 000, otherwise thousands with one decimal and a lower-case `k`. */
+/**
+ * Token count for the brief's cost line: always thousands, one decimal, lower-case `k`
+ * (900 -> `0.9k`, 1 000 -> `1.0k`). Rounds to the nearest 100 tokens, halves up
+ * (950 -> `1.0k`); done on integers so the result does not depend on float representation.
+ */
 function tokensK(n: number): string {
-  if (n < 1000) return String(Math.round(n));
-  return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `${(Math.round(n / 100) / 10).toFixed(1)}k`;
 }
 
 /**

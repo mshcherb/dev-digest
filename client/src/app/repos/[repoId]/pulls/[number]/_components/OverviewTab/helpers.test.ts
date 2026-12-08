@@ -9,9 +9,15 @@ import {
 } from "./helpers";
 
 describe("formatBriefCost", () => {
-  it("AC-15: formatBriefCost formats 950, 6 100 and 12 345 tokens", () => {
-    expect(formatBriefCost(0.0042, 6100, 950)).toBe("$0.0042 · 6.1k→950");
-    expect(formatBriefCost(1.2, 12345, 1000)).toBe("$1.20 · 12.3k→1k");
+  it("AC-15: formatBriefCost prints tokens as k with one decimal, also below 1 000", () => {
+    expect(formatBriefCost(0.004, 6100, 900)).toBe("$0.0040 · 6.1k→0.9k");
+    expect(formatBriefCost(1.2, 12345, 1000)).toBe("$1.20 · 12.3k→1.0k");
+    expect(formatBriefCost(0.0042, 0, 40)).toBe("$0.0042 · 0.0k→0.0k");
+  });
+  it("AC-15: tokens round to the nearest 100, halves up", () => {
+    expect(formatBriefCost(null, 950, 949)).toBe("1.0k→0.9k");
+    expect(formatBriefCost(null, 949, 12350)).toBe("0.9k→12.4k");
+    expect(formatBriefCost(null, 50, 49)).toBe("0.1k→0.0k");
   });
   it("AC-16: null cost shows tokens only", () => {
     expect(formatBriefCost(null, 6100, 1900)).toBe("6.1k→1.9k");

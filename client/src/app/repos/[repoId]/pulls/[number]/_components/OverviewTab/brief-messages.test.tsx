@@ -91,7 +91,7 @@ describe("brief block messages", () => {
     for (const text of strings) {
       let rest = text.replace(/⟦[^⟧]*⟧/g, "");
       for (const d of DATA) rest = rest.split(d).join("");
-      // Numbers, the cost line (`$0.0042 · 6.1k→900`) and separators are data, words are not.
+      // Numbers, the cost line (`$0.0042 · 6.1k→0.9k`) and separators are data, words are not.
       rest = rest.replace(/\$?[\d.]+k?/g, "");
       expect(rest.match(/[A-Za-z]{2,}/g) ?? [], `literal text in "${text}"`).toEqual([]);
     }

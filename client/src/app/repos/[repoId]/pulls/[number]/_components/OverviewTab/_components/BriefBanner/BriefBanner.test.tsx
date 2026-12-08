@@ -28,14 +28,14 @@ describe("BriefBanner", () => {
   it("AC-15: summary, refresh button and the cost line", () => {
     const onRefresh = banner();
     expect(screen.getByText(BRIEF.summary)).toBeInTheDocument();
-    expect(screen.getByText("$0.0042 · 6.1k→900")).toBeInTheDocument();
+    expect(screen.getByText("$0.0042 · 6.1k→0.9k")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Refresh brief" }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   it("AC-16: null cost shows tokens only", () => {
     banner({ brief: { ...BRIEF, meta: { ...BRIEF.meta, cost_usd: null, tokens_out: 940 } } });
-    expect(screen.getByText("6.1k→940")).toBeInTheDocument();
+    expect(screen.getByText("6.1k→0.9k")).toBeInTheDocument();
     expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
   });
 
