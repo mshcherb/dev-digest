@@ -31,6 +31,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   conventions_none_accepted: 409,
   convention_not_found: 404,
   intent_extraction_failed: 502,
+  brief_in_progress: 409,
+  brief_generation_failed: 502,
 };
 
 /** Status for an `AppError` code; an unmapped code falls back to 400. */

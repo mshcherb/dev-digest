@@ -30,7 +30,9 @@ export type ErrorCode =
   | 'conventions_extraction_failed'
   | 'conventions_none_accepted'
   | 'convention_not_found'
-  | 'intent_extraction_failed';
+  | 'intent_extraction_failed'
+  | 'brief_in_progress'
+  | 'brief_generation_failed';
 
 export class AppError extends Error {
   constructor(
