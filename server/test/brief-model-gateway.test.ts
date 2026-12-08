@@ -326,6 +326,20 @@ describe('brief model gateway: wire details', () => {
     expect((seen[0]!.body.response_format as { type: string }).type).toBe('json_schema');
   });
 
+  it('AC-89: deepseek-v4 on OpenRouter carries reasoning effort none; other models carry no reasoning field', async () => {
+    const flash = gateway([() => success('openrouter')]);
+    await flash.gw.generate(request('openrouter', { model: 'deepseek/deepseek-v4-flash' }));
+    expect(flash.seen[0]!.body.reasoning).toEqual({ effort: 'none' });
+    expect(flash.seen[0]!.body.max_tokens).toBe(1500);
+    expect(flash.seen[0]!.body.provider).toEqual({ require_parameters: true });
+    const mini = gateway([() => success('openrouter')]);
+    await mini.gw.generate(request('openrouter', { model: 'openai/gpt-4.1-mini' }));
+    expect(mini.seen[0]!.body).not.toHaveProperty('reasoning');
+    const direct = gateway([() => success('openai')]);
+    await direct.gw.generate(request('openai', { model: 'deepseek/deepseek-v4-flash' }));
+    expect(direct.seen[0]!.body).not.toHaveProperty('reasoning');
+  });
+
   it('NFR-03: a reasoning model gets max_completion_tokens; openai has no OpenRouter fields', async () => {
     const reasoning = gateway([() => success('openai')]);
     await reasoning.gw.generate(request('openai', { model: 'gpt-5-mini' }));

@@ -263,8 +263,12 @@ Inputs
   degraded reason and continue.
   Verify: integration — `no_data` fixture.
 - AC-44: WHEN a generation collects the diff stats, the system shall send for each PR file its path, additions,
-  deletions and Smart Diff role, and no line of any hunk body.
-  Verify: unit — a fixture patch containing a sentinel string; the assembled messages do not contain it.
+  deletions, Smart Diff role and, for a file with a patch, the new-side line ranges of its hunks taken from the
+  `@@` headers (`start-end`; hunks with no new-side lines skipped; at most 20 ranges per file, then `+N more`),
+  and no line of any hunk body. (Amended 2026-12-08 after the live check, finding F5: without ranges the model
+  could not name a hunk line, so AC-55 dropped focus items on PR files.)
+  Verify: unit — a fixture patch containing a sentinel string; the assembled messages do not contain it; a
+  two-hunk patch renders both ranges; a pure-deletion hunk renders none.
 - AC-45: WHEN a generation collects the PR text, the system shall send the PR title and description.
   Verify: unit — assembled messages hold both.
 - AC-46: IF the PR description is empty, THEN the system shall record "no description".
@@ -414,6 +418,19 @@ Failure
   store nothing and write no second generation log line.
   Verify: integration — stubbed provider answering after 90 s (fake clock): stored row unchanged; exactly one
   `brief:` log line for that generation.
+- AC-89: WHEN a generation calls OpenRouter with a model whose id matches the brief's list of models with
+  optional reasoning (a domain constant, today `deepseek/deepseek-v4*`), the system shall send
+  `reasoning: { effort: "none" }` in the same request, so the output tokens of NFR-03 go to the answer; for every
+  other model the request carries no `reasoning` field. (Added 2026-12-08, finding F1: the default
+  `deepseek/deepseek-v4-flash` reasons by default, spent all 1 500 tokens and ended with `invalid_answer`.
+  `reasoning` is not sent to every model because a model that does not support it, e.g. `openai/gpt-4.1-mini`,
+  would have no provider under `provider.require_parameters`.)
+  Verify: integration — the intercepted request for `deepseek/deepseek-v4-flash` carries the field; for
+  `openai/gpt-4.1-mini` it does not.
+- AC-90: WHEN the system prompt describes review focus, it shall tell the model that an item on a changed file
+  with listed hunk ranges needs a line inside one of those ranges, and that such an item with a null line or a
+  line outside them is dropped. (Added 2026-12-08, finding F5.)
+  Verify: unit — the system prompt contains the rule.
 
 ## Edge cases
 
@@ -630,7 +647,8 @@ UX proposals (not decided)
   the server tokenizer, cl100k with `length / 4` fallback), with each section within its section cap after the
   cap stage.
   Verify: unit — counted input of maximal fixtures for every section is ≤ 8 000 and each section ≤ its cap.
-- NFR-03: The system shall cap the model answer at 1 500 output tokens per generation.
+- NFR-03: The system shall cap the model answer at 1 500 output tokens per generation. Reasoning that the
+  provider lets the system turn off is turned off (AC-89).
   Verify: integration — the intercepted provider request carries a 1 500-token output limit.
 - NFR-04: The system shall send at most 3 HTTP requests to the provider per generation (one request plus at most
   2 transport retries of a request that got no answer), for every provider selectable for Risk Brief (`openai`,
@@ -639,7 +657,7 @@ UX proposals (not decided)
   the first request without an answer and lets the second succeed: 2 requests observed, `attempts` = 2; failing
   every request: 3 requests observed, then `brief_generation_failed` `provider_error`.
 - NFR-05: The system shall send no hunk body text to the model; diff input is limited to path, additions,
-  deletions and Smart Diff role per file.
+  deletions, Smart Diff role and new-side hunk line ranges per file (AC-44).
   Verify: unit — sentinel string in every fixture patch is absent from the assembled messages.
 - NFR-06: WHEN a generation ends (success or failure), the system shall write exactly one log line whose message
   starts with `brief:`, with PR id, provider, model, tokens in and out, cost, attempts, input tokens per section,
@@ -800,7 +818,8 @@ Sources this spec was built from
 | Design: accessibility | AC-21 | component |
 | NFR: one call (P2-4) | NFR-01, NFR-04, NFR-06, AC-25 | integration |
 | NFR: input budget, no hunks (P2-5) | NFR-02, NFR-05, AC-53 | unit |
-| NFR: output budget | NFR-03 | integration |
+| NFR: output budget | NFR-03, AC-89 | integration |
+| Live check F5: focus lines on PR files | AC-44, AC-90, AC-55 | unit |
 | NFR: contract in both copies (P2-6) | AC-31, AC-26 | unit |
 | NFR: model from setting (P2-7) | AC-35, AC-36 | integration |
 | NFR: cache tied to SHA (P2-8) | AC-30, AC-32, AC-33, AC-34 | integration, browser |

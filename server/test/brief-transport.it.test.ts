@@ -121,6 +121,7 @@ d('PR brief model transport (Testcontainers pg)', () => {
     expect(body.provider).toEqual({ require_parameters: true });
     expect(body.usage).toEqual({ include: true });
     expect(body.max_tokens).toBe(1500);
+    expect(body.reasoning).toEqual({ effort: 'none' });
   });
 
   describe.each(PROVIDERS)('provider $id', ({ id, model, host }) => {

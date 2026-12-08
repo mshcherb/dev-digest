@@ -31,6 +31,19 @@ export const INPUT_BUDGET_TOKENS = 8_000;
 /** Output budget of the one model call. */
 export const OUTPUT_MAX_TOKENS = 1_500;
 
+/**
+ * OpenRouter model ids (prefixes) that reason by default and accept
+ * `reasoning: { effort: 'none' }`. Any other model gets no `reasoning` field:
+ * under `require_parameters` an unsupported one would have no provider.
+ */
+export const REASONING_OPTIONAL_MODEL_PREFIXES = ['deepseek/deepseek-v4'] as const;
+
+export const isReasoningOptionalModel = (model: string): boolean =>
+  REASONING_OPTIONAL_MODEL_PREFIXES.some((prefix) => model.startsWith(prefix));
+
+/** Hunk line ranges rendered per file in the diff statistics, then `+N more`. */
+export const MAX_HUNK_RANGES_PER_FILE = 20;
+
 export const MAX_RISKS = 6;
 export const MAX_REVIEW_FOCUS = 8;
 

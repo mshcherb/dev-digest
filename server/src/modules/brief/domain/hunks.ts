@@ -39,3 +39,24 @@ export function hunkNewLines(patch: string | null | undefined): Set<number> {
   }
   return lines;
 }
+
+/** New-side line range of one hunk, both ends inclusive. */
+export type HunkRange = readonly [start: number, end: number];
+
+/**
+ * New-side ranges of the hunks of a unified patch, read from the `@@` headers
+ * only (`c` to `c + d - 1`; `d` defaults to 1). Hunks without new-side lines
+ * (`d` = 0) are skipped. No hunk body line is read.
+ */
+export function hunkNewRanges(patch: string | null | undefined): HunkRange[] {
+  const ranges: HunkRange[] = [];
+  if (!patch) return ranges;
+  for (const line of patch.split('\n')) {
+    const header = HUNK_HEADER.exec(line);
+    if (!header) continue;
+    const start = Number(header[3]);
+    const count = header[4] === undefined ? 1 : Number(header[4]);
+    if (count > 0) ranges.push([start, start + count - 1]);
+  }
+  return ranges;
+}

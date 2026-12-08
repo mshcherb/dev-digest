@@ -1,3 +1,6 @@
+import { MAX_HUNK_RANGES_PER_FILE } from './constants.js';
+import type { HunkRange } from './hunks.js';
+
 /**
  * Fixed text and section renderers of the brief prompt. Everything rendered
  * from PR, issue, intent, blast, diff or spec data is returned as plain text;
@@ -13,9 +16,9 @@ Answer with one JSON object and nothing else:
 
 summary: two or three sentences: why the change exists and what it changes.
 risks: at most 6, the most important first. Each has a short title, an explanation of the concrete danger and at least one file reference, written as path, path:line or path:start-end.
-review_focus: at most 8 places a reviewer should read first, in reading order, each with a file, a line (or null) and the reason.
+review_focus: at most 8 places a reviewer should read first, in reading order, each with a file, a line (or null) and the reason. A changed file in the diff statistics may list line ranges ("lines 39-49, 60-61"): an item on such a file needs a line inside one of those ranges. An item on such a file with a null line or a line outside the ranges is dropped.
 
-Reference only files and lines you were given: the changed files, the files of the blast radius and the caller lines listed there. Never invent a path or a line. If you are unsure of a line, use null or a reference without a line. You see no code, only statistics: say what the statistics and the texts support.`;
+Reference only files and lines you were given: the changed files, the files of the blast radius and the caller lines listed there. Never invent a path or a line. A line may be null or left out only for a file of the blast radius that is not a changed file, or for a changed file that lists no ranges. You see no code, only statistics: say what the statistics and the texts support.`;
 
 export interface PrTextInput {
   title: string;
@@ -51,6 +54,8 @@ export interface DiffFileInput {
   additions: number;
   deletions: number;
   role: string;
+  /** New-side hunk line ranges from the patch headers; absent for a file without a patch. */
+  hunkRanges?: readonly HunkRange[];
 }
 
 export interface SpecDocumentInput {
@@ -118,8 +123,19 @@ export function renderBlast(
   return lines.join('\n');
 }
 
+const renderRanges = (ranges: readonly HunkRange[]): string => {
+  const shown = ranges.slice(0, MAX_HUNK_RANGES_PER_FILE).map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`));
+  const more = ranges.length - shown.length;
+  return ` lines ${shown.join(', ')}${more > 0 ? `, +${more} more` : ''}`;
+};
+
 export function renderDiffFiles(files: readonly DiffFileInput[]): string {
-  return files.map((f) => `${f.path} +${f.additions} -${f.deletions} ${f.role}`).join('\n');
+  return files
+    .map((f) => {
+      const ranges = f.hunkRanges && f.hunkRanges.length > 0 ? renderRanges(f.hunkRanges) : '';
+      return `${f.path} +${f.additions} -${f.deletions} ${f.role}${ranges}`;
+    })
+    .join('\n');
 }
 
 /** The floor of the diff section: file counts per Smart Diff role. */

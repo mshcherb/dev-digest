@@ -23,6 +23,7 @@ import {
   specsNotCloned,
   trustedNotes,
 } from '../src/modules/brief/domain/missing.js';
+import { hunkNewRanges } from '../src/modules/brief/domain/hunks.js';
 import { SYSTEM_PROMPT } from '../src/modules/brief/domain/prompt.js';
 
 const approx = { count: (s: string) => Math.ceil(s.length / 4), wrap: wrapUntrusted };
@@ -138,6 +139,45 @@ describe('brief input: sections', () => {
     ];
     const fitted = fitInput(base({ files }), approx);
     expect(fitted.system + fitted.user).not.toContain(SENTINEL);
+  });
+
+  const patchOf = (...headers: string[]): string =>
+    headers.map((h) => `${h}\n+${SENTINEL}`).join('\n');
+
+  it('AC-44: a two-hunk patch renders both new-side ranges, no hunk body', () => {
+    const patch = patchOf('@@ -1,2 +39,11 @@ fn', '@@ -50 +60,2 @@', '@@ -70,1 +80 @@');
+    const files = [
+      { path: 'src/a.ts', additions: 6, deletions: 0, role: 'core', hunkRanges: hunkNewRanges(patch) },
+    ];
+    const fitted = fitInput(base({ files }), approx);
+    expect(fitted.user).toContain('src/a.ts +6 -0 core lines 39-49, 60-61, 80');
+    expect(fitted.user).not.toContain(SENTINEL);
+  });
+
+  it('AC-44: a pure-deletion hunk renders no range; a file without a patch renders as before', () => {
+    const files = [
+      { path: 'src/d.ts', additions: 0, deletions: 3, role: 'core', hunkRanges: hunkNewRanges('@@ -4,3 +3,0 @@') },
+      { path: 'src/n.ts', additions: 1, deletions: 1, role: 'core', hunkRanges: hunkNewRanges(null) },
+    ];
+    const fitted = fitInput(base({ files }), approx);
+    expect(fitted.user).toContain('src/d.ts +0 -3 core\n');
+    expect(fitted.user).toContain('src/n.ts +1 -1 core');
+    expect(fitted.user).not.toContain('lines');
+  });
+
+  it('AC-44: more than 20 hunks render 20 ranges then "+N more"', () => {
+    const patch = Array.from({ length: 23 }, (_, i) => `@@ -${i * 10 + 1},1 +${i * 10 + 1},2 @@`).join('\n');
+    const files = [{ path: 'src/m.ts', additions: 23, deletions: 0, role: 'core', hunkRanges: hunkNewRanges(patch) }];
+    const line = fitInput(base({ files }), approx).user.split('\n').find((l) => l.startsWith('src/m.ts'))!;
+    expect(line).toContain('lines 1-2, 11-12');
+    expect(line).toContain('191-192, +3 more');
+    expect(line).not.toContain('201-202');
+  });
+
+  it('AC-90: the system prompt ties focus items on changed files to the listed ranges', () => {
+    expect(SYSTEM_PROMPT).toContain('needs a line inside one of those ranges');
+    expect(SYSTEM_PROMPT).toContain('null line or a line outside the ranges is dropped');
+    expect(SYSTEM_PROMPT).not.toContain('If you are unsure of a line, use null');
   });
 
   it('AC-45: title and description are sent', () => {

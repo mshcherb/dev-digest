@@ -12,7 +12,7 @@ import type {
   Provider,
   Timer,
 } from '../application/ports.js';
-import { MAX_HTTP_REQUESTS } from '../domain/constants.js';
+import { isReasoningOptionalModel, MAX_HTTP_REQUESTS } from '../domain/constants.js';
 import { providerKeyMissing, type BriefFailureCause } from '../domain/errors.js';
 import { BRIEF_SCHEMA_NAME, BriefAnswerSchema, toDomainAnswer } from './brief-answer.schema.js';
 
@@ -208,6 +208,10 @@ export class SdkBriefModelGateway implements BriefModel {
         },
         // OpenRouter: real cost in `usage.cost`, and only providers that honour the schema and the limit.
         ...(openrouter ? { usage: { include: true }, provider: { require_parameters: true } } : {}),
+        // Models that reason by default would spend the output limit on it (AC-89).
+        ...(openrouter && isReasoningOptionalModel(req.model)
+          ? { reasoning: { effort: 'none' } }
+          : {}),
       },
       { signal },
     );

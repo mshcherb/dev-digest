@@ -15,6 +15,7 @@ import {
   type BriefFailureCause,
 } from '../domain/errors.js';
 import { filesFingerprint } from '../domain/fingerprint.js';
+import { hunkNewRanges } from '../domain/hunks.js';
 import { fitInput, type BriefInputs } from '../domain/fit-input.js';
 import { blastGroundingOf, groundAnswer, toBriefRisks } from '../domain/grounding.js';
 import { firstIssueNumber } from '../domain/linked-issue.js';
@@ -243,6 +244,7 @@ export class GeneratePrBrief {
         additions: f.additions,
         deletions: f.deletions,
         role: roleOf.get(f.path) ?? 'core',
+        hunkRanges: hunkNewRanges(f.patch),
       })),
       specs,
       missing: ordered,
