@@ -14,5 +14,6 @@ plans live in [`../specs/`](../specs/).
 | [pr-list-aggregates.md](pr-list-aggregates.md) | the only place the score / cost / findings / status rules are written | you change the PR list columns or see them disagree |
 | [smart-diff.md](smart-diff.md) | `GET /pulls/:id/smart-diff`: path rules for file roles, the "latest review" rule, finding lines | you change how files are grouped on Files changed, or a file or finding lands in the wrong place |
 | [blast-radius.md](blast-radius.md) | `GET /pulls/:id/blast` (route → use case → repo-intel facade → mapper, limits, degraded/reason, ripgrep fallback) and `GET /pulls/:id/history` (prior PRs, one GraphQL query, 400/502) | you change blast or prior PRs, or a caller, endpoint or "index incomplete" mark looks wrong |
+| [pr-brief.md](pr-brief.md) | `GET` / `POST /pulls/:id/brief`: inputs and the `missing_inputs` vocabulary, trusted-line rule, section caps and two-stage fitting, grounding, transport and retry rule, deadlines, lock, rate limit, the `brief:` log line, cache and staleness | you change the brief's inputs, limits or answer checks, or a brief is stale, cut, empty or failing |
 
 The indexer has its own README: [`../src/modules/repo-intel/README.md`](../src/modules/repo-intel/README.md).

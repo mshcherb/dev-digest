@@ -77,6 +77,7 @@ flowchart TB
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)<br/>GET /pulls/:id/smart-diff"]
     intent["intent<br/>GET · POST /pulls/:id/intent<br/>POST /pulls/:id/intent/recompute"]
+    brief["brief<br/>GET · POST /pulls/:id/brief"]
   end
   subgraph Agents["Agents"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -100,6 +101,16 @@ flowchart TB
   GraphQL query. Both answer 404 for a PR outside the workspace and 422 for an `:id` that is not a uuid;
   `/history` also answers 400 `github_unavailable` (no token) and 502 `external_service_error`. Flow, limits
   and degraded rules: [`docs/blast-radius.md`](docs/blast-radius.md).
+
+- **`brief`** (`modules/brief/`, onion rings, no facade): `GET /pulls/:id/brief` returns the stored PR brief
+  and a `stale` flag (head SHA or changed-files fingerprint differs) from the database only; `POST` on the
+  same path makes the brief with exactly one model call (the `risk_brief` setting), checks the answer against
+  the PR's files and lines, and replaces the stored one. `POST` is limited to 5 a minute. Both answer 404
+  for a PR outside the workspace and 422 for an `:id` that is not a uuid; `POST` also answers 409
+  `brief_in_progress`, 422 for a PR with no changed files, 500 `config_error` (no key for the provider) and
+  502 `brief_generation_failed` (`timeout`, `provider_error`, `invalid_answer`). Routes:
+  `server/src/modules/brief/http/routes.ts:17` (`briefRoutes`); wired at `server/src/composition.ts:103`.
+  Flow, limits and log line: [`docs/pr-brief.md`](docs/pr-brief.md).
 
 - **`project-context`** (`modules/project-context/`, onion rings): finds the Markdown documents of a
   repository's local clone (`specs/`, `docs/`, `insights/` folders and `insights.md` files; ASCII-safe

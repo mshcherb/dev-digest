@@ -46,6 +46,38 @@ The PR intent is not tied to an agent. Its provider and model are the `review_in
   and shown in the run log line. They are not added to `agent_runs`, so the PR list cost does not
   include them. A failed call stores nothing.
 
+## The brief call
+
+`POST /pulls/:id/brief` does **not** go through `container.llm(id)` or `completeStructured`. Its provider and
+model are the `risk_brief` feature model (default `openrouter` / `deepseek/deepseek-v4-flash`:
+`server/src/vendor/shared/contracts/platform.ts:60`), and the call is made by its own gateway, because the
+shared adapters cannot count requests or bound the whole call:
+`server/src/modules/brief/infrastructure/sdk-brief-model.gateway.ts:79` (`SdkBriefModelGateway`).
+
+- **Key.** Read from `SecretsProvider` by provider; missing gives `config_error` (500) naming the provider,
+  before any input is read: `sdk-brief-model.gateway.ts:135` (`keyFor`).
+- **One fresh SDK client per call, `maxRetries: 0`**, so the SDK adds no hidden retries; every HTTP request goes
+  through a counting `fetch`, and the count is stored as `meta.attempts` (`sdk-brief-model.gateway.ts:37`,
+  `Transport`).
+- **Retry rule.** At most 3 requests, and a request is repeated only when it was sent and **no response
+  arrived** (pauses 500 ms and 1 500 ms). Any answer, a 4xx or 5xx included, ends the call as `provider_error`:
+  `sdk-brief-model.gateway.ts:142` (`run`).
+- **No reprompt.** An unusable answer (cut by the output limit, not parseable, wrong shape) is
+  `invalid_answer`; only a local repair (code fences, surrounding prose) is tried, never a second request:
+  `sdk-brief-model.gateway.ts:237`. This is the opposite of the loop in the next section.
+- **Deadline.** 90 s over the whole call, retries and a slow body included, enforced by the gateway itself
+  (the SDK's own 120 s timeout is above it): `sdk-brief-model.gateway.ts:123`. On the deadline the tokens are
+  `0/0` and the cost `null`, as for a failed run.
+- **Output limit** 1 500 tokens (`server/src/modules/brief/domain/constants.ts:32`); temperature 0, except
+  for OpenAI reasoning models, which take `max_completion_tokens` and no temperature
+  (`sdk-brief-model.gateway.ts:202`).
+- **Cost** follows the same sources as below: OpenRouter `usage.cost` when present, else the injected
+  estimate (`server/src/composition.ts:113`), Anthropic the estimate; unknown gives `null`
+  (`sdk-brief-model.gateway.ts:217`). It is stored in the brief's `meta.cost_usd` and the `brief:` log
+  line, not in `agent_runs`, so the PR list cost does not include it.
+
+The whole flow, limits and log line: [pr-brief.md](pr-brief.md).
+
 ## Structured output: retry and repair live in the provider
 
 The engine makes one `completeStructured` call per chunk and does not retry itself. Each provider
