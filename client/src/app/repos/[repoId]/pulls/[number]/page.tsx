@@ -90,6 +90,15 @@ export default function PRDetailPage() {
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
   const setTab = (t: string) => setParam("tab", t);
+  // A new history entry (push, not replace): Back returns to where the link was clicked.
+  const openFile = (file: string, line: number | null) => {
+    const sp = new URLSearchParams(search.toString());
+    sp.set("tab", "diff");
+    sp.set("file", file);
+    if (line == null) sp.delete("line");
+    else sp.set("line", String(line));
+    router.push(`/repos/${repoId}/pulls/${number}?${sp.toString()}`);
+  };
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -167,6 +176,10 @@ export default function PRDetailPage() {
             prUpdatedAt={detailUpdatedAt}
             repoFullName={repoFullName}
             headSha={pr.head_sha}
+            reviews={runs}
+            prRuns={prRuns}
+            prFilePaths={pr.files.map((f) => f.path)}
+            onOpenFile={openFile}
           />
         )}
 

@@ -1,6 +1,9 @@
 import type { CSSProperties } from "react";
 
 export const s = {
+  /** The PR Brief block: banner or status, notices. */
+  brief: { display: "flex", flexDirection: "column", gap: 12 } satisfies CSSProperties,
+  notInDiff: { fontSize: 13, color: "var(--warn)" } satisfies CSSProperties,
   /** Intent | Blast radius side by side; each column wraps below 360px of its own. */
   cards: {
     display: "grid",

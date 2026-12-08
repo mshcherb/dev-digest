@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { PrDetail, PrIntentRecord } from "@devdigest/shared";
 import { mockApi, renderWithProviders, type ApiReply } from "@/test/render";
+import { BRIEF, briefResponse } from "@/test/brief-fixture";
 import { ToastProvider } from "@/lib/toast";
 import brief from "../../../../../../messages/en/brief.json";
 import prReview from "../../../../../../messages/en/prReview.json";
@@ -14,12 +15,12 @@ import runs from "../../../../../../messages/en/runs.json";
 import shell from "../../../../../../messages/en/shell.json";
 import PRDetailPage from "./page";
 
-const route = vi.hoisted(() => ({ search: "" }));
+const route = vi.hoisted(() => ({ search: "", push: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ repoId: "r1", number: "7" }),
   useSearchParams: () => new URLSearchParams(route.search),
-  useRouter: () => ({ replace: () => {}, push: () => {} }),
+  useRouter: () => ({ replace: () => {}, push: route.push }),
 }));
 // The shell (sidebar, palette, shortcuts) is not part of this page's behaviour.
 vi.mock("@/components/app-shell", () => ({
@@ -72,8 +73,9 @@ const RECORD: PrIntentRecord = {
   stale: false,
 };
 
-function open(search: string, stored: PrIntentRecord | null) {
+function open(search: string, stored: PrIntentRecord | null, extra: Record<string, () => ApiReply> = {}) {
   route.search = search;
+  route.push.mockClear();
   const found = (intent: PrIntentRecord | null): ApiReply => ({ body: { intent } });
   const http = mockApi({
     "GET /repos/r1/pulls": () => ({ body: [{ ...DETAIL }] }),
@@ -83,13 +85,15 @@ function open(search: string, stored: PrIntentRecord | null) {
     "GET /pulls/p1/reviews": () => ({ body: [] }),
     "GET /pulls/p1/runs": () => ({ body: [] }),
     "GET /pulls/p1/runs/active": () => ({ body: [] }),
+    "GET /pulls/p1/brief": () => ({ body: briefResponse(null) }),
+    ...extra,
   });
-  renderWithProviders(
+  const view = renderWithProviders(
     <NextIntlClientProvider locale="en" messages={{ brief, prReview, runs, shell }}>
       <PRDetailPage />
     </NextIntlClientProvider>,
   );
-  return http;
+  return Object.assign(http, { client: view.client });
 }
 
 describe("PR page: intent", () => {
@@ -117,6 +121,53 @@ describe("PR page: intent", () => {
 
     await waitFor(() => expect(http.sent("GET", "/pulls/p1/intent")).toHaveLength(2));
     expect(http.requests.filter((r) => r.method === "POST")).toHaveLength(0);
+  });
+});
+
+describe("PR page: brief", () => {
+  it("AC-34: a PR detail refetch with a new head SHA reads the brief again and shows Outdated", async () => {
+    let stale = false;
+    const http = open("", RECORD, {
+      "GET /pulls/p1/brief": () => ({ body: briefResponse(BRIEF, stale) }),
+    });
+    await screen.findByText(BRIEF.summary);
+    expect(screen.queryByText("Outdated")).not.toBeInTheDocument();
+    expect(http.sent("GET", "/pulls/p1/brief")).toHaveLength(1);
+
+    stale = true;
+    await act(() => http.client.invalidateQueries({ queryKey: ["pull", "p1"] }));
+
+    await waitFor(() => expect(http.sent("GET", "/pulls/p1/brief")).toHaveLength(2));
+    expect(await screen.findByText("Outdated")).toBeInTheDocument();
+    expect(http.sent("POST", "/pulls/p1/brief")).toHaveLength(0);
+  });
+
+  it("AC-64: a focus item on a diff file pushes ?tab=diff&file=…&line=…", async () => {
+    const withFiles: PrDetail = {
+      ...DETAIL,
+      files_count: 2,
+      files: [
+        { path: "src/payments/retry.ts", additions: 1, deletions: 0 },
+        { path: "README.md", additions: 1, deletions: 0 },
+      ],
+    };
+    open("", RECORD, {
+      "GET /pulls/p1": () => ({ body: withFiles }),
+      "GET /pulls/p1/brief": () => ({ body: briefResponse(BRIEF) }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /key check removed/ }));
+    expect(route.push).toHaveBeenLastCalledWith(
+      "/repos/r1/pulls/7?tab=diff&file=src%2Fpayments%2Fretry.ts&line=42",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /no patch available/ }));
+    expect(route.push).toHaveBeenLastCalledWith("/repos/r1/pulls/7?tab=diff&file=README.md");
+  });
+
+  it("AC-71: a blast-only file shows the message and does not navigate", async () => {
+    open("", RECORD, { "GET /pulls/p1/brief": () => ({ body: briefResponse(BRIEF) }) });
+    fireEvent.click(await screen.findByRole("button", { name: /key check removed/ }));
+    expect(await screen.findByText("File not in this PR's diff")).toHaveAttribute("role", "status");
+    expect(route.push).not.toHaveBeenCalled();
   });
 });
 

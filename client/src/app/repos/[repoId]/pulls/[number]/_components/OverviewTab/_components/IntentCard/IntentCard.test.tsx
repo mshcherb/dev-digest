@@ -44,9 +44,9 @@ const failure = (status: number, message: string): ApiReply => ({
 const NOTICE = "Changes were made to this pull request after the intent was created.";
 
 /** The card as the page mounts it: the page owns the intent state. `updatedAt: 0` = no PR data. */
-function Page({ updatedAt = 1 }: { updatedAt?: number }) {
+function Page({ updatedAt = 1, riskAreas }: { updatedAt?: number; riskAreas?: React.ReactNode }) {
   const state = useIntentState("p1", { updatedAt, isFetching: false });
-  return <IntentCard prId="p1" state={state} />;
+  return <IntentCard prId="p1" state={state} riskAreas={riskAreas} />;
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -204,5 +204,39 @@ describe("IntentCard", () => {
     expect(screen.getAllByText("None stated.")).toHaveLength(2);
     // Unknown cost is never shown as zero.
     expect(screen.getByText(/1\.2K→150 tokens · —$/)).toBeInTheDocument();
+  });
+
+  it("AC-11: the Risk areas slot shows with the intent, while it computes, when it is empty and when it failed", async () => {
+    const slot = <div>RISK SLOT</div>;
+
+    // Computing: stored intent missing, the POST is held.
+    mockApi({ [GET]: () => found(null), [POST]: () => new Promise<ApiReply>(() => {}) });
+    const computing = renderWithProviders(<Page riskAreas={slot} />);
+    expect(await screen.findByText("Deriving the intent of this pull request…")).toBeInTheDocument();
+    expect(screen.getByText("RISK SLOT")).toBeInTheDocument();
+    computing.unmount();
+    vi.unstubAllGlobals();
+
+    // Empty: the PR data is not there yet.
+    mockApi({});
+    const empty = renderWithProviders(<Page updatedAt={0} riskAreas={slot} />);
+    expect(screen.getByText("No intent yet.")).toBeInTheDocument();
+    expect(screen.getByText("RISK SLOT")).toBeInTheDocument();
+    empty.unmount();
+    vi.unstubAllGlobals();
+
+    // Failed.
+    mockApi({ [GET]: () => failure(500, "boom") });
+    const failed = renderWithProviders(<Page riskAreas={slot} />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("RISK SLOT")).toBeInTheDocument();
+    failed.unmount();
+    vi.unstubAllGlobals();
+
+    // A record.
+    mockApi({ [GET]: () => found(RECORD) });
+    renderWithProviders(<Page riskAreas={slot} />);
+    expect(await screen.findByText(RECORD.intent)).toBeInTheDocument();
+    expect(screen.getByText("RISK SLOT")).toBeInTheDocument();
   });
 });

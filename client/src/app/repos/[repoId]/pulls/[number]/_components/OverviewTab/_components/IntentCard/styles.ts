@@ -58,6 +58,13 @@ export const s = {
     flexWrap: "wrap",
     gap: 10,
   } satisfies CSSProperties,
+  riskSlot: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: "var(--border)",
+  } satisfies CSSProperties,
   footer: {
     fontSize: 12,
     color: "var(--text-muted)",
