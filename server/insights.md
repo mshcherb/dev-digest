@@ -231,6 +231,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the global error handler maps zod validation errors to `validation_error`, which `error-status.ts` serves as 422.
 **Do instead:** check `http/error-status.ts` and `app.ts` before writing a status into an AC; do not change the global handler for one route.
 
+### 2026-12-09 — NFR-03 "500 documents within 2 s" fails in the full `pnpm test` run, and its retry fails differently
+**Where:** `server/test/project-context.it.test.ts:168` (`NFR-03: a cold list of 500 documents…`, `{ retry: 1 }`)
+**Symptom:** full `pnpm test` (unit + all `*.it.test.ts` in parallel): `expected 2342 to be less than 2000`, then the retry fails with `duplicate key … repos_ws_fullname_uq` for `acme/perf`. Alone, the file passes 14/14.
+**Cause:** CPU load from parallel Testcontainers suites pushes the cold list past 2 s; the retry re-inserts the same repo row the first attempt left behind, so `retry: 1` can never rescue it.
+**Do instead:** treat it as a load flake, not a regression: rerun `pnpm exec vitest run test/project-context.it.test.ts` alone and record both outputs. A real fix makes the test's repo name unique per attempt (or deletes it in `finally`) so the retry works.
+
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->
 
