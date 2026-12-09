@@ -7,6 +7,7 @@ import {
   groupOpensByDefault,
   latestFindings,
   roleOfPath,
+  scrollOffsetFor,
 } from "./helpers";
 
 const finding = (id: string, extra: Partial<FindingRecord> = {}) =>
@@ -90,5 +91,13 @@ describe("groupFiles", () => {
       ["a.ts", "new.ts"],
       ["pnpm-lock.yaml"],
     ]);
+  });
+});
+
+describe("scrollOffsetFor", () => {
+  it("AC-65: puts the element below the header and margin, never above the top", () => {
+    const base = { scrollTop: 200, containerTop: 10, headerHeight: 100, margin: 56 };
+    expect(scrollOffsetFor({ ...base, elementTop: 510 })).toBe(200 + 500 - 156);
+    expect(scrollOffsetFor({ ...base, scrollTop: 0, elementTop: 20 })).toBe(0);
   });
 });

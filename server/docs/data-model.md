@@ -70,6 +70,46 @@ rows first.
   model answer in the statement parameters cannot reach a log:
   `server/src/modules/intent/infrastructure/intent-store.error.ts:14` (`IntentStoreError`).
 
+## Project context attachments
+
+Two twin tables hold which repository documents are attached to an agent or a skill (migration
+`server/src/db/migrations/0015_equal_menace.sql:1`, SPEC-01 Project Context). They store only the
+repo-relative `path` and its order, never document text. Both are filled by the `project-context`
+module: `server/src/modules/project-context/infrastructure/drizzle-context-attachments.repository.ts:56`
+(`replaceForAgent`), `:92` (`replaceForSkill`).
+
+| Table | Owner column | Code |
+|---|---|---|
+| `agent_context_documents` | `agent_id` → `agents` (cascade) | `server/src/db/schema/project-context.ts:13` (`agentContextDocuments`) |
+| `skill_context_documents` | `skill_id` → `skills` (cascade) | `server/src/db/schema/project-context.ts:38` (`skillContextDocuments`) |
+
+Columns (identical in both, owner column aside):
+
+| Column | Type | Meaning |
+|---|---|---|
+| `workspace_id` | uuid not null, FK → `workspaces` (cascade) | scope of every read and write |
+| `agent_id` / `skill_id` | uuid not null, FK (cascade) | the owner |
+| `repo_id` | uuid not null, FK → `repos` (cascade) | the repository the path belongs to |
+| `path` | text not null | document path, at most 1024 bytes |
+| `position` | integer not null, at least 0 | order in the attached list |
+| `created_at` | timestamptz not null, default `now()` | |
+
+- **Primary key** is `(agent_id, repo_id, path)` / `(skill_id, repo_id, path)`
+  (`server/src/db/schema/project-context.ts:30`, `:55`): a path is attached once per owner and repo.
+- **Indexes** per table: `(repo_id, path)` (`*_repo_path_idx`) and `(workspace_id)`
+  (`*_workspace_idx`) (`server/src/db/schema/project-context.ts:31-32`, `:56-57`).
+- **Checks**: `octet_length(path) <= 1024` (`*_path_bytes`) and `position >= 0` (`*_position_nn`)
+  (`server/src/db/schema/project-context.ts:33-34`, `:58-59`).
+- **`position` is not unique.** Readers order by `(position, path)`
+  (`server/src/db/schema/project-context.ts:10-11`;
+  `server/src/modules/project-context/infrastructure/drizzle-context-attachments.repository.ts:22`).
+- **Writes replace the whole list** for one owner and repo: delete, then insert with `position` = array
+  index, in one transaction that first locks the owner row (`FOR UPDATE`):
+  `server/src/modules/project-context/infrastructure/drizzle-context-attachments.repository.ts:63-85`
+  (`replaceForAgent`).
+- **No FK to a document table.** The path is not checked against the repo at the database level.
+- Deleting the agent, skill, repo or workspace removes its attachment rows (all four FKs cascade).
+
 ## Links that surprise people
 
 - **Run → findings goes through `reviews.run_id`.** There is no FK and no `findings.run_id`:
@@ -108,7 +148,16 @@ Not part of the review path, but not empty: `users`, `workspaces`, `workspace_me
   `:85` (`addVersion`);
 - `agent_skills`: `server/src/modules/agents/repository.ts:234` (`setSkills`);
 - `conventions`:
-  `server/src/modules/conventions/infrastructure/drizzle-convention.repository.ts:72` (`insertMany`).
+  `server/src/modules/conventions/infrastructure/drizzle-convention.repository.ts:72` (`insertMany`);
+- `pr_brief`: written by the `brief` module, one row per PR (`pr_id` is the primary key, FK →
+  `pull_requests`, cascade) with the `PrBrief` contract as one `json` column
+  (`server/src/db/schema/reviews.ts:93` (`prBrief`)). The write is one upsert on `pr_id`, after checking
+  that the PR belongs to the workspace:
+  `server/src/modules/brief/infrastructure/drizzle-pr-brief.repository.ts:25` (`upsert`). `GET /pulls/:id/brief`
+  reads it (`server/src/modules/brief/http/routes.ts:22`). `stale` is not stored: it is computed on read, true
+  when `meta.head_sha` or `meta.files_fingerprint` differs from the PR's current state
+  (`server/src/modules/brief/application/get-pr-brief.ts:39`, `GetPrBrief.execute`). A stored row that does not
+  parse is treated as no brief. See [pr-brief.md](pr-brief.md).
 
 ## Empty tables and their roadmap row
 
@@ -119,7 +168,6 @@ belong in `specs/`, not here.
 | Table | Roadmap row | Schema |
 |---|---|---|
 | `onboarding` | M5 Onboarding generator | `server/src/db/schema/context.ts:120` (`onboarding`) |
-| `pr_brief` | M5 PR Brief card | `server/src/db/schema/reviews.ts:93` (`prBrief`) |
 | `eval_cases`, `eval_runs` | M6 Eval pipeline | `server/src/db/schema/eval.ts:7` (`evalCases`) |
 | `ci_installations`, `ci_runs` | M6 Export to CI | `server/src/db/schema/ci.ts:14` (`ciRuns`) |
 | `multi_agent_runs` | M7 Multi-agent review | `server/src/db/schema/runs.ts:69` (`multiAgentRuns`) |

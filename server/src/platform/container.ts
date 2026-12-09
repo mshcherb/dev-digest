@@ -11,6 +11,7 @@ import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
 import { JobRunner } from './jobs.js';
 import { runBus, type RunBus } from './sse.js';
+import { PROVIDER_KEY_NAMES } from '../adapters/llm/provider-keys.js';
 import { LocalSecretsProvider } from '../adapters/secrets/local.js';
 import { LocalNoAuthProvider } from '../adapters/auth/local.js';
 import { OctokitGitHubClient } from '../adapters/github/octokit.js';
@@ -166,7 +167,7 @@ export class Container {
     keyOverride?: string,
   ): Promise<LLMProvider> {
     if (id === 'openai') {
-      const key = keyOverride ?? (await this.secrets.get('OPENAI_API_KEY'));
+      const key = keyOverride ?? (await this.secrets.get(PROVIDER_KEY_NAMES.openai));
       if (!key) throw new ConfigError('OPENAI_API_KEY is not configured');
       return new OpenAIProvider(key);
     }
@@ -174,14 +175,14 @@ export class Container {
       // Single OpenRouter provider lives in reviewer-core (shared with the CI
       // runner); inject the PriceBook so cost attribution uses LIVE OpenRouter
       // prices (with the static table as a fallback) rather than a hardcoded one.
-      const key = keyOverride ?? (await this.secrets.get('OPENROUTER_API_KEY'));
+      const key = keyOverride ?? (await this.secrets.get(PROVIDER_KEY_NAMES.openrouter));
       if (!key) throw new ConfigError('OPENROUTER_API_KEY is not configured');
       return new OpenRouterProvider(key, {
         estimateCost: (model, tokensIn, tokensOut) =>
           this.priceBook.estimate(model, tokensIn, tokensOut),
       });
     }
-    const key = keyOverride ?? (await this.secrets.get('ANTHROPIC_API_KEY'));
+    const key = keyOverride ?? (await this.secrets.get(PROVIDER_KEY_NAMES.anthropic));
     if (!key) throw new ConfigError('ANTHROPIC_API_KEY is not configured');
     return new AnthropicProvider(key);
   }

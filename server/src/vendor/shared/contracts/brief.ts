@@ -129,10 +129,57 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+/** A place to look at while reviewing; `line` is null when the file has no patch or no known line. */
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().nullable(),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
+/** An input the brief was built without (or with a cut / degraded copy of), and why. */
+export const MissingInput = z.object({
+  input: z.string(),
+  reason: z.string(),
+});
+export type MissingInput = z.infer<typeof MissingInput>;
+
+export const PrBriefMeta = z.object({
+  head_sha: z.string(),
+  /** SHA-256 hex of the PR files used (sorted by path; path, additions, deletions, patch). */
+  files_fingerprint: z.string(),
+  generated_at: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  tokens_in: z.number().int(),
+  tokens_out: z.number().int(),
+  cost_usd: z.number().nullable(),
+  attempts: z.number().int(),
+  missing_inputs: z.array(MissingInput),
+  dropped: z.object({
+    risks: z.number().int(),
+    review_focus: z.number().int(),
+  }),
+});
+export type PrBriefMeta = z.infer<typeof PrBriefMeta>;
+
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
+  summary: z.string(),
   risks: Risks,
-  history: PrHistory,
+  review_focus: z.array(ReviewFocusItem),
+  meta: PrBriefMeta,
+  intent: Intent.optional(),
+  blast: BlastRadius.optional(),
+  history: PrHistory.optional(),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+export const PrBriefResponse = z.object({
+  brief: PrBrief.nullable(),
+  stale: z.boolean(),
+});
+export type PrBriefResponse = z.infer<typeof PrBriefResponse>;
+
+/** `details.cause` of a `brief_generation_failed` error. */
+export const BriefFailureCause = z.enum(['timeout', 'provider_error', 'invalid_answer']);
+export type BriefFailureCause = z.infer<typeof BriefFailureCause>;

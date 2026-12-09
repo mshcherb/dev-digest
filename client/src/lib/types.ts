@@ -33,3 +33,22 @@ export type {
 
 export type { Review, Finding, Severity, Verdict } from "@devdigest/shared";
 export type { PrBrief, SmartDiff } from "@devdigest/shared";
+export type {
+  ReviewFocusItem,
+  MissingInput,
+  PrBriefMeta,
+  PrBriefResponse,
+  BriefFailureCause,
+} from "@devdigest/shared";
+export type {
+  ContextSource,
+  ContextUsage,
+  ProjectDocument,
+  ProjectDocumentList,
+  ProjectDocumentDetail,
+  ContextAttachmentsInput,
+  AttachedDocument,
+  InheritedDocument,
+  AgentContext,
+  SkillContext,
+} from "@devdigest/shared";

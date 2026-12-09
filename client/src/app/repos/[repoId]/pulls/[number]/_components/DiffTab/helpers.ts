@@ -58,3 +58,24 @@ export function groupOpensByDefault(
 export function roleOfPath(smartDiff: SmartDiff | undefined, path: string): SmartDiffRole | null {
   return smartDiff?.groups.find((g) => g.files.some((f) => f.path === path))?.role ?? null;
 }
+
+/** The `scrollTop` that puts an element `headerHeight + margin` below the container's top edge. */
+export function scrollOffsetFor(input: {
+  scrollTop: number;
+  elementTop: number;
+  containerTop: number;
+  headerHeight: number;
+  margin: number;
+}): number {
+  const { scrollTop, elementTop, containerTop, headerHeight, margin } = input;
+  return Math.max(0, Math.round(scrollTop + elementTop - containerTop - headerHeight - margin));
+}
+
+/** The nearest ancestor that scrolls vertically; null when none does. */
+export function scrollParentOf(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll") return node;
+  }
+  return null;
+}

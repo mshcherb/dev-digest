@@ -43,12 +43,15 @@ export function FileCard({
   file,
   commenting,
   findings,
+  highlightLine,
   open: controlledOpen,
   onToggle,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: DiffFindingsApi;
+  /** New-side line number to mark in this file. */
+  highlightLine?: number | null;
   /** Pass `open` together with `onToggle` to control the card from outside. */
   open?: boolean;
   onToggle?: () => void;
@@ -79,7 +82,7 @@ export function FileCard({
     : 0;
 
   return (
-    <div style={s.fileCard}>
+    <div style={s.fileCard} data-diff-file={file.path}>
       <div onClick={toggle} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
@@ -124,6 +127,7 @@ export function FileCard({
                 commenting={commenting}
                 findings={findings}
                 lineFindings={findingsForLine(ln, fileFindings)}
+                highlighted={highlightLine != null && ln.kind !== "del" && ln.newNo === highlightLine}
               />
             ))
           )}

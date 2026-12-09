@@ -1,6 +1,8 @@
 /* diff-viewer — unified-diff viewer with optional inline GitHub comments.
    Public surface: the DiffViewer component + the DiffCommentApi contract. */
 export { DiffViewer } from "./DiffViewer";
+export { hasNewSideLine } from "./helpers";
+export type { DiffHighlight } from "./highlight";
 export { OutsideFindings } from "./OutsideFindings";
 export type { DiffCommentApi } from "./comments";
 export { hasOpenFinding } from "./findings";

@@ -16,9 +16,19 @@ import { PromptBlock } from "../PromptBlock";
 import { FindingsSection } from "../FindingsSection";
 import { Row, Stat } from "../atoms";
 
+const SKIP_REASON_KEY = {
+  missing: "missing",
+  unreadable: "unreadable",
+  "too large": "tooLarge",
+  refused: "refused",
+  "over budget": "overBudget",
+} as const satisfies Record<NonNullable<RunTrace["specs_skipped"]>[number]["reason"], string>;
+
 export function TraceBody({ trace, findings }: { trace: RunTrace; findings: FindingRecord[] }) {
   const t = useTranslations("runs");
   const stats = trace.stats;
+  const skipped = trace.specs_skipped ?? [];
+  const tokensByPath = new Map((trace.specs_read_tokens ?? []).map((d) => [d.path, d.tokens]));
   return (
     <>
       <TraceSection icon="Settings" title={t("trace.configuration")}>
@@ -52,15 +62,42 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
             <span>{t("trace.config.items", { count: trace.memory_pulled.length })}</span>
           </Row>
           <Row label={t("trace.config.specsRead")}>
-            <div style={s.specsWrap}>
-              {trace.specs_read.length === 0 ? (
+            <div style={s.specsCol}>
+              {trace.specs_read.length === 0 && skipped.length === 0 && (
                 <span style={s.specsNone}>{t("trace.config.none")}</span>
-              ) : (
-                trace.specs_read.map((sp, i) => (
-                  <span key={i} className="mono" style={s.spec}>
-                    {sp}
+              )}
+              {trace.specs_read.map((sp, i) => {
+                const tokens = tokensByPath.get(sp);
+                return (
+                  <span key={i} style={s.specLine}>
+                    <span className="mono" style={s.spec}>
+                      {sp}
+                    </span>
+                    {tokens != null && (
+                      <span className="tnum" style={s.specTokens}>
+                        {t("trace.config.specTokens", { count: tokens })}
+                      </span>
+                    )}
                   </span>
-                ))
+                );
+              })}
+              {trace.specs_read.length > 0 && trace.specs_tokens != null && (
+                <span className="tnum" style={s.specsTotal}>
+                  {t("trace.config.specsTotal", { count: trace.specs_tokens })}
+                </span>
+              )}
+              {skipped.length > 0 && (
+                <div style={s.specsCol}>
+                  <span style={s.specsSkippedTitle}>{t("trace.config.specsSkipped")}</span>
+                  {skipped.map((sk, i) => (
+                    <span key={i} style={s.specLine}>
+                      <span className="mono" style={s.spec}>
+                        {sk.path}
+                      </span>
+                      <span style={s.specsSkippedReason}>{t(`trace.config.skipReason.${SKIP_REASON_KEY[sk.reason]}`)}</span>
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
           </Row>
@@ -110,7 +147,12 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
           <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
         )}
         {trace.prompt_assembly.specs != null && (
-          <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} />
+          <PromptBlock
+            label={t("trace.prompt.specs")}
+            text={trace.prompt_assembly.specs}
+            color={PROMPT_COLORS.specs}
+            meta={trace.specs_tokens != null ? t("trace.prompt.tokens", { count: trace.specs_tokens }) : undefined}
+          />
         )}
         {trace.prompt_assembly.callers != null && (
           <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} />

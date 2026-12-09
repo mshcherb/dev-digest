@@ -1,7 +1,8 @@
 # reviewer-core — specs
 
-What we are **building**: one file per feature or milestone, `<feature>.md`
-(for example `m1-run-cost-badge.md`). Suggested sections:
+Archive of older specs, one file per feature or milestone, `<feature>.md` (for example
+`m1-run-cost-badge.md`). New features, also those of this package only, get a folder in the root `specs/`
+(see [`specs/README.md`](../../specs/README.md)). The older files use these sections:
 
 - **Goal**: the user-visible outcome
 - **Scope**: what is in, what is explicitly out

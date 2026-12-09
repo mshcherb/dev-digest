@@ -137,6 +137,8 @@ export interface MockGitHubOptions {
    * omitted, getIssue answers every number with a stub issue.
    */
   issues?: Record<string, IssueMeta>;
+  /** Replaces fetchIssueOnce (default: the same answer as getIssue). */
+  issueOnce?: (repo: RepoRef, n: number, signal: AbortSignal) => Promise<IssueMeta>;
   /** Repositories (`owner/name`) that are public; all others are private. */
   publicRepos?: string[];
   /** PR history per path for listPullsTouchingFiles; a path without a key has none. */
@@ -146,6 +148,7 @@ export interface MockGitHubOptions {
 /** One recorded read of linked content. */
 export type MockGitHubRead =
   | { method: 'getIssue'; repo: string; number: number }
+  | { method: 'fetchIssueOnce'; repo: string; number: number }
   | { method: 'getFileAtRef'; repo: string; path: string; ref: string }
   | { method: 'isRepoPublic'; repo: string }
   | { method: 'listPullsTouchingFiles'; repo: string; ref: string; paths: string[] };
@@ -265,6 +268,18 @@ export class MockGitHubClient implements GitHubClient {
     return issue;
   }
 
+  async fetchIssueOnce(repo: RepoRef, n: number, opts: { signal: AbortSignal }): Promise<IssueMeta> {
+    const name = `${repo.owner}/${repo.name}`;
+    this.reads.push({ method: 'fetchIssueOnce', repo: name, number: n });
+    if (this.opts.issueOnce) return this.opts.issueOnce(repo, n, opts.signal);
+    if (!this.opts.issues) {
+      return { number: n, title: `Issue #${n}`, body: 'mock issue', state: 'open' };
+    }
+    const issue = this.opts.issues[`${name}#${n}`];
+    if (!issue) throw Object.assign(new Error('Not Found'), { status: 404 });
+    return issue;
+  }
+
   async listPullsTouchingFiles(
     repo: RepoRef,
     ref: string,
@@ -312,6 +327,8 @@ export interface MockGitOptions {
   head?: string;
   /** Head `currentHead()` returns AFTER `sync()` runs — simulates fetch+reset advancing HEAD. */
   syncedHead?: string;
+  /** Directory `clonePathFor` points at (a temp fixture clone); default `/mock/clones`. */
+  cloneRoot?: string;
 }
 
 export class MockGitClient implements GitClient {
@@ -322,7 +339,7 @@ export class MockGitClient implements GitClient {
   constructor(private opts: MockGitOptions = {}) {}
 
   clonePathFor(repo: RepoRef): string {
-    return `/mock/clones/${repo.owner}/${repo.name}`;
+    return `${this.opts.cloneRoot ?? '/mock/clones'}/${repo.owner}/${repo.name}`;
   }
   async clone(repo: RepoRef, url: string, _opts?: CloneOptions): Promise<{ path: string }> {
     this.cloned.push({ repo, url });

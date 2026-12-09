@@ -9,6 +9,7 @@ import {
   type DiffCommentApi,
   type DiffFindingsApi,
   type DiffOpenApi,
+  hasNewSideLine,
 } from "@/components/diff-viewer";
 import {
   usePrComments,
@@ -23,6 +24,7 @@ import { FindingCard } from "../FindingCard";
 import { SmartGroup } from "./_components/SmartGroup";
 import { ROLE_META } from "./constants";
 import { countFilesWithFindings, groupFiles, latestFindings, latestReviews } from "./helpers";
+import { useDiffJump, type DiffJumpTarget } from "./hooks/useDiffJump";
 import { useDiffOpenState } from "./hooks/useDiffOpenState";
 import { s } from "./styles";
 
@@ -32,9 +34,11 @@ interface DiffTabProps {
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** A file (and new-side line) to open, scroll to and highlight, from the URL. */
+  target?: DiffJumpTarget | null;
 }
 
-export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, canComment, target = null }: DiffTabProps) {
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
   const t = useTranslations("prReview");
@@ -53,6 +57,13 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
     items,
     smartDiff.data,
   );
+  const rootRef = React.useRef<HTMLElement>(null);
+  const targetFile = target ? files.find((f) => f.path === target.file) : undefined;
+  // Marked only when the line is a rendered new-side line; otherwise the card is just opened.
+  const lineRendered =
+    !!target && target.line != null && !!targetFile && hasNewSideLine(targetFile.patch, target.line);
+  const highlight =
+    target && target.line != null && lineRendered ? { path: target.file, line: target.line } : null;
   const noReview = !!reviews && latestReviews(reviews).length === 0;
 
   // Until toggled: finding cards are shown and GitHub comments are hidden.
@@ -105,10 +116,20 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
   const isSmart = order === "smart";
   const groups = isSmart && smartDiff.data ? groupFiles(files, smartDiff.data) : null;
   const isGrouping = isSmart && !smartDiff.data && smartDiff.isPending;
+  useDiffJump({
+    rootRef,
+    target,
+    files,
+    order,
+    smartDiff: { data: smartDiff.data, isPending: smartDiff.isPending },
+    lineRendered,
+    setFilesOpen,
+    setGroupOpen,
+  });
   const groupingFailed = isSmart && !smartDiff.data && !smartDiff.isPending;
 
   return (
-    <section>
+    <section ref={rootRef}>
       <SectionLabel
         icon="Code"
         right={
@@ -190,6 +211,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
                   commenting={commenting}
                   findings={findings}
                   openState={openState}
+                  highlight={highlight}
                 />
               </SmartGroup>
             );
@@ -202,6 +224,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
           commenting={commenting}
           findings={findings}
           openState={openState}
+          highlight={highlight}
         />
       )}
       <OutsideFindings

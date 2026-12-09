@@ -24,12 +24,15 @@ export type ErrorCode =
   | 'skill_import_no_markdown'
   | 'skill_import_too_large'
   | 'repo_not_cloned'
+  | 'repo_clone_unreadable'
   | 'conventions_no_samples'
   | 'conventions_none_verified'
   | 'conventions_extraction_failed'
   | 'conventions_none_accepted'
   | 'convention_not_found'
-  | 'intent_extraction_failed';
+  | 'intent_extraction_failed'
+  | 'brief_in_progress'
+  | 'brief_generation_failed';
 
 export class AppError extends Error {
   constructor(

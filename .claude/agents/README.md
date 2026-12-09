@@ -7,14 +7,15 @@ disagree, the file wins.
 
 | Agent | Responsibility | Not its job | Model |
 |---|---|---|---|
+| [spec-creator](spec-creator.md) | Writes one feature spec (what and why) with EARS acceptance criteria, after clarifying questions and a design analysis; reviews an existing spec in a fresh context | Plans, code, any file but `spec.md` in a feature folder, paid model runs | `opus` |
 | [researcher](researcher.md) | Answers one question from the repository, external sources or both, with evidence | Changing files, running commands, implementing | `sonnet` |
 | [brainstorm](brainstorm.md) | Compares implementation options before planning and recommends one | Plan steps, code, web research, any write or command | `opus` |
-| [planner](planner.md) | Turns a feature or multi-file change into a Development Plan | Changing files, running commands, reviews | `opus` |
+| [implementation-planner](implementation-planner.md) | Turns an approved spec with AC-IDs into a Development Plan whose every step references an AC-ID (how and in what order) and writes it to `plan.md` next to the spec | Writing or changing specs, gathering requirements, any other file, running commands, reviews | `opus` |
 | [implementer](implementer.md) | Executes an approved plan and verifies its own changes | Architecture and security review, commit, push | `sonnet` |
 | [test-writer](test-writer.md) | Writes tests for the four packages and proves each new test can fail | Product code, configs, dependencies | `sonnet` |
-| [architecture-reviewer](architecture-reviewer.md) | Checks a change against the written boundary rules, with evidence | Style, security, correctness, any write or command | `opus` |
+| [architecture-reviewer](architecture-reviewer.md) | Checks a change against the written boundary rules, with evidence | Style, security, correctness, any write or command | `sonnet` |
 | [security-reviewer](security-reviewer.md) | Looks for exploitable problems in a change and rates their severity | Style, architecture, correctness, the push/PR gate, any write or command | `opus` |
-| [plan-verifier](plan-verifier.md) | Checks the finished work against every item of the plan and requirements | Advice, quality or architecture review, any write or command | `opus` |
+| [plan-verifier](plan-verifier.md) | Checks the finished work against the spec's criteria and every plan item; traceability AC → step → test → commit; writes `verification.md` | Advice, quality or architecture review, code changes, commands | `sonnet` |
 | [doc-writer](doc-writer.md) | Documents implemented features and turns plans or notes into docs with diagrams | Code, `CLAUDE.md`, `insights.md`, agent prompts | `sonnet` |
 
 `security-reviewer` runs whenever the diff touches an attack surface listed in its file. Its result is
@@ -23,36 +24,71 @@ the push/PR gate.
 
 ## Flow
 
-The lab pipeline is `brainstorm → planner → implementer → (architecture-reviewer ∥ test-writer) → plan-verifier`.
-This repository realises it like this:
+The lab pipeline is `spec-creator → implementation-planner → run-plan (implementer, test-writer, reviewers) → plan-verifier`.
+The usual way: run `spec-creator` and `implementation-planner` by hand, commit the approved spec and plan,
+then `/run-plan specs/<slug>/plan.md` ([skill](../skills/run-plan/SKILL.md)). It orchestrates the rest in the
+main session through subagents and stops only at its gate, at disputed findings and at fix-loop stops.
+Cheap defaults: no `test-writer` (the implementer writes the plan's tests) and one final `plan-verifier` pass;
+`--with-tests` and `--verify-early` turn them on. The optional `/sdd` ([skill](../skills/sdd/SKILL.md)) chains
+the spec and plan stages in front of `/run-plan`. Both are user-only. Run state and logs:
+`.claude/agent-runs/<slug>/`. After a full run the user may type `/workflow-retro` (add `deep` for exact usage of
+subagents and launched sessions from the logs, [skill](../skills/workflow-retro/SKILL.md)); it appends one row to
+`docs/retros/ledger.md`. No skill, agent or hook starts it.
+Each feature, of one package or several, gets one folder at the repository root, `specs/<YYYY-MM-DD>-<feature>/`,
+holding `spec.md`, `plan.md` and `verification.md`; all three are committed, the spec and the plan before any
+code. Package `specs/` folders keep only older specs. This repository realises it like this:
 
 ```text
 question ──> researcher ──> research report
 
+feature ──> spec-creator ──> questions ──> user answers (relayed, repeated until no [NEEDS CLARIFICATION] is left)
+                        │
+                        v
+           <feature folder>/spec.md   (Status draft)
+                        │  cross-validation: spec-creator in a fresh context reviews it (no edits)
+                        │  user approves → commit spec.md
+                        v  the spec is the input of the implementation-planner
+
 task ──> brainstorm  (optional, only when real options exist) ──> Options Brief
                         │  user picks an option
                         v
-           planner ──> Development Plan (reply)
-                        │  main session saves docs/plans/<date>-<slug>.md, user approves
+           implementation-planner  (input: spec with AC-IDs) ──> <feature folder>/plan.md (it writes it)
+                        │  check: every AC/NFR id of the spec is in the plan's Traceability (a grep, no model)
+                        │  cross-model review of the plan in another chat → plan-review.md
+                        │  user approves, picks single agent or multi-agent → commit plan.md
                         v
-           implementer  (+ test-writer and doc-writer for steps with that owner, one at a time)
-                        │  main session collects .claude/agent-runs/<slug>/evidence.md
+           run-plan: baseline once → implementer per commit group, with the plan's tests (two at once only
+                     for parallel groups in different packages) → commit per group
+                     → test-writer from spec.md (only --with-tests) → commit tests
+                        │  main session collects .claude/agent-runs/<slug>/evidence.md (all outputs as files)
                         v
-           architecture-reviewer  ∥  security-reviewer  ∥  plan-verifier     (read-only, fresh context)
-                        │  fix loop: main session relays gaps and findings to implementer, then verifies again
+           architecture-reviewer  ∥  security-reviewer (attack surface only)  ∥  plan-verifier (only --verify-early)
+                        │  fixes.md (ARCH-n, SEC-n, GAP-…) → triage (fix / pre-existing / disputed → user)
+                        │  implementer in fix mode → commit → evidence with delta.patch
+                        │  → architecture-reviewer re-review (old findings closed / still open, new ones in the delta)
+                        │  stop: all closed, or 3 rounds, no progress or a reopened finding → ask the user
                         v
-           doc-writer ──> user runs /pr-self-review
+           plan-verifier (final, on the committed HEAD) ──> <feature folder>/verification.md → commit
+                        v
+           doc-writer ──> user runs /pr-self-review ──> user runs /workflow-retro [deep] ──> docs/retros/ledger.md
 ```
 
 In the lab, `test-writer` runs beside the architecture review; here it writes into the shared tree, so it runs before the evidence pack, and `security-reviewer` joins only when the diff touches an attack surface.
+`plan-verifier` runs twice: beside the architecture review, so that missing items and rule findings are fixed
+in one round, and again on the final committed HEAD, whose report goes into the PR.
 
 - `researcher` is independent: no other agent calls it, and no agent can start another.
 - Subagents cannot ask the user. The main session relays questions and sends the answers to the same agent.
-- `brainstorm`, `planner`, `implementer`, `test-writer`, `doc-writer`, `architecture-reviewer`,
-  `security-reviewer` and `plan-verifier` run in the current tree: a hook refuses `isolation`. Run the writing
-  agents one at a time when their files can overlap, and do not switch branches while they work.
-- `brainstorm` and the reviewers do not save files. The main session saves their replies as
-  `.claude/agent-runs/<slug>/<agent>.md`. The folder is git-ignored.
+- `brainstorm`, `implementation-planner`, `implementer`, `test-writer`, `doc-writer`, `architecture-reviewer`,
+  `security-reviewer`, `plan-verifier` and `spec-creator` run in the current tree: a hook refuses `isolation`.
+  Run the writing agents one at a time, except two implementers for plan groups marked parallel (different
+  packages, no shared files), and do not switch branches while they work.
+- `spec-creator`, `implementation-planner` and `plan-verifier` save their own file in the feature folder.
+  `brainstorm`, `architecture-reviewer` and `security-reviewer` do not save files: the main session saves their
+  replies as `.claude/agent-runs/<slug>/<agent>.md`. The folder is git-ignored.
+- Test runs: each implementer step runs only its own tests; a group ends with the unit lane, typecheck and
+  `arch:check` of its package; `*.it.test.ts` and e2e run once for the evidence pack. Output goes to log files
+  and only the tail is read.
 - Use this flow for medium and large tasks, not for one-line fixes.
 
 ### Evidence pack
@@ -68,8 +104,8 @@ The reviewers cannot run commands, so the main session writes `.claude/agent-run
   - `pnpm test src/lib/architecture.test.ts src/lib/shared-imports.test.ts` (`client`)
   - `git diff --stat <base> -- server/src/vendor/shared client/src/vendor/shared`
 - for `security-reviewer`: the base, status, stat and diff above are its input; no extra command is required;
-- for `plan-verifier`: the output and exit code of every step `verify` and of the package checks, plus the
-  git log, so that rules such as "no commit" can be decided.
+- for `plan-verifier`: the output and exit code of every step `verify` and of the package checks, plus
+  `git log --oneline <base>..HEAD` for the commit column of its traceability matrix.
 
 Run server tests for the pack with
 `DATABASE_URL=postgres://devdigest:devdigest@127.0.0.1:1/devdigest`: building the app writes to its database.
@@ -79,35 +115,37 @@ Put no secrets in the pack.
 
 | Agent | Input | Output | Statuses |
 |---|---|---|---|
+| spec-creator | A feature request and its design sources (mockups, notes, specs, code) | One spec file with `SPEC-NN`, `AC-NN` EARS criteria, design findings; or a round of questions | `needs-input`, `ready` |
 | researcher | A concrete question | Repository or external research report, or a round of questions | none |
 | brainstorm | A task, its constraints, optionally a researcher report | `Options Brief`: criteria, 2 to 4 options, comparison, recommendation, or a round of questions | `ready`, `needs-input` |
-| planner | A task with its goal and limits | `Development Plan`: acceptance criteria, scope, constraints, steps (with optional `owner`), test plan, notes for reviewers | `ready`, `needs-input` |
-| implementer | A plan file path or the plan text | Changes in the tree, `insights.md` entries, `Implementation Report` | `done`, `partial`, `blocked` |
-| test-writer | A requirement or its ids, and target files or behaviour | Test files, `Test Report` with red and green evidence | `done`, `partial`, `blocked`, `needs-input` |
-| architecture-reviewer | Evidence pack | `Architecture Review`: tool results, findings with rule id and `file:line`, unknowns | `pass`, `findings`, `incomplete` |
+| implementation-planner | A spec path with AC-IDs, optional limits | `plan.md` next to the spec (`Development Plan`: AC-IDs from the spec, scope, constraints, steps each with `covers: AC-…` (and optional `owner`), traceability table, execution mode, commit plan, test plan, recommendations, notes for reviewers) and a short reply; or questions and spec recommendations | `ready`, `needs-input` |
+| implementer | A plan file path or the plan text, optionally its commit groups and a baseline log; in fix mode `fixes.md` and the round's ids | Changes in the tree, log files, `Implementation Report` with candidate lessons | `done`, `partial`, `blocked` |
+| test-writer | `spec.md` and the AC/NFR ids to cover (or a requirement), target files or behaviour | Test files named `AC-NN: …`, `Test Report` with red and green evidence and architecture invariants | `done`, `partial`, `blocked`, `needs-input` |
+| architecture-reviewer | Evidence pack; in re-review mode also `fixes.md` and the delta base | `Architecture Review`: tool results, findings with rule id and `file:line`, unknowns | `pass`, `findings`, `incomplete` |
 | security-reviewer | Evidence pack | `Security Review`: attack surfaces, findings with severity, `file:line`, quote and exploit scenario, items for manual check | `pass`, `findings`, `incomplete` |
-| plan-verifier | Plan, task, evidence pack, optionally the reports | `Plan Verification`: one row per item, unplanned changes, unbacked claims | `complete`, `gaps`, `incomplete` |
+| plan-verifier | Spec, plan, evidence pack with git log, optionally the reports | `verification.md` next to the spec (`Plan Verification`: one row per item, traceability AC → step → test → commit, open rows, unplanned changes, unbacked claims) | `complete`, `gaps`, `incomplete` |
 | doc-writer | Source material and what to document | Documentation files, `Documentation Report` with claims and evidence | `done`, `partial`, `blocked`, `needs-input` |
 
-The templates are at the end of each agent file. Only `implementer` records `insights.md` entries. The others
-return candidate or possible lessons, or nothing, and the main session records them through
-`engineering-insights`.
+The templates are at the end of each agent file. No agent writes `insights.md`: the agents return candidate or
+possible lessons, or nothing, and the main session records them once through `engineering-insights` (two
+implementers may run at once).
 
 ## Permissions
 
 | Agent | `tools` | `disallowedTools` | Writes | Bash |
 |---|---|---|---|---|
+| spec-creator | `Read, Grep, Glob, Write, Edit` and devdigest MCP `get_conventions`, `get_findings`, `get_blast_radius`, `list_agents` | `Bash, NotebookEdit, Agent, WebFetch, WebSearch`, MCP `run_agent_on_pr` | `spec.md` in a feature folder | no |
 | researcher | `Read, Grep, Glob, WebSearch, WebFetch` | `Write, Edit, NotebookEdit` | no | no |
 | brainstorm | `Read, Grep, Glob` | `Write, Edit, NotebookEdit, Bash` | no | no |
-| planner | `Read, Grep, Glob` | none | no | no |
+| implementation-planner | `Read, Grep, Glob, Write, Edit` | `Bash, NotebookEdit, Agent` | `plan.md` next to a spec | no |
 | implementer | `Read, Grep, Glob, Edit, Write, Bash, Skill` | none | yes | guarded |
 | test-writer | `Read, Grep, Glob, Edit, Write, Bash, Skill` | none | test paths and scratchpad | guarded, stricter |
 | architecture-reviewer | `Read, Grep, Glob` | `Write, Edit, NotebookEdit, Bash` | no | no |
 | security-reviewer | `Read, Grep, Glob` | `Write, Edit, NotebookEdit, Bash` | no | no |
-| plan-verifier | `Read, Grep, Glob` | `Write, Edit, NotebookEdit, Bash` | no | no |
+| plan-verifier | `Read, Grep, Glob, Write, Edit` | `NotebookEdit, Bash, Agent` | `verification.md` next to a spec | no |
 | doc-writer | `Read, Grep, Glob, Edit, Write` | `NotebookEdit, Bash` | documentation paths | no |
 
-Only `researcher` has web access. No agent can start subagents or sets `permissionMode`, `memory`, `isolation`
+Only `researcher` has web access. Only `spec-creator` reads the running system, through the read-only devdigest MCP tools. No agent can start subagents or sets `permissionMode`, `memory`, `isolation`
 or frontmatter `hooks`. Agents with Bash search through it (see the root `insights.md`).
 
 ### Skills
@@ -115,28 +153,31 @@ or frontmatter `hooks`. Agents with Bash search through it (see the root `insigh
 | Agent | Preloaded | On demand |
 |---|---|---|
 | brainstorm | `onion-architecture`, `frontend-architecture` | none |
-| planner | `onion-architecture`, `frontend-architecture`, `fastify-best-practices`, `drizzle-orm-patterns`, `zod`, `react-best-practices`, `next-best-practices` | `postgresql-table-design`, `react-testing-library`, `typescript-expert` (read as files) |
-| implementer | same list as planner | the same three through Skill, plus `engineering-insights` |
+| implementation-planner | `onion-architecture`, `frontend-architecture`, `fastify-best-practices`, `drizzle-orm-patterns`, `zod`, `react-best-practices`, `next-best-practices` | `postgresql-table-design`, `react-testing-library`, `typescript-expert` (read as files) |
+| implementer | `onion-architecture`, `frontend-architecture` | every skill a plan step names, through Skill (`fastify-best-practices`, `drizzle-orm-patterns`, `zod`, `react-best-practices`, `next-best-practices`, `postgresql-table-design`, `react-testing-library`, `typescript-expert`), plus `engineering-insights` at the start |
 | test-writer | `react-testing-library`, `onion-architecture`, `frontend-architecture` | `fastify-best-practices`, `drizzle-orm-patterns`, `zod`, `next-best-practices`, `react-best-practices`, `typescript-expert` |
-| architecture-reviewer | `onion-architecture`, `frontend-architecture` | none |
+| architecture-reviewer | none (the rule catalog in the agent file) | reads the source section a catalog rule names |
 | security-reviewer | `security` | none |
 | plan-verifier | none | reads the rule a plan item names |
 | doc-writer | `mermaid-diagram` | none |
+| spec-creator | `mermaid-diagram` | none |
 
-Keep the planner and implementer preload lists identical, so the plan and the code follow the same rules.
+The implementation-planner preloads the full list, so the plan follows every rule; it names the skills of each step in `skills:`, and the implementer loads exactly those. Keep the two in step when a skill is added.
 
 ### What actually enforces a limit
 
 | Limit | Enforced by | Strength |
 |---|---|---|
 | Which tools an agent has | `tools` and `disallowedTools` in its frontmatter | hard |
-| `brainstorm`, `architecture-reviewer`, `security-reviewer` and `plan-verifier` cannot edit, write or run commands | frontmatter, then [agent-guard.mjs](../hooks/agent-guard.mjs) | hard, with a second line |
-| No `isolation` for the eight agents that work in the current tree | `agent-guard.mjs` | hook |
+| `brainstorm`, `architecture-reviewer` and `security-reviewer` cannot edit, write or run commands | frontmatter, then [agent-guard.mjs](../hooks/agent-guard.mjs) | hard, with a second line |
+| `spec-creator`, `implementation-planner` and `plan-verifier` write only their own file (`spec.md`, `plan.md`, `verification.md`) in a feature folder, the last two only next to an existing `spec.md`; no Bash; `spec-creator` never overwrites a spec with Write | frontmatter, then `agent-guard.mjs`, resolved real path | hook |
+| No `isolation` for the nine agents that work in the current tree | `agent-guard.mjs` | hook |
 | `doc-writer` writes only documentation; an existing ADR is not overwritten | `agent-guard.mjs`, resolved real path | hook |
 | `test-writer` Edit and Write stay on test paths; not the two client architecture tests | `agent-guard.mjs`, resolved real path | hook |
 | `implementer` only reads git state; no `gh`, dev-DB migrate or seed, `docker compose down` | `agent-guard.mjs` | hook on command text |
 | `test-writer` Bash: the above, no dependency changes, baselines, snapshot updates, in-place edits or shell writes outside its paths | `agent-guard.mjs` | hook on command text, bypassable |
 | Secrets files, force push, `down -v` and other `deny` rules | [settings.json](../settings.json), all sessions | permission rule on tool call patterns |
+| `spec-creator` never calls the paid `run_agent_on_pr` | agent prompt and `disallowedTools` | hard |
 | Not weakening tests on allowed paths; no tests against the dev DB; review boundaries; no plan or code from `brainstorm`; `.claude/` config | agent prompt | instruction only |
 
 This is not a sandbox. The hook reads command text: it does not follow `cd`, expand variables or see what a
@@ -144,7 +185,7 @@ script, `node -e` or a test run writes. Wrappers such as `stdbuf` or `setsid` an
 or `curl -o` are not covered. Check the diff after `test-writer` runs. Commands without an `allow` rule in
 `settings.json` ask for approval.
 
-## Sources behind `planner` and `implementer`
+## Sources behind `implementation-planner` and `implementer`
 
 Checked on 2026-11-29. **Text**: the wording was found on the page. **Summary**: confirmed only from an
 automatic summary of part of a long page.
@@ -155,13 +196,13 @@ automatic summary of part of a long page.
 | Limit an agent to the tools it needs; omitting `tools` inherits all | `tools` | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
 | `skills` injects full skill text; other skills stay reachable through the Skill tool | `skills`, on-demand skills | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
 | `model` takes a model name | `model` | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
-| A subagent loads CLAUDE.md | planner's section on instructions that do not apply to it | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
+| A subagent loads CLAUDE.md | implementation-planner's section on instructions that do not apply to it | [Subagents](https://code.claude.com/docs/en/sub-agents) | text |
 | A subagent does not see the conversation | plan must stand alone; implementer takes a plan | [Subagents](https://code.claude.com/docs/en/sub-agents) | summary |
 | A subagent cannot ask the user | `needs-input`, `blocked` | [Subagents](https://code.claude.com/docs/en/sub-agents) | summary |
 | `memory` enables Read, Write and Edit; a parent in auto mode overrides `permissionMode`; without `Agent` no nested agents | those fields and tools are absent | [Subagents](https://code.claude.com/docs/en/sub-agents) | summary |
 | Load skill content only when it is relevant | three skills not preloaded | [Skill authoring](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | text |
 | A description says what and when (written for skills, applied here by analogy) | both `description` fields | [Skill authoring](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | text |
-| A plan names the files, the order and the tests, and works without the conversation | planner's Steps and Test plan | [Plan mode, AI-native SDLC playbook](https://academy.claude.com/courses/ai-native-sdlc-playbook/plan-mode) | text |
+| A plan names the files, the order and the tests, and works without the conversation | implementation-planner's Steps and Test plan | [Plan mode, AI-native SDLC playbook](https://academy.claude.com/courses/ai-native-sdlc-playbook/plan-mode) | text |
 | Build from a written spec in a clean context (the source uses a new session; here a subagent and a plan file) | implementer's Input | [Best practices](https://code.claude.com/docs/en/best-practices) | text |
 | Give a pass or fail check and show evidence | `verify`, Checks and Acceptance tables | [Best practices](https://code.claude.com/docs/en/best-practices) | text |
 | Review in a fresh context | review left to other agents, handoff sections | [Best practices](https://code.claude.com/docs/en/best-practices) | text |

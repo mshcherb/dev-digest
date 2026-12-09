@@ -4,7 +4,8 @@
 merge not stated · client side: `client/specs/blast-radius.md`
 
 How it works today, with code links: [`../docs/blast-radius.md`](../docs/blast-radius.md). Plans:
-`docs/plans/2026-12-06-blast-radius.md` (A, B) and `docs/plans/2026-12-06-blast-radius-c.md` (C).
+[`blast-radius-plan-ab.md`](blast-radius-plan-ab.md) (A, B) and [`blast-radius-plan-c.md`](blast-radius-plan-c.md) (C),
+moved here from the git-ignored `docs/plans/`.
 A live check on the dev stack (`curl`, log line) is not recorded here.
 
 ## Goal

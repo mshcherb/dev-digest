@@ -123,6 +123,24 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `gh pr edit` still queries `projectCards`, which GitHub now rejects.
 **Do instead:** `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f body="…"` (or `-f title=…`).
 
+### 2026-12-07 — a side session in a shared checkout cannot Write or Edit files under `.claude/`
+**Where:** n/a — Claude desktop app harness (PreToolUse hook on sessions started from another session)
+**Symptom:** stage 1b (rename `planner` → `implementation-planner`) got "is in this folder's .claude folder … This session only shares the folder, so it can't edit them" on Write; `git mv` through Bash had already passed, leaving a half-done rename in the index.
+**Cause:** the app reserves `.claude/` (agents, hooks, settings) to the session that owns the folder.
+**Do instead:** plan agent, hook and settings changes for the owning (dispatcher) session; a side session writes the new files and a `git apply`-able patch into its evidence folder, checks it with `git apply --check` and runs hook tests on a scratch copy of `.claude/`.
+
+### 2026-12-07 — Claude Code session logs: count usage per message id, find launches anywhere in the file
+**Where:** `.claude/skills/workflow-retro/scripts/lib.mjs:69` (`analyzeRecords`), `.claude/skills/workflow-retro/scripts/lib.mjs:212` (`launchedBy`), `.claude/skills/workflow-retro/scripts/retro.mjs:116` (`nestedSpawn`)
+**Symptom:** summing `message.usage` over assistant records nearly doubled the tokens (stage 2: 257 records, 138 requests); taking `derived-from` from the first line missed most launched sessions, and a "btw" chat was counted with a copy of its parent's history; nested subagents had no description.
+**Cause:** (Claude Code 2.1.335) streaming writes one record per content block with the same `message.id` and usage; `derived-from` records sit anywhere and list several relations (`fork`, `compact`, `clear`, `resume`, `launch` with `started`), and a btw fork has both `fork` and `launch`; `subagents/agent-*.meta.json` of depth 2+ has `parentAgentId` but no `toolUseId`, and a skill with a forked context (e.g. `code-review`) spawns one from a `Skill` call; an Agent result's `totalTokens` is the last request's size, not the subagent's total.
+**Do instead:** dedupe requests by `message.id` (also across logs), take `via: launch` whose `started` is the file's own id and skip it when the same parent is a `fork`, match nested agents to the parent's last Agent/Skill call before their start, and use `retro.mjs` instead of reading the jsonl by hand.
+
+### 2026-12-07 — a PR meant for the fork landed in the course upstream; closing it deleted the head branch
+**Where:** n/a — `gh` CLI and GitHub UI with remotes `origin` = `mshcherb/dev-digest`, `upstream` = `ai-agentic-engineering-neo/dev-digest`
+**Symptom:** a demo PR for `demo/spec-violation` appeared as upstream PR #336 (896 files, visible to the whole course) instead of in the fork; after it was closed, `gh pr create --repo mshcherb/dev-digest …` failed with "Head sha can't be blank … Head ref must be a branch".
+**Cause:** `gh` / the GitHub compare page default to the parent repository of a fork; closing the PR with "Delete branch" removed the pushed head branch.
+**Do instead:** every `gh pr …` command, yours or one handed to the user, carries `--repo mshcherb/dev-digest --base main`; never open PRs upstream. Check with `gh pr list --repo mshcherb/dev-digest` right after; if the head branch is gone, re-push it (`git ls-remote origin 'refs/heads/<branch>'`).
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

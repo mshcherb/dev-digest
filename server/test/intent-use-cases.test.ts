@@ -7,6 +7,7 @@ import type { GitHubClient, LLMProvider, StructuredRequest } from '@devdigest/sh
 import { MockGitHubClient, MockLLMProvider, type MockGitHubOptions } from '../src/adapters/mocks.js';
 import { ConfigError } from '../src/kernel/errors.js';
 import { EnsurePrIntent, type EnsureMode } from '../src/modules/intent/application/ensure-pr-intent.js';
+import { readStoredIntent } from '../src/modules/intent/application/read-stored-intent.js';
 import { GetPrIntent } from '../src/modules/intent/application/get-pr-intent.js';
 import type { ModelChoice } from '../src/modules/intent/application/ports.js';
 import type { PrIntent, PullInputs } from '../src/modules/intent/domain/intent.js';
@@ -607,5 +608,30 @@ describe('GetPrIntent', () => {
     t.state.model = { provider: 'openai', model: 'gpt-4.1' };
     expect((await t.getStored())!.stale).toBe(false);
     expect(t.requests()).toHaveLength(1);
+  });
+});
+
+describe('readStoredIntent', () => {
+  it('AC-39: readStoredIntent returns the stale flag', async () => {
+    const t = setup();
+    await t.run('if_missing');
+    const fresh = await readStoredIntent(t.get, WS, PR);
+    expect(fresh).toMatchObject({ intent: ANSWER.intent, inScope: ['token bucket'], outOfScope: [], stale: false });
+    t.state.pull.title = 'changed';
+    expect((await readStoredIntent(t.get, WS, PR))!.stale).toBe(true);
+  });
+
+  it('AC-40: readStoredIntent returns null without an intent and never calls an extractor', async () => {
+    const t = setup();
+    expect(await readStoredIntent(t.get, WS, PR)).toBeNull();
+    expect(t.requests()).toHaveLength(0);
+    expect(t.githubRequests()).toBe(0);
+  });
+
+  it('AC-40: a failed read (unknown PR, thrown error) is null, not an exception', async () => {
+    const t = setup();
+    expect(await readStoredIntent(t.get, WS, 'other-pr')).toBeNull();
+    const broken = { execute: async () => { throw new Error('db down'); } };
+    expect(await readStoredIntent(broken, WS, PR)).toBeNull();
   });
 });

@@ -27,7 +27,10 @@ for (const path of [
   'server/vitest.config.ts', 'server/node_modules/pkg/index.ts', 'server/clones/repo/a.test.ts',
   'server/docs/README.md', 'docs/adr/0001-onion.md', 'client/package.json',
   'client/src/lib/architecture.test.ts', 'client/src/lib/shared-imports.test.ts', 'client/src/test/render.tsx',
+  'specs/2026-12-07-pr-brief/spec.md', 'specs/2026-12-07-blast/spec.md', 'server/specs/2026-12-07-old/spec.md',
+  'server/specs/blast-radius.md',
 ]) file(join(project, path));
+mkdirSync(join(project, 'specs/2026-12-08-no-spec'), { recursive: true });
 mkdirSync(outside, { recursive: true });
 mkdirSync(scratch, { recursive: true });
 
@@ -41,6 +44,7 @@ link('../test/a.test.ts', 'server/src/alias.ts'); // a source-named link to a te
 link('../../CLAUDE.md', 'server/docs/sneaky.md');
 link('../../docs/adr/0001-onion.md', 'server/docs/adr-link.md');
 link('loop.test.ts', 'server/test/loop.test.ts');
+link('../../CLAUDE.md', 'specs/2026-12-07-pr-brief/plan.md'); // a plan path that is a link to another file
 linkSync(join(project, 'server/src/modules/pulls/routes.ts'), join(scratch, 'hard.ts'));
 symlinkSync(join(project, 'server/src/app.ts'), join(scratch, 'app-link.ts'));
 symlinkSync(join(project, 'server/src'), join(scratch, 'src-link'));
@@ -94,7 +98,7 @@ describe('main session and other agents', () => {
 });
 
 const GUARDED = [
-  'planner', 'implementer', 'test-writer', 'doc-writer', 'architecture-reviewer', 'plan-verifier',
+  'spec-creator', 'implementation-planner', 'implementer', 'test-writer', 'doc-writer', 'architecture-reviewer', 'plan-verifier',
   'brainstorm', 'security-reviewer',
 ];
 
@@ -131,12 +135,12 @@ describe('agents whose frontmatter disallows Write and Bash', () => {
 
   test('the frontmatter is read', () => {
     const names = readOnly.map(({ name }) => name);
-    for (const agent of ['architecture-reviewer', 'plan-verifier', 'brainstorm', 'security-reviewer']) {
+    for (const agent of ['architecture-reviewer', 'brainstorm', 'security-reviewer']) {
       assert.ok(names.includes(agent), `${agent} is not read-only by its frontmatter`);
     }
   });
   test('their tools line has no Bash, Write or Edit', () => {
-    for (const agent of ['architecture-reviewer', 'plan-verifier', 'brainstorm', 'security-reviewer']) {
+    for (const agent of ['architecture-reviewer', 'brainstorm', 'security-reviewer']) {
       const { tools } = readOnly.find(({ name }) => name === agent) ?? {};
       assert.ok(tools, `${agent} has no tools line`);
       for (const tool of ['Bash', 'Write', 'Edit']) {
@@ -148,6 +152,18 @@ describe('agents whose frontmatter disallows Write and Bash', () => {
     test(`the hook refuses Write and Bash by ${name}`, () => {
       denies(write(name, join(scratch, 'f')));
       denies(bash(name, 'ls'));
+    });
+  }
+});
+
+describe('feature-folder authors by their frontmatter', () => {
+  for (const agent of ['spec-creator', 'implementation-planner', 'plan-verifier']) {
+    test(`${agent} may Write but not run Bash`, () => {
+      const { name, tools, disallowed } = frontmatter(join(claudeDir, 'agents', `${agent}.md`));
+      assert.equal(name, agent);
+      const list = tools.split(',').map((t) => t.trim());
+      assert.ok(list.includes('Write') && !list.includes('Bash'), `${agent} tools: ${tools}`);
+      assert.ok(disallowed.includes('Bash'), `${agent} does not disallow Bash`);
     });
   }
 });
@@ -165,7 +181,7 @@ describe('isolation', () => {
 });
 
 describe('read-only agents', () => {
-  for (const agent of ['architecture-reviewer', 'plan-verifier', 'brainstorm', 'security-reviewer']) {
+  for (const agent of ['architecture-reviewer', 'brainstorm', 'security-reviewer']) {
     for (const tool of ['Write', 'Edit', 'NotebookEdit']) {
       test(`${agent} may not ${tool}`, () => denies(write(agent, join(scratch, 'f'), tool)));
     }
@@ -272,6 +288,50 @@ describe('doc-writer tools', () => {
   test('may not run Bash', () => denies(bash('doc-writer', 'ls')));
   test('may not use NotebookEdit', () => denies(write('doc-writer', 'server/docs/a.md', 'NotebookEdit')));
   test('needs a path', () => denies(call('doc-writer', 'Edit', {})));
+});
+
+describe('feature-folder authors', () => {
+  const own = {
+    'spec-creator': 'spec.md', 'implementation-planner': 'plan.md', 'plan-verifier': 'verification.md',
+  };
+  for (const [agent, name] of Object.entries(own)) {
+    test(`${agent} may not run Bash`, () => denies(bash(agent, 'ls')));
+    test(`${agent} may not use NotebookEdit`, () =>
+      denies(write(agent, `specs/2026-12-07-pr-brief/${name}`, 'NotebookEdit')));
+    test(`${agent} may Read anything`, () => allows(call(agent, 'Read', { file_path: 'server/src/app.ts' })));
+    for (const other of Object.values(own).filter((n) => n !== name)) {
+      test(`${agent} may not write ${other}`, () => denies(write(agent, `specs/2026-12-07-pr-brief/${other}`, 'Edit')));
+    }
+    for (const path of [
+      `specs/pr-brief/${name}`, `specs/2026-12-07-PR-brief/${name}`, `specs/2026-12-07-pr-brief/x/${name}`,
+      `e2e/specs/2026-12-07-x/${name}`, `mcp-server/specs/2026-12-07-x/${name}`, `docs/plans/${name}`,
+      `specs/2026-12-07-pr-brief/../../server/src/${name}`, 'server/src/app.ts', 'CLAUDE.md',
+      join(scratch, name), `../outside/specs/2026-12-07-x/${name}`, `server/clones/specs/2026-12-07-x/${name}`,
+    ]) {
+      test(`${agent} may not write ${path}`, () => denies(write(agent, path, 'Edit')));
+    }
+  }
+  test('spec-creator writes a new spec at the root', () => allows(write('spec-creator', 'specs/2026-12-09-new-thing/spec.md')));
+  test('spec-creator may not write a package spec folder', () =>
+    denies(write('spec-creator', 'client/specs/2026-12-09-x/spec.md')));
+  test('spec-creator edits an existing spec', () => allows(write('spec-creator', 'specs/2026-12-07-pr-brief/spec.md', 'Edit')));
+  test('spec-creator never overwrites a spec with Write', () =>
+    denies(write('spec-creator', 'specs/2026-12-07-pr-brief/spec.md')));
+  test('spec-creator may not edit an old flat spec', () => denies(write('spec-creator', 'server/specs/blast-radius.md', 'Edit')));
+  test('planner writes plan.md next to a spec', () =>
+    allows(write('implementation-planner', join(project, 'specs/2026-12-07-blast/plan.md'))));
+  test('planner may not write into a package specs folder, even next to a spec', () =>
+    denies(write('implementation-planner', 'server/specs/2026-12-07-old/plan.md')));
+  test('verifier may not write into a package specs folder, even next to a spec', () =>
+    denies(write('plan-verifier', 'server/specs/2026-12-07-old/verification.md')));
+  test('planner needs a spec.md in the folder', () =>
+    denies(write('implementation-planner', 'specs/2026-12-08-no-spec/plan.md')));
+  test('planner may not write through a link', () =>
+    denies(write('implementation-planner', 'specs/2026-12-07-pr-brief/plan.md', 'Edit')));
+  test('verifier writes verification.md next to a spec', () =>
+    allows(write('plan-verifier', 'specs/2026-12-07-pr-brief/verification.md')));
+  test('verifier needs a spec.md in the folder', () =>
+    denies(write('plan-verifier', 'specs/2026-12-08-no-spec/verification.md')));
 });
 
 const S = scratch;
