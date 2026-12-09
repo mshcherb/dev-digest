@@ -198,6 +198,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `new Octokit()` from the `octokit` package bundles the retry and throttling plugins, on by default.
 **Do instead:** build a dedicated instance with `retry: { enabled: false }, throttle: { enabled: false }`, pass `request: { signal }`, and prove it with a counting `request.fetch` (`server/test/github-issue-once.test.ts`).
 
+### 2026-12-09 — OpenRouter `deepseek-v4-flash` spends a small output cap on reasoning
+**Where:** `server/src/modules/brief/domain/constants.ts:41` (`isReasoningOptionalModel`), `server/src/modules/brief/infrastructure/sdk-brief-model.gateway.ts:212` (`reasoning: { effort: 'none' }`)
+**Symptom:** every PR Brief generation with the default model ended `invalid_answer`: tokens out exactly 1 500, `finish_reason: length`, empty or cut JSON. Mocked tests never showed it.
+**Cause:** the model reasons by default (`default_effort: high`); reasoning tokens count against `max_tokens`. `isReasoningModel` in `adapters/llm/openai.ts` only knows OpenAI ids. Sending `reasoning` to every model is not an option: `openai/gpt-4.1-mini` does not list it in `supported_parameters`, and with `provider.require_parameters: true` it would get no provider.
+**Do instead:** for any tight output cap on OpenRouter, check `https://openrouter.ai/api/v1/models` (public) for `reasoning.mandatory` / `supported_efforts`, and add the model prefix to `REASONING_OPTIONAL_MODEL_PREFIXES` (or an equivalent per-feature list) so only those get `reasoning: { effort: 'none' }`.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
