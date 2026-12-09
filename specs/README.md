@@ -15,6 +15,7 @@ folders inside packages keep only older specs and get no new ones. `e2e/specs/` 
 | `plan.md` | `implementation-planner` agent | How and in what order: steps with `covers: AC-NN`, commit groups, test plan | after the spec, before any code |
 | `plan-review.md` | the main session | Short notes of a review of the plan by a model of another family | with the plan |
 | `verification.md` | `plan-verifier` agent | Verdict per plan item and the matrix AC → step → test → commit, with open rows | last, before the PR |
+| `retro.md` (optional) | the main session, from `/workflow-retro` output | Workflow retro of the `/run-plan` run and the cost report (agent run + app model calls) | with the PR |
 
 A hook (`.claude/hooks/agent-guard.mjs`) lets each agent write only its own file here. The flow is described in
 `.claude/agents/README.md`.

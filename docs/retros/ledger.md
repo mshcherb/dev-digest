@@ -12,3 +12,4 @@ whole run; active time of the root session; most subagents running at once; the 
 | Date | Session | Title | Mode | Sessions | Agents | Requests | Tool calls | Input | Cache read | Cache write | Output | Cost (API est.) | Wall | Active | Max parallel | Top action |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-07 | f1b161f5 | ДЗ 5, этап 6: /run-plan Project Context | deep | 1 | 14 | 281 | 467 | 632 | 27.43M | 1.51M | 325.9k | $12.10 | 38m17s | 31m39s | 2 | plan-verifier: verify AC/NFR traceability + commit plan only; evidence pack records exact commands |
+| 2026-12-08 | 130afd68 | ДЗ 5, этап 9: реализация PR Brief (/run- | deep | 1 | 17 | 495 | 726 | 1.1k | 78.39M | 2.35M | 603.8k | $27.75 | 2h12m | 44m49s | 3 | root = 50% of cost (peak ctx 413k): move plan T-7 live browser checks to a subagent; root stays dispatcher |
