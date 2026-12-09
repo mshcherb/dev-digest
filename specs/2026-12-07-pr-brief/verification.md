@@ -1,6 +1,8 @@
 ## Plan Verification: specs/2026-12-07-pr-brief/plan.md (SPEC-02, PR Why + Risk Brief)
 Status: gaps
-Items: 285; rows: 285
+Items: 287; rows: 287
+
+Update 2026-12-08 (stage-10 live check, fix commit 743bf33 at HEAD, spec amended in that commit): AC-29, AC-79 and T-7 move to Implemented on **LIVE 2026-12-08** evidence; AC-44, NFR-03, NFR-05 are judged by their amended spec text; AC-89 and AC-90 are new items (+2). **L10** = `docs/homework/hw5/evidence/10/notes.md` (running log of the live check, stack `./scripts/dev.sh --no-seed`, PR #9 and zustand #3585 of fork mshcherb/dev-digest); its screenshots (`docs/homework/hw5/evidence/10/screens/`, git-excluded) are cited by file name and were not opened by the verifier. At 743bf33 the main session reports: server `pnpm typecheck` exit 0; unit `vitest run --exclude '**/*.it.test.ts'` 58 files / 769 tests passed; `vitest run test/brief.it.test.ts test/brief-transport.it.test.ts` 2 files / 58 tests passed; brief unit 7 files / 141 passed; `pnpm arch:check` 0 errors; `check-layers` no violations (these are pack outputs, not rerun). Client was not changed; client and e2e suites and the other integration files were not re-run in this stage (their last run is the one named below). Rows not named in this update are unchanged.
 
 Notes on method. Evidence short names: **SU** = `server:unit` (`vitest run --exclude '**/*.it.test.ts'`, 58 files / 764 tests, exit 0, evidence-1/server_unit.log); **IT** = `server:integration` (`vitest run .it.test`, 21 files / 187 tests incl. `brief.it.test.ts` 26 and `brief-transport.it.test.ts` 32, exit 0, evidence-0/server_integration.log, run at 53d81c8; the only later commit 6d5ac69 changes 4 client files, so no server file changed since); **CU** = `client:unit` (100 files / 579 tests, exit 0, evidence-1/client_unit.log); **TS** / **TCl** = server / client typecheck, exit 0; **AR** = `pnpm arch:check` exit 0 (0 errors); **CL** = `check-layers.mjs` exit 0 "no layer violations"; **LIVE** = `docs/homework/hw5/evidence/9/live/live-check.md` (isolated keyless stack at 6d5ac69, hand-inserted `pr_brief` row, screenshots `01..03*.jpg`). Plan step "files:" lists are one row per step (`S-n.f`): every listed entry, brace groups included, appears in the `git diff --stat` of evidence-1 (status clean, nothing untracked). Step ids: `a` = action, `v` = verify check.
 
@@ -37,7 +39,7 @@ Notes on method. Evidence short names: **SU** = `server:unit` (`vitest run --exc
 | AC-26 | validate answer, map flat risks into `Risks` | Implemented | brief-grounding.test.ts:169, contracts.test.ts:336, brief-model-gateway.test.ts:304 (SU); brief.it.test.ts:231 |
 | AC-27 | grounded answer stored as only brief, `stale:false` | Implemented | generate-pr-brief.ts:203-204; brief.it.test.ts:211 (IT) |
 | AC-28 | reload shows stored brief, no Generate, no model call | Implemented | brief.test.tsx:52 (CU); brief.it.test.ts:133 (0 calls); LIVE reload: only GET |
-| AC-29 | refresh success replaces shown brief | Partial | Held: brief.test.tsx:90 (CU exit 0) replaces cached brief. Absent: the plan's required live check of this item was not done (LIVE "Not checked live": needs a model call) |
+| AC-29 | refresh success replaces shown brief | Implemented | brief.test.tsx:90 (CU exit 0) replaces cached brief. LIVE 2026-12-08 (L10, call #3): PR #9, gpt-4.1-mini, ↻ replaced v1 (2 risks, generated_at 17:05:14Z) with v2 (1 risk, 17:10:17Z, $0.0008928); UI showed the new brief without reload; screens `13-pr9-refresh-skeleton.jpg`, `14-pr9-after-refresh-ac29.jpg` |
 | AC-30 | stored meta fields | Implemented | contracts/brief.ts:147-163; brief.it.test.ts:245 (IT), brief-use-cases.test.ts:298 |
 | AC-31 | `PrBrief` extended in both copies, optional intent/blast/history, identical | Implemented | brief.ts:166-174; shared-brief-copies.test.ts:6, contracts.test.ts:320/328, brief-contract.test.ts:12/18; shared-diff stat equal for both copies (53 lines each) |
 | AC-32 | head SHA differs → stale, no model call | Implemented | get-pr-brief.ts:39-41; brief.it.test.ts:167/181 (IT) |
@@ -52,7 +54,7 @@ Notes on method. Evidence short names: **SU** = `server:unit` (`vitest run --exc
 | AC-41 | blast summary, files, callers from index, no model | Implemented | generate-pr-brief.ts:272-291; blast-use-case.test.ts:123; brief.it.test.ts:359 (IT) |
 | AC-42 | degraded with data → used, partial + reason | Implemented | generate-pr-brief.ts:294-296; brief.it.test.ts:331 (IT) |
 | AC-43 | degraded without data → unavailable + reason | Implemented | generate-pr-brief.ts:298; brief-use-cases.test.ts:389; brief.it.test.ts:390 (IT) |
-| AC-44 | per file path, additions, deletions, role; no hunk | Implemented | generate-pr-brief.ts:241-246 (no patch in `BriefInputs`); brief-input.test.ts:127, reviews-classify-paths.test.ts:30 (SU) |
+| AC-44 | per file path, additions, deletions, role and (amended 2026-12-08) new-side hunk ranges, max 20 then `+N more`; no hunk body line | Implemented | Judged by the amended text (743bf33). Code: hunks.ts:51 `hunkNewRanges`; prompt.ts:128-129 `lines …, +N more`; constants.ts:44 range cap. Tests (SU 58 files / 769 passed at 743bf33): brief-input.test.ts:128 (path, additions, deletions, role), :147 (two-hunk patch renders both ranges, no hunk body), :157 (pure deletion renders no range; no patch renders as before), :168 (more than 20 hunks → 20 ranges then "+N more"); reviews-classify-paths.test.ts:30. LIVE 2026-12-08 (L10): log diff_stats 43 tokens (was 33), dropped reviewFocus 0 (was 1 of 6 on #9, 2 of 2 on zustand #3585) |
 | AC-45 | title and description sent | Implemented | brief-input.test.ts:143 (SU) |
 | AC-46 | empty description → "no description" | Implemented | generate-pr-brief.ts:214; brief-input.test.ts:149 |
 | AC-47 | first `#N` fetched at generation time | Implemented | generate-pr-brief.ts:306-313; brief.it.test.ts:403 (IT); github-issue-once.test.ts:23 |
@@ -87,7 +89,7 @@ Notes on method. Evidence short names: **SU** = `server:unit` (`vitest run --exc
 | AC-76 | UI names provider with Settings link | Implemented | helpers.ts:129-133, GenerationNotice.test.tsx:20, helpers.test.ts:58 (CU); LIVE alert + link `/settings/api-keys` |
 | AC-77 | timeout/provider error/unknown model → 502 with cause | Implemented | brief-domain.test.ts:19, brief-transport.it.test.ts:183/196/227 (IT) |
 | AC-78 | invalid/truncated answer → no re-ask, 502 `invalid_answer` | Implemented | brief-use-cases.test.ts:450, gateway:217/225; transport log "AC-78: a invalid/truncated answer" (IT) |
-| AC-79 | UI message per cause, Retry, earlier brief kept | Partial | Held: helpers.ts:135-137, GenerationNotice.test.tsx:26, OverviewTab.test.tsx:200 (CU exit 0). Absent: live check not done (LIVE "Not checked live": needs a 502 answer) |
+| AC-79 | UI message per cause, Retry, earlier brief kept | Implemented | helpers.ts:135-137, GenerationNotice.test.tsx:26, OverviewTab.test.tsx:200 (CU exit 0). LIVE 2026-12-08 (L10): Risk Brief set to nonexistent `openrouter / openai/no-such-model`, ↻ on PR #9 → UI "The model provider failed to answer." + Retry, brief v2 stayed visible; server log `brief: generation provider_error`, tokens 0/0, attempts 1; GET cache still generated_at 17:10:17.567Z; screen `15-pr9-ac79-failed-keeps-brief.jpg`. Earlier first call (deepseek, before the F1 fix) showed "The model's answer could not be used." + Retry (`03-pr9-invalid-answer-length.jpg`). Setting restored (GET /settings) |
 | AC-80 | no changed files → 422, no call; UI message | Implemented | brief-domain.test.ts:41, brief.it.test.ts:548 (IT), GenerationNotice.test.tsx:33 (CU) |
 | AC-81 | overlapping POST → 409, one call | Implemented | brief-infrastructure.test.ts:58, brief.it.test.ts:562 (IT) |
 | AC-82 | UI message for `brief_in_progress` | Implemented | helpers.ts:139, GenerationNotice.test.tsx:39 |
@@ -97,11 +99,13 @@ Notes on method. Evidence short names: **SU** = `server:unit` (`vitest run --exc
 | AC-86 | malformed id → 422 both routes | Implemented | routes.ts:15 `params: IdParams`; brief.it.test.ts:636 (IT) |
 | AC-87 | load failure → error state with Retry, other cards work | Implemented | BriefStatus.test.tsx:33, OverviewTab.test.tsx:218 (CU) |
 | AC-88 | late answer discarded, no second log line | Implemented | brief-use-cases.test.ts:479, gateway:267, transport.it:276 (IT) |
+| AC-89 | OpenRouter + model matching the optional-reasoning list sends `reasoning: {effort:"none"}`; other models no `reasoning` field (added 2026-12-08, F1) | Implemented | constants.ts:36-42 `REASONING_OPTIONAL_MODEL_PREFIXES = ['deepseek/deepseek-v4']`; sdk-brief-model.gateway.ts:211-213 conditional spread. brief-model-gateway.test.ts:329 (SU): deepseek-v4-flash on openrouter → `{effort:'none'}`; openai/gpt-4.1-mini on openrouter → no `reasoning`; direct `openai` provider → no `reasoning`. brief-transport.it.test.ts:124 asserts the field for deepseek in the intercepted request (IT, 58 passed at 743bf33); the negative case is asserted at unit level (the spec's Verify says integration). LIVE 2026-12-08 (L10): deepseek-v4-flash ok after fix, `18-pr9-deepseek-ok-after-f1.jpg` |
+| AC-90 | system prompt tells the model a focus item on a changed file with listed ranges needs a line inside them, else dropped (added 2026-12-08, F5) | Implemented | prompt.ts:19 "an item on such a file needs a line inside one of those ranges. An item on such a file with a null line or a line outside the ranges is dropped."; brief-input.test.ts:177 "AC-90: the system prompt ties focus items on changed files to the listed ranges" (SU 769 passed at 743bf33). LIVE 2026-12-08 (L10): focus `price-book.ts:1` and `:39`, dropped reviewFocus 0; click on :39 → `?tab=diff&file=server/src/platform/price-book.ts&line=39`, Files changed opened, line 39 outlined; screens `19-pr9-review-focus-pr-file-lines.jpg`, `20-pr9-focus-click-line39-highlight.jpg` |
 | NFR-01 | 1 model call per generation; 0 for GET and reads | Implemented | brief-use-cases.test.ts:272, transport.it:303, brief.it `llmCalls()` 0 (IT) |
 | NFR-02 | ≤ 8 000 input tokens, sections within caps | Implemented | brief-input.test.ts:379/414 real tokenizer (SU) |
-| NFR-03 | 1 500 output tokens | Implemented | gateway.ts:204/262 `max_tokens`; transport.it:116/129 (IT) |
+| NFR-03 | 1 500 output tokens; reasoning the provider lets the system turn off is turned off (amended 2026-12-08, AC-89) | Implemented | Judged by the amended text. gateway.ts:204/262 `max_tokens`; sdk-brief-model.gateway.ts:211-213 adds `reasoning: {effort:'none'}` for matching models; brief-model-gateway.test.ts:196 (1 500 limit), :329 (reasoning); brief-transport.it.test.ts:116/124 asserts `body.reasoning` equals `{effort:'none'}` (IT 2 brief files / 58 passed at 743bf33). LIVE 2026-12-08 (L10, call #5): deepseek-v4-flash ok, 3483/432 tokens, $0.000586845, attempts 1 (before the fix: 3181/1500, finish_reason length, invalid_answer); screen `18-pr9-deepseek-ok-after-f1.jpg` |
 | NFR-04 | ≤ 3 HTTP requests, `attempts` stored | Implemented | transport.it:145/160 for openai, anthropic (IT); openrouter attempts 1 (log line 138), gateway.test:174/184 |
-| NFR-05 | no hunk body sent | Implemented | brief-input.test.ts:133 sentinel (SU) |
+| NFR-05 | no hunk body text sent; input limited to path, additions, deletions, role and new-side hunk ranges (amended 2026-12-08, AC-44) | Implemented | Judged by the amended text. brief-input.test.ts:134 "NFR-05: sentinel in every fixture patch is absent from the messages" (SU 769 passed at 743bf33); :147 ranges rendered without hunk body; prompt.ts renders ranges only |
 | NFR-06 | exactly one `brief:` line, listed fields, no text | Implemented | generate-pr-brief.ts:343-361; brief-use-cases.test.ts:501, brief.it.test.ts:648 (IT); LIVE one line. Extra fields `status`/`finishReason` beyond the list |
 | NFR-07 | text rendered without executing HTML/script | Implemented | 0 `dangerouslySetInnerHTML` under OverviewTab (Grep); BriefBanner.test.tsx:63, RiskAreas.test.tsx:84, ReviewFocusCard.test.tsx:53 (CU); LIVE `window.__xss` null |
 | NFR-08 | 90 s whole-call limit → timeout, lock released | Implemented | gateway.test:246/258/283, transport.it:227/247 (IT), use-cases:489 |
@@ -200,7 +204,7 @@ Notes on method. Evidence short names: **SU** = `server:unit` (`vitest run --exc
 | S-8.a2 | ReviewFocusCard | Implemented | ReviewFocusCard.test.tsx:17-46 |
 | S-8.a3 | `parseFileRef`, `navTargetOf` | Implemented | helpers.ts:158-173; helpers.test.ts:86/91 |
 | S-8.a4 | components only call `onOpen(path, line)`; title opens first ref | Implemented | RiskRow.tsx:39 `onClick … open_(first)`; RiskAreas.test.tsx:63 |
-| S-8.v1 | tests pass with named cases incl. "AC-21: Tab, Enter and Space activate, aria-expanded toggles" | Partial | Named tests exist for all but AC-21: RiskAreas.test.tsx:51 asserts native buttons, no Enter/Space simulation (collected.md G3: user-event not installed). Keyboard shown by LIVE only |
+| S-8.v1 | tests pass with named cases incl. "AC-21: Tab, Enter and Space activate, aria-expanded toggles" | Partial | Named tests exist for all but AC-21: RiskAreas.test.tsx:51 asserts native buttons, no Enter/Space simulation (collected.md G3: user-event not installed); the named jsdom case is still absent. The behaviour itself is shown LIVE 2026-12-08 (L10): focus on risk toggle, Enter expands (aria-expanded true), Space collapses, Enter on a risk file opens Files changed with the file; screens `11-pr9-risk-expanded-keyboard.jpg`, `12-pr9-risk-click-files-changed.jpg`. The verify check as written asks for the named test, so live evidence does not close it |
 | S-9.f | step 9 files (5 entries) | Implemented | OverviewTab.tsx/.test/styles, IntentCard.tsx/.test, page.tsx/.test in diff stat |
 | S-9.a1 | OverviewTab layout and props | Implemented | OverviewTab.tsx +106; LIVE region order |
 | S-9.a2 | IntentCard `riskAreas` slot in every state | Implemented | IntentCard.test.tsx:209 |
@@ -284,16 +288,16 @@ Notes on method. Evidence short names: **SU** = `server:unit` (`vitest run --exc
 | S-21.v1 | grep `brief_in_progress|fitInput|attempts` in pr-brief.md → matches | Implemented | Grep count 12 |
 | S-21.v2 | grep `/pulls/:id/brief` in server/README.md → 2 matches | Implemented | Grep count 2 |
 | T-1 | server unit suites listed in the test plan | Implemented | SU exit 0; all listed files present in diff stat |
-| T-2 | server integration lane incl. brief suites and settings-models | Implemented | IT exit 0, 21 files / 187 tests (at 53d81c8; no server change since) |
+| T-2 | server integration lane incl. brief suites and settings-models | Implemented | IT exit 0, 21 files / 187 tests (at 53d81c8). 743bf33 changed server brief code, so the two brief suites were re-run at HEAD: brief.it.test.ts + brief-transport.it.test.ts 2 files / 58 tests passed (pack). The other integration files (incl. settings-models.it) were not re-run; the pack lists only brief-module changes in 743bf33 |
 | T-3 | client tests listed in the test plan | Implemented | CU exit 0 (579 tests) |
 | T-4 | `E2E_ONLY=10` then full `./scripts/e2e.sh` | Implemented | flow 10 1/1 (evidence-0 addendum); full run at 6d5ac69 10/10 (e2e-full-summary.txt), both keyless isolated copies |
 | T-5 | package checks: arch:check, check-layers, client architecture tests | Implemented | AR, CL, client:architecture-tests exit 0 (evidence-1) |
 | T-6 | plan coverage `sdd.mjs coverage` → ok | Implemented | coverage.txt / commands.md line 57: ok, 97 ids, 21 steps, problems [] |
-| T-7 | manual live check of the listed browser items, each recorded | Partial | LIVE records 14 of 16 items with evidence (AC-05, 14, 28, 64, 65, 68, 69, 70, 71, 74, 76, NFR-07 and more). AC-29 and AC-79 explicitly "Not checked live" (need a model call) |
+| T-7 | manual live check of the listed browser items, each recorded | Implemented | LIVE (stage 9) records 14 of 16 items (AC-05, 14, 28, 64, 65, 68, 69, 70, 71, 74, 76, NFR-07 and more). L10 closes the other two: AC-29 (screens 13, 14) and AC-79 (screen 15). L10 also records P2-8 stale (empty commit 8f6923d on `demo/spec-violation` → "Outdated" banner, no automatic regeneration, `17-pr9-brief-outdated-p28.jpg`), missing-data list on zustand #3585 (`16-zustand-brief-missing-data.jpg`), AC-71 not-in-diff notice (`09-pr9-not-in-diff.jpg`), P1-6 reload with no POST (`10-pr9-after-reload.jpg`) |
 | A-1 | correction: cost line always `k` with one decimal, money via `formatUsd` (overrides S-7 "below 1 000 plain numbers") | Implemented | helpers.ts:13-28; helpers.test.ts:12-22; BriefBanner.test.tsx, brief-messages.test.tsx updated in 6d5ac69; fixes.md GAP-AC-15 closed; LIVE `$0.0042 · 6.1k→0.9k` |
 
 ### Traceability (AC → step → test → commit)
-Commit codes: G1 95773c9 (steps 1-2), G2 e033d17 (3-4), G3 0c9ac67 (5-9), G5 ddfc0eb (13), G4 7c87471 (10-12), G6 9dc8c75 (14-17), G7 4299f1e (18-19), G8 53d81c8 (20-21), FIX 6d5ac69.
+Commit codes: G1 95773c9 (steps 1-2), G2 e033d17 (3-4), G3 0c9ac67 (5-9), G5 ddfc0eb (13), G4 7c87471 (10-12), G6 9dc8c75 (14-17), G7 4299f1e (18-19), G8 53d81c8 (20-21), FIX 6d5ac69, FIX2 743bf33 (live check F1, F5; spec amended).
 
 | AC/NFR | steps | test or check | commit | verdict |
 |---|---|---|---|---|
@@ -325,7 +329,7 @@ Commit codes: G1 95773c9 (steps 1-2), G2 e033d17 (3-4), G3 0c9ac67 (5-9), G5 ddf
 | AC-26 | 1, 11, 16 | brief-grounding.test.ts:169, contracts.test.ts:336, gateway.test:304 | 95773c9, 7c87471, 9dc8c75 | Implemented |
 | AC-27 | 14, 15, 18 | brief-infrastructure.test.ts:19, brief.it.test.ts:211 | 9dc8c75, 4299f1e | Implemented |
 | AC-28 | 5, 18 | brief.test.tsx:52, brief.it.test.ts:133; LIVE reload | 0c9ac67, 4299f1e | Implemented |
-| AC-29 | 5, 7 | brief.test.tsx:90 (jsdom only; live check not done) | 0c9ac67 | Partial |
+| AC-29 | 5, 7 | brief.test.tsx:90; LIVE 2026-12-08 screens 13, 14 | 0c9ac67 | Implemented |
 | AC-30 | 1, 14, 18, 19, 21 | brief.it.test.ts:245, brief-use-cases.test.ts:298 | 95773c9, 9dc8c75, 4299f1e, 53d81c8 | Implemented |
 | AC-31 | 1, 17 | shared-brief-copies.test.ts:6, brief-contract.test.ts:12 | 95773c9, 9dc8c75 | Implemented |
 | AC-32 | 14, 15, 18 | brief-use-cases.test.ts:242/250, brief.it.test.ts:167/181 | 9dc8c75, 4299f1e | Implemented |
@@ -340,7 +344,7 @@ Commit codes: G1 95773c9 (steps 1-2), G2 e033d17 (3-4), G3 0c9ac67 (5-9), G5 ddf
 | AC-41 | 3, 14, 18 | blast-use-case.test.ts:123, brief.it.test.ts:359 | e033d17, 9dc8c75, 4299f1e | Implemented |
 | AC-42 | 3, 14, 18 | brief-use-cases.test.ts:374, brief.it.test.ts:331 | e033d17, 9dc8c75, 4299f1e | Implemented |
 | AC-43 | 3, 14, 18 | brief-use-cases.test.ts:389, brief.it.test.ts:390 | e033d17, 9dc8c75, 4299f1e | Implemented |
-| AC-44 | 3, 12 | reviews-classify-paths.test.ts:30, brief-input.test.ts:127 | e033d17, 7c87471 | Implemented |
+| AC-44 | 3, 12 | reviews-classify-paths.test.ts:30, brief-input.test.ts:128/147/157/168; LIVE 2026-12-08 | e033d17, 7c87471, 743bf33 | Implemented |
 | AC-45 | 12 | brief-input.test.ts:143 | 7c87471 | Implemented |
 | AC-46 | 12 | brief-input.test.ts:149 | 7c87471 | Implemented |
 | AC-47 | 2, 12, 14, 18 | github-issue-once.test.ts:23, brief.it.test.ts:403 | 95773c9, 7c87471, 9dc8c75, 4299f1e | Implemented |
@@ -375,7 +379,7 @@ Commit codes: G1 95773c9 (steps 1-2), G2 e033d17 (3-4), G3 0c9ac67 (5-9), G5 ddf
 | AC-76 | 7 | GenerationNotice.test.tsx:20; LIVE | 0c9ac67 | Implemented |
 | AC-77 | 10, 14, 16, 19 | brief-domain.test.ts:19, transport.it:183/196 | 7c87471, 9dc8c75, 4299f1e | Implemented |
 | AC-78 | 10, 14, 16, 19 | brief-use-cases.test.ts:450, transport "AC-78" tests | 7c87471, 9dc8c75, 4299f1e | Implemented |
-| AC-79 | 7 | GenerationNotice.test.tsx:26, OverviewTab.test.tsx:200 (jsdom only; live check not done) | 0c9ac67 | Partial |
+| AC-79 | 7 | GenerationNotice.test.tsx:26, OverviewTab.test.tsx:200; LIVE 2026-12-08 screen 15 | 0c9ac67 | Implemented |
 | AC-80 | 7, 10, 14, 18 | brief-domain.test.ts:41, brief.it.test.ts:548, GenerationNotice.test.tsx:33 | 0c9ac67, 7c87471, 9dc8c75, 4299f1e | Implemented |
 | AC-81 | 10, 14, 15, 18 | brief-infrastructure.test.ts:58, brief.it.test.ts:562 | 7c87471, 9dc8c75, 4299f1e | Implemented |
 | AC-82 | 7 | GenerationNotice.test.tsx:39 | 0c9ac67 | Implemented |
@@ -385,22 +389,27 @@ Commit codes: G1 95773c9 (steps 1-2), G2 e033d17 (3-4), G3 0c9ac67 (5-9), G5 ddf
 | AC-86 | 17, 18 | brief.it.test.ts:636 | 9dc8c75, 4299f1e | Implemented |
 | AC-87 | 7, 9 | BriefStatus.test.tsx:33, OverviewTab.test.tsx:218 | 0c9ac67 | Implemented |
 | AC-88 | 14, 16, 19 | brief-use-cases.test.ts:479, transport.it:276 | 9dc8c75, 4299f1e | Implemented |
+| AC-89 | 16, 19 (spec amendment of 743bf33; not in the plan's `covers:`) | brief-model-gateway.test.ts:329, brief-transport.it.test.ts:124; LIVE 2026-12-08 screen 18 | 743bf33 | Implemented |
+| AC-90 | 12 (spec amendment of 743bf33; not in the plan's `covers:`) | brief-input.test.ts:177; LIVE 2026-12-08 screens 19, 20 | 743bf33 | Implemented |
 | NFR-01 | 14, 16, 18, 19 | brief-use-cases.test.ts:272, transport.it:303 | 9dc8c75, 4299f1e | Implemented |
 | NFR-02 | 12 | brief-input.test.ts:379 | 7c87471 | Implemented |
-| NFR-03 | 16, 19 | transport.it:116, gateway.test:196 | 9dc8c75, 4299f1e | Implemented |
+| NFR-03 | 16, 19 | transport.it:116/124, gateway.test:196/329; LIVE 2026-12-08 screen 18 | 9dc8c75, 4299f1e, 743bf33 | Implemented |
 | NFR-04 | 16, 19 | transport.it:145/160, gateway.test:174/184 | 9dc8c75, 4299f1e | Implemented |
-| NFR-05 | 12 | brief-input.test.ts:133 | 7c87471 | Implemented |
+| NFR-05 | 12 | brief-input.test.ts:134/147 | 7c87471, 743bf33 | Implemented |
 | NFR-06 | 14, 18, 19, 21 | brief-use-cases.test.ts:501, brief.it.test.ts:648 | 9dc8c75, 4299f1e, 53d81c8 | Implemented |
 | NFR-07 | 7, 8 | BriefBanner.test.tsx:63, RiskAreas.test.tsx:84; LIVE | 0c9ac67 | Implemented |
 | NFR-08 | 14, 16, 19 | gateway.test:246/258/283, transport.it:227/247 | 9dc8c75, 4299f1e | Implemented |
 | NFR-09 | 2, 16, 18 | github-issue-once.test.ts:33, brief.it.test.ts:439 | 95773c9, 9dc8c75, 4299f1e | Implemented |
 
 ### Open rows
-- AC-29 — verdict Partial: jsdom test passes (brief.test.tsx:90) but the plan's required live check (T-7) of "refresh success replaces the shown brief" was not done; it needs a successful model answer. Closed by a live generation (or a stubbed 200 answer on a keyed stack) recorded with the date.
-- AC-79 — verdict Partial: jsdom tests pass (GenerationNotice.test.tsx:26, OverviewTab.test.tsx:200) but the live check of a `brief_generation_failed` message with Retry and the earlier brief kept was not done; it needs a 502 answer from a model call. Closed by one live run that produces a 502 `provider_error` or `timeout`, recorded.
-- T-7 — Partial: AC-29 and AC-79 missing from the live-check record (same closure as above).
-- S-8.v1 — Partial: no Tab/Enter/Space test in jsdom for AC-21 (test name differs); keyboard shown only by LIVE.
+Closed in this update: AC-29, AC-79, T-7 (LIVE 2026-12-08). No traceability row is open for AC-89, AC-90, AC-44, NFR-03, NFR-05 (each has step, test and commit 743bf33); AC-89 and AC-90 are not named in the plan's `covers:` (spec amendment after the plan).
+- S-8.v1 — Partial: the named jsdom case "AC-21: Tab, Enter and Space activate, aria-expanded toggles" does not exist (RiskAreas.test.tsx:51 asserts native buttons only); the keyboard behaviour is shown LIVE 2026-12-08 (screens 11, 12) but the verify check asks for the named test.
 - S-15.v1 — Partial: fixture-fingerprint equality check absent; scheme test instead. Accepted deviation, user decision wontfix (fixes.md GAP-S-15.v1, 2026-12-08).
+
+Known follow-ups deferred by the user on 2026-12-08 (not failures of an AC; no row changed):
+- F2: the "File not in this PR's diff" notice (AC-71) renders at the top of the brief section and is out of view when a focus item far below is clicked; AC-71 is met literally (AC-71 stays Implemented).
+- F3: in expanded risk details the file button precedes the toggle in DOM order, so Tab skips it (a11y, minor); AC-21 requires keyboard buttons with `aria-expanded`, which hold (AC-21 stays Implemented).
+- F4 (model quality, L10) is superseded by the F5 fix (AC-44, AC-90).
 
 Accepted deviations (user decisions, recorded in fixes.md and collected.md):
 - Cost line always in `k` with one decimal, money through `formatUsd` (`$0.0040`), overriding the plan's step-7 "below 1 000 plain numbers"; GAP-AC-15 closed in 6d5ac69 (S-7.a2, AC-15.3, A-1).
@@ -418,12 +427,18 @@ Accepted deviations (user decisions, recorded in fixes.md and collected.md):
 - client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/IntentCard/styles.ts — changed (slot style)
 - client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/RiskAreas/_components/RiskRow/styles.ts — added
 - docs/homework/hw5/evidence/9/** and .claude/agent-runs/2026-12-07-pr-brief/** — evidence artefacts, outside the plan's file lists (not in the base..HEAD stat)
+- docs/homework/hw5/evidence/10/** (notes.md, screens, JSON captures) — untracked/git-excluded evidence artefacts of the stage-10 live check
+- specs/2026-12-07-pr-brief/spec.md — changed in 743bf33 (AC-44, NFR-03, NFR-05 amended; AC-89, AC-90 added)
+- docs/retros/ledger.md — changed, uncommitted in the working tree (git status at session start)
+- Server brief files changed by 743bf33 (domain/constants.ts, domain/hunks.ts, domain/prompt.ts, infrastructure/sdk-brief-model.gateway.ts and tests) are files of plan steps 10-12 and 16; the commit's exact file list is not in the pack
 
 ### Claims not backed by evidence
 - collected.md G3: "AC-21 keyboard activation not simulated (asserts native buttons)" — consistent with the tests; the keyboard behaviour is shown only by LIVE (S-8.v1 Partial).
 - collected.md G4: "AC-53 budget order test monotone, not exact sequence" — not contradicted: brief-input.test.ts:278 asserts monotone order, :332 asserts the first-fit stop; S-12.a4 Implemented.
 - collected.md G8: "Flow 10 … not run in browser yet" — superseded by the keyless isolated run (exit 0, 10/10 at 6d5ac69).
-- live-check.md "AC-29/AC-79 covered by jsdom tests and server transport suites" — shown for the jsdom tests and the server side (transport.it:183/196 for the 502 causes); the browser behaviour itself is not shown (AC-29, AC-79, T-7).
+- live-check.md "AC-29/AC-79 covered by jsdom tests and server transport suites" — superseded: the browser behaviour is now shown LIVE 2026-12-08 (AC-29, AC-79, T-7 Implemented).
+- L10 "F1 fixed / F5a fixed" and the screenshots 11-20 — the figures (tokens, cost, dropped counts, URLs) come from the running notes and the pack; the screenshots are git-excluded and were not opened by the verifier. Code and tests behind both fixes were read and match (AC-44, AC-89, AC-90); the live figures are not independently reproducible from the repo.
+- Pack: "client/e2e suites not re-run in this stage" — consistent; the client was not changed, so CU/e2e results stand for client code; the server-side e2e path (flow 10, no model call) was not re-run at 743bf33.
 - No report claim was contradicted by the evidence.
 
 ### Missing inputs
