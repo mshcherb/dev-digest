@@ -97,6 +97,16 @@ export function commentBeforeExpect(source) {
   return { total, missing };
 }
 
+/**
+ * Applies one mutant ({ find, replace }) to a source text. The `find` text must occur exactly once,
+ * so a mutant never silently hits the wrong place or nothing at all.
+ */
+export function applyMutant(source, mutant) {
+  const count = source.split(mutant.find).length - 1;
+  if (count !== 1) return { ok: false, reason: `find text occurs ${count} times, expected 1` };
+  return { ok: true, text: source.replace(mutant.find, () => mutant.replace) };
+}
+
 export function regexCheck(source, check) {
   const re = (p) => new RegExp(p, check.flags ?? 'm');
   const failed = [];

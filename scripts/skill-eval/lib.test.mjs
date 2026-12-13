@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commentBeforeExpect, regexCheck, splitFrontMatter } from './lib.mjs';
+import { applyMutant, commentBeforeExpect, regexCheck, splitFrontMatter } from './lib.mjs';
+
+test('applyMutant replaces a text that occurs exactly once, literally', () => {
+  assert.deepEqual(applyMutant('if (a < b) {', { find: 'a < b', replace: 'a <= b $&' }), { ok: true, text: 'if (a <= b $&) {' });
+});
+
+test('applyMutant refuses a missing or repeated find text', () => {
+  assert.equal(applyMutant('x', { find: 'y', replace: 'z' }).ok, false);
+  assert.equal(applyMutant('if (t) {} if (t) {}', { find: 'if (t)', replace: 'if (1)' }).ok, false);
+});
 
 test('commentBeforeExpect accepts a comment above every expect and a shared comment for a tight group', () => {
   const src = [

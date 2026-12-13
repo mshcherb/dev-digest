@@ -1,7 +1,8 @@
 # skill-eval
 
 Reusable helpers for Skill Creator runs on any skill in `.claude/skills/`: lay out an iteration, then grade
-it in code where a check can be written as code, and leave only the semantic checks to an LLM judge.
+it in code (regex, vitest, comment parser, mutation testing) wherever a check can be written as code, and
+leave only the semantic checks to an LLM judge.
 No dependencies beyond Node 22.
 
 ## Case layout (inside a skill)
@@ -34,6 +35,14 @@ No dependencies beyond Node 22.
 - `vitest`: `vitest run <testFile>` in the run's `outputs/` exits 0.
 - `comment-before-expect`: every `expect(...)` statement has a comment directly above it; a tight group of
   consecutive expects may share one comment.
+- `mutation`: `{ "mutants": [{ "label", "file", "find", "replace" }] }`. In a temporary copy of `outputs/`,
+  each mutant replaces one literal text in the code under test (`find` must occur exactly once), and
+  `vitest run <testFile>` must fail. Passes when the unmutated copy is green and every mutant is killed.
+  Use it for "the tests cover X" graders (boundaries, error paths, what is sent to a dependency): it is
+  deterministic and does not depend on how the test is written.
+- Prefer, in order: `regex` / `comment-before-expect` for how the test is written, `mutation` for what it
+  covers, `vitest` for whether it runs. Keep an LLM grader only for meaning that code cannot judge (for
+  example, whether a comment states behaviour rather than restating the code).
 - A grader that is not in `checks.json` is an LLM grader. Its verdict goes into `<run>/llm-grades.json`
   (`{ "<grader id>": { "passed": true, "evidence": "..." } }`), written by the judge.
 
