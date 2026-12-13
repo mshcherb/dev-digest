@@ -1,0 +1,14 @@
+{
+  "name": "Project Context page shows the not-cloned state for the seeded repo",
+  "description": "From the PR list, open Project Context in the sidebar. The seeded repo acme/payments-api has clone_path null, so the page renders its title and the 'not cloned' error text (AC-07) instead of a document list. Read-only seeded data; no model call, no clone folder needed. Assumes a freshly-seeded DB where acme/payments-api is the first repo.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list of the first repo" },
+    { "cmd": ["find", "text", "Project Context", "click"], "label": "open Project Context from the sidebar" },
+    { "cmd": ["wait", "--url", "/context"], "label": "navigate to the Project Context route" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "document list request settles" },
+    { "cmd": ["wait", "--text", "Couldn’t load project documents"], "label": "the error state replaces the list" },
+    { "cmd": ["wait", "--text", "The repository is not cloned yet, so there is nothing to scan."], "label": "the not-cloned reason is shown (AC-07)" },
+    { "cmd": ["wait", "--fn", "!document.body.innerText.includes('No project documents found') && !document.body.innerText.includes('tokens total')"], "label": "no empty state and no stale list or footer" }
+  ]
+}

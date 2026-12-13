@@ -101,6 +101,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the test harness imports each JSON file by hand; nothing picks up new files.
 **Do instead:** import the new `messages/en/<area>.json` into the harness and add it to the `messages` object.
 
+### 2026-12-08 — `architecture.test.ts` also checks test files, so a lib test cannot reach `vendor/` with `../`
+**Where:** `client/src/lib/architecture.test.ts:6` (rule 3), `client/src/lib/brief-contract.test.ts:1`
+**Symptom:** a new contract test in `src/lib/` importing the client shared copy by a relative path failed the architecture test, though only product code was expected to be checked.
+**Cause:** the test walks every `.ts`/`.tsx` under `src/` except itself; cross-folder imports must use the `@/` alias.
+**Do instead:** import `@/vendor/shared/...` from tests as well; a relative path is fine only for files outside `src/` (e.g. `messages/en/*.json`).
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
@@ -121,6 +127,24 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** multi-section markdown rendered flat: no heading sizes or bullets, fenced code as one inline pill per line. jsdom tests pass.
 **Cause:** Tailwind's preflight resets these elements and `Markdown` styles only inline nodes.
 **Do instead:** block styles live under `.dd-md` in `styles.css`; extend them there and check in a real browser.
+
+### 2026-12-07 — `mockApi` routes match the URL path only, not the query string
+**Where:** `client/src/test/render.tsx:52` (`mockApi`)
+**Symptom** A route keyed with `?repo_id=…` never matches, or two calls with different query values hit the same stub.
+**Cause** `mockApi` records and matches `new URL(url).pathname`.
+**Do instead** Key routes by path only and assert query parameters from the recorded request URL. To assert an optimistic cache update, hold the mutation's response with a pending promise: after it resolves the settle invalidation refetches and overwrites the cache.
+
+### 2026-12-07 — `scrollIntoView` in the Browser pane scrolls the app shell itself
+**Where:** `client/src/components/context-attachments/ContextAttachments.tsx` (long Context tab lists), n/a — Browser pane check
+**Symptom:** after `el.scrollIntoView()` from `javascript_tool`, the sidebar and header slide up and a black band fills the bottom, which looks like a layout bug.
+**Cause:** `scrollIntoView` also scrolls ancestors with `overflow: hidden`, including the root shell container.
+**Do instead:** find the nearest ancestor whose `overflowY` is `auto`/`scroll` and set its `scrollTop`, or use `computer` `scroll_to` with a ref; reload the page if the shell has shifted.
+
+### 2026-12-08 — no `@testing-library/user-event` in `client/`: keyboard activation needs a browser
+**Where:** `client/package.json` (devDependencies), `client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/RiskAreas/RiskAreas.test.tsx:54`
+**Symptom:** an AC asking "Enter and Space activate the button" could not be simulated; `fireEvent.keyDown` on a native `<button>` does not click it in jsdom.
+**Cause:** only `fireEvent` is available, and jsdom does not implement the default key action of buttons.
+**Do instead:** in jsdom assert `tagName === "BUTTON"`, `aria-expanded` and the accessible name; prove Enter/Space with real key presses in the browser (e.g. Browser pane `computer` `key` after focusing the button) and record it, or add `user-event` as a planned dependency.
 
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
@@ -148,3 +172,9 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** opening the trace of an in-flight run shows only the persisted log; the SSE live log never streams in the drawer.
 **Cause:** the only caller never passes `running`, so it defaults to `false` and `useRunEvents` gets `[]`.
 **Fix / status:** open. Decide whether to pass `running={liveRunIds.includes(traceRunId)}` from the page or drop the prop.
+
+### 2026-12-07 — the active repository silently differs between a `/repos/:id` page and `/agents`
+**Where:** `client/src/lib/repo-context.tsx:48` (`RepoProvider`, `repoId = fromPath ?? stored ?? list[0]`), `client/src/app/agents/_components/AgentPane/AgentPane.tsx:38` (`router.push("/")`), `client/src/app/page.tsx` (`router.replace` to `repos[0]`)
+**Symptom:** opening `/repos/<B>/context` and then Agents shows repo A (stored or first) in the Context tab; "Run on a PR…" always lands on the first repo's PR list. Seen in the stage 7 live check (pre-existing, outside the Project Context spec).
+**Cause:** a repo taken from the URL is never written to `localStorage` `dd-repo`; the root page ignores the stored repo.
+**Do instead:** open question — persist the URL repo in `RepoProvider` and make "Run on a PR…" go to the active repo's PR list; until then pick the repo in the shell switcher before testing a Context tab.

@@ -94,3 +94,24 @@ export interface ReviewIntent {
     opts: { changedFiles: ReviewChangedFile[]; onSkip?: (reason: string) => void },
   ): Promise<ReviewIntentContext | null>;
 }
+
+/** Why a project document did not reach the prompt (structural copy of project-context). */
+export type ProjectContextSkipReason = 'missing' | 'unreadable' | 'too large' | 'refused' | 'over budget';
+
+/** The documents of one run, as project-context hands them over. */
+export interface ReviewProjectContextResult {
+  /** In injection order. */
+  documents: { path: string; text: string; tokens: number }[];
+  skipped: { path: string; reason: ProjectContextSkipReason }[];
+  /** Over the injected documents. */
+  tokens: number;
+  /** Effective documents before reading. */
+  effectiveCount: number;
+}
+
+export interface ReviewProjectContext {
+  collectForRun(
+    workspaceId: string,
+    input: { agentId: string; repoId: string },
+  ): Promise<ReviewProjectContextResult>;
+}

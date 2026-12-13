@@ -34,3 +34,6 @@ test-results/
 
 # Subagent evidence packs and review reports: per-checkout, never committed.
 .claude/agent-runs/
+
+# Development Plans from implementation-planner: per-checkout, never committed.
+docs/plans/

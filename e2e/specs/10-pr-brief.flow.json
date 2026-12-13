@@ -1,0 +1,19 @@
+{
+  "name": "PR Brief block shows its empty state; Risk Brief has its default model",
+  "description": "From the seeded repo's PR list, open PR #482 and confirm the Overview PR Brief block shows the empty state (\"No brief yet\" and a \"Generate brief\" button; the button is never clicked, a click would call a model). Then open /settings/models and confirm the Risk Brief row shows its registry default model. Read-only seeded data, no model call by this flow. Assumes the seeded demo repo is the only repo and a keyless API (opening PR #482 asks for an intent, see e2e/CLAUDE.md).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "seeded PR title row is visible" },
+    { "cmd": ["find", "text", "Add rate limiting to public API endpoints", "click"], "label": "open the PR row" },
+    { "cmd": ["wait", "--url", "/pulls/482"], "label": "navigate to the PR detail route" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail and stored brief fetch settle" },
+    { "cmd": ["wait", "--text", "No brief yet"], "label": "the PR Brief block shows the empty state (no stored brief for the seeded PR)" },
+    { "cmd": ["wait", "--text", "Generate brief"], "label": "the Generate brief button is offered (not clicked)" },
+    { "cmd": ["open", "{BASE}/settings/models"], "label": "load the Feature Models settings section" },
+    { "cmd": ["wait", "--url", "/settings/models"], "label": "models route reached" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "settings fetch settles" },
+    { "cmd": ["wait", "--text", "Risk Brief"], "label": "the Risk Brief row renders" },
+    { "cmd": ["wait", "--fn", "(() => { const others = ['Onboarding Tour', 'PR Review · Intent', 'Conformance', 'Conventions']; return [...document.querySelectorAll('div')].some((d) => { const t = d.textContent; return t.includes('Risk Brief') && !others.some((o) => t.includes(o)) && t.includes('deepseek/deepseek-v4-flash'); }); })()"], "label": "the Risk Brief row shows deepseek/deepseek-v4-flash" }
+  ]
+}

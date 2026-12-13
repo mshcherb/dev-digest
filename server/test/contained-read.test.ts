@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readContainedFile } from '../src/platform/contained-read.js';
+import { readContainedFile, resolveContainedFile, readContainedText } from '../src/platform/contained-read.js';
 import { parseChangedFiles } from '../src/adapters/astgrep/index.js';
 
 /**
@@ -64,5 +64,51 @@ describe('readContainedFile', () => {
     const okOnly = await parseChangedFiles(clone, ['src/ok.ts']);
     expect(both.symbols).toEqual(okOnly.symbols);
     expect(JSON.stringify(both)).not.toContain('leakedSecret');
+  });
+});
+
+describe('resolveContainedFile / readContainedText reasons', () => {
+  let base: string;
+  let clone: string;
+
+  beforeAll(async () => {
+    base = await mkdtemp(join(tmpdir(), 'dd-contained-reason-'));
+    clone = join(base, 'clone');
+    await mkdir(join(clone, 'docs'), { recursive: true });
+    await mkdir(join(clone, '.git'));
+    await writeFile(join(clone, '.git', 'config'), '[core]\n');
+    await writeFile(join(base, 'secret.md'), 'secret\n');
+    await writeFile(join(clone, 'docs', 'ok.md'), '# ok\n');
+    await symlink(join(base, 'secret.md'), join(clone, 'docs', 'evil.md'));
+    await writeFile(join(clone, 'docs', 'big.md'), 'x'.repeat(257 * 1024));
+    await writeFile(join(clone, 'docs', 'bad.md'), Buffer.from([0xff, 0xfe, 0x41]));
+    await writeFile(join(clone, 'docs', 'nul.md'), 'a\0b');
+  });
+
+  afterAll(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+
+  it('AC-22: a symlink outside the clone, .git and a directory are refused', async () => {
+    expect(await resolveContainedFile(clone, 'docs/evil.md')).toEqual({ ok: false, reason: 'refused' });
+    expect(await resolveContainedFile(clone, '.git/config')).toEqual({ ok: false, reason: 'refused' });
+    expect(await resolveContainedFile(clone, 'docs')).toEqual({ ok: false, reason: 'refused' });
+    expect(await resolveContainedFile(clone, '../secret.md')).toEqual({ ok: false, reason: 'refused' });
+    expect(await resolveContainedFile(clone, join(base, 'secret.md'))).toEqual({ ok: false, reason: 'refused' });
+    expect(await readContainedText(clone, 'docs/evil.md')).toEqual({ ok: false, reason: 'refused' });
+  });
+
+  it('AC-20: missing, 257 KB, invalid UTF-8 and NUL are told apart', async () => {
+    expect(await resolveContainedFile(clone, 'docs/none.md')).toEqual({ ok: false, reason: 'missing' });
+    expect(await resolveContainedFile(clone, 'docs/big.md', { maxBytes: 256 * 1024 })).toEqual({
+      ok: false,
+      reason: 'too_large',
+    });
+    expect(await readContainedText(clone, 'docs/bad.md')).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await readContainedText(clone, 'docs/nul.md')).toEqual({ ok: false, reason: 'unreadable' });
+    const ok = await readContainedText(clone, 'docs/ok.md');
+    expect(ok.ok && ok.text).toBe('# ok\n');
+    const info = await resolveContainedFile(clone, 'docs/ok.md');
+    expect(info.ok && info.size).toBe(5);
   });
 });

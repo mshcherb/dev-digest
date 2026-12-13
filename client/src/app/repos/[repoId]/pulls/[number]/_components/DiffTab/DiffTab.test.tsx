@@ -1,7 +1,7 @@
 /* The Files changed tab through the real hooks: what a review shows in the diff, the one
    comments toggle, the smart/original order and the states of the grouping request. */
 import React from "react";
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
@@ -131,11 +131,13 @@ function show({
   comments = [],
   routes = {},
   files: prFiles = FILES,
+  target = null,
 }: {
   reviews?: ReviewRecord[];
   comments?: PrReviewComment[];
   routes?: Record<string, ApiHandler>;
   files?: PrFile[];
+  target?: { file: string; line: number | null } | null;
 } = {}) {
   const http = mockApi({
     [`GET ${REVIEWS_PATH}`]: () => ({ body: reviews }),
@@ -145,13 +147,17 @@ function show({
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tab = (prId: string, files: PrFile[]) => (
-    <DiffTab prId={prId} filesCount={files.length} files={files} canComment />
+    <DiffTab prId={prId} filesCount={files.length} files={files} canComment target={target} />
   );
   const view = render(tab("p1", prFiles), {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            <div data-testid="scroller" style={SCROLLER}>
+              {children}
+            </div>
+          </ToastProvider>
         </NextIntlClientProvider>
       </QueryClientProvider>
     ),
@@ -165,6 +171,8 @@ function show({
 }
 
 /** Wait until every GET the tab made so far has been answered and rendered. */
+const SCROLLER = { overflowY: "auto", ["--pr-header-height" as string]: "100px" } as React.CSSProperties;
+
 const loaded = (client: QueryClient) => waitFor(() => expect(client.isFetching()).toBe(0));
 
 /** File cards on screen, in document order. */
@@ -1183,5 +1191,132 @@ describe("DiffTab: findings on files not in the PR", () => {
 
     press("Show comments (2)");
     expectBlock(lastGroup, false);
+  });
+});
+
+describe("DiffTab: jump to a file and line", () => {
+  const scroller = () => screen.getByTestId("scroller");
+  const cardOf = (path: string) =>
+    document.querySelector<HTMLElement>(`[data-diff-file="${path}"]`);
+  const marked = () => document.querySelectorAll("[data-highlighted]");
+
+  // jsdom has no layout: the scroller sits at 0, every other element 500px below it.
+  const realRect = HTMLElement.prototype.getBoundingClientRect;
+  beforeEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      const top = this.dataset.testid === "scroller" ? 0 : 500;
+      return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} };
+    };
+  });
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = realRect;
+  });
+
+  it("AC-65: target opens the closed group and card, highlights the line, scrolls by the header offset", async () => {
+    const { client } = show({ target: { file: "README.md", line: 1 } });
+    await loaded(client);
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    const row = marked()[0]!;
+    expect(row).toHaveAttribute("data-new-line", "1");
+    expect(cardOf("README.md")).toContainElement(row as HTMLElement);
+    // 500 (element) - 100 (published header height) - 56 (margin)
+    expect(scroller().scrollTop).toBe(344);
+  });
+
+  it("AC-66: a held smart-diff request holds the jump until it resolves", async () => {
+    const smart = held();
+    const { client } = show({
+      target: { file: "README.md", line: 1 },
+      routes: { [`GET ${SMART_PATH}`]: smart.handler },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(cardOf("README.md")).toBeNull();
+    expect(scroller().scrollTop).toBe(0);
+
+    smart.release({ body: SMART });
+    await loaded(client);
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    expect(scroller().scrollTop).toBe(344);
+  });
+
+  it("AC-67: Original order jumps in the flat list", async () => {
+    const { client } = show({ target: { file: "README.md", line: 1 } });
+    await loaded(client);
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    scroller().scrollTop = 0;
+    press("Original order");
+    expect(marked()).toHaveLength(1); // still the same target, still highlighted
+  });
+
+  it("AC-67: failed grouping jumps in the flat list", async () => {
+    const { client } = show({
+      target: { file: "src/app.ts", line: 1 },
+      routes: { [`GET ${SMART_PATH}`]: () => FAILURE },
+    });
+    await loaded(client);
+    await screen.findByText(GROUP_ERROR);
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    expect(cardOf("src/app.ts")).toContainElement(marked()[0] as HTMLElement);
+    expect(scroller().scrollTop).toBe(344);
+  });
+
+  it("AC-67: Original order chosen while the grouping is held does not wait for it", async () => {
+    const smart = held();
+    const { client } = show({
+      target: { file: "README.md", line: 1 },
+      routes: { [`GET ${SMART_PATH}`]: smart.handler },
+    });
+    press("Original order");
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    smart.release({ body: SMART });
+    await loaded(client);
+  });
+
+  it("AC-68: the highlight stays after a re-render and a new file list object", async () => {
+    const view = show({ target: { file: "README.md", line: 1 } });
+    await loaded(view.client);
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    view.update(FILES.map((f) => ({ ...f })));
+    await loaded(view.client);
+    expect(marked()).toHaveLength(1);
+  });
+
+  it("AC-72: an unknown path highlights nothing and does not fail", async () => {
+    const { client } = show({ target: { file: "nope/missing.ts", line: 3 } });
+    await loaded(client);
+    expect(marked()).toHaveLength(0);
+    expect(scroller().scrollTop).toBe(0);
+    expect(shownFiles()).toEqual(OPEN_GROUP_FILES);
+  });
+
+  it("AC-73: a line that is not rendered opens and scrolls to the file, no highlight", async () => {
+    const { client } = show({ target: { file: "README.md", line: 99 } });
+    await loaded(client);
+    await waitFor(() => expect(cardOf("README.md")).not.toBeNull());
+    await waitFor(() => expect(scroller().scrollTop).toBe(344));
+    expect(marked()).toHaveLength(0);
+    expect(screen.getByText("# Title")).toBeInTheDocument();
+  });
+
+  it("AC-74: a file without patch is opened and scrolled to, no line highlight", async () => {
+    const bare: PrFile = { path: "README.md", additions: 0, deletions: 0 };
+    const { client } = show({
+      files: FILES.map((f) => (f.path === "README.md" ? bare : f)),
+      target: { file: "README.md", line: null },
+    });
+    await loaded(client);
+    await waitFor(() => expect(cardOf("README.md")).not.toBeNull());
+    await waitFor(() => expect(scroller().scrollTop).toBe(344));
+    expect(marked()).toHaveLength(0);
+    expect(screen.getByText(/No diff text available/)).toBeInTheDocument();
+  });
+
+  it("a jump runs once per target: a later manual collapse is not undone by a re-render", async () => {
+    const view = show({ target: { file: "src/a.ts", line: 1 } });
+    await loaded(view.client);
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    fireEvent.click(screen.getByText("src/a.ts"));
+    view.update(FILES.map((f) => ({ ...f })));
+    expect(screen.queryByText("const a = 1;")).not.toBeInTheDocument();
   });
 });

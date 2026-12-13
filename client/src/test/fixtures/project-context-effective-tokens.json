@@ -1,0 +1,19 @@
+{
+  "description": "AC-11 shared fixture: effective documents of an agent = own paths in order, then linked enabled skills' paths in skill order, each path once; missing paths are listed but not counted.",
+  "documents": [
+    { "path": "specs/a.md", "tokens": 100 },
+    { "path": "docs/shared.md", "tokens": 250 },
+    { "path": "docs/b.md", "tokens": 40 },
+    { "path": "docs/c.md", "tokens": 900 }
+  ],
+  "own": ["specs/a.md", "docs/shared.md", "docs/gone.md"],
+  "skills": [
+    { "id": "skill-enabled", "name": "Enabled skill", "enabled": true, "linked": true, "paths": ["docs/shared.md", "docs/b.md"] },
+    { "id": "skill-disabled", "name": "Disabled skill", "enabled": false, "linked": true, "paths": ["docs/c.md"] }
+  ],
+  "expected": {
+    "effective_order": ["specs/a.md", "docs/shared.md", "docs/gone.md", "docs/b.md"],
+    "missing": ["docs/gone.md"],
+    "tokens_total": 390
+  }
+}

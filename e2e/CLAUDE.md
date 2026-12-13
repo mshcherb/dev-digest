@@ -10,6 +10,7 @@ agent-browser CLI (global install) · TypeScript runner `run.ts` executed with t
 - **Preferred:** `./scripts/e2e.sh` from the repo root. It starts an isolated, freshly seeded stack
   (Postgres :5433, API :3101, web :3100), runs the flows and tears everything down.
 - Against an already running stack: `cd e2e && npm install && npm test` (`E2E_BASE_URL`, default `http://localhost:3000`)
+- Some flows only: `E2E_ONLY=09` or `E2E_ONLY=04-pr-findings,09-pr-brief` (ids or number prefixes), also through `./scripts/e2e.sh`
 - Typecheck: `npm run typecheck`
 
 ## Where things live

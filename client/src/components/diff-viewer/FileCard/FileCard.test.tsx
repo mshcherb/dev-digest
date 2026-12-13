@@ -372,3 +372,34 @@ describe("FileCard severity counters", () => {
     expect(badgesByFile(paths)).toEqual(expected);
   });
 });
+
+describe("FileCard line highlight", () => {
+  const two = file("a.ts", { patch: "@@ -1,2 +1,2 @@\n-old\n+new\n same" });
+
+  it("AC-65: marks only the new-side line given, and tags the card and rows", () => {
+    const { container } = render(<FileCard file={two} open onToggle={() => {}} highlightLine={2} />, { wrapper });
+    expect(container.querySelector("[data-diff-file='a.ts']")).toBeInTheDocument();
+    const marked = container.querySelectorAll("[data-highlighted]");
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveAttribute("data-new-line", "2");
+    expect(marked[0]).toHaveTextContent("same");
+    // a deleted row has no new-side number
+    expect(container.querySelectorAll("[data-new-line]")).toHaveLength(2);
+  });
+
+  it("AC-73: a number that is no rendered new-side line marks nothing", () => {
+    const { container } = render(<FileCard file={two} open onToggle={() => {}} highlightLine={9} />, { wrapper });
+    expect(container.querySelector("[data-highlighted]")).toBeNull();
+  });
+
+  it("DiffViewer passes the highlight only to the card of its path", () => {
+    const other = file("b.ts", { patch: "@@ -1 +1 @@\n+x" });
+    const { container } = render(
+      <DiffViewer files={[two, other]} highlight={{ path: "b.ts", line: 1 }} />,
+      { wrapper },
+    );
+    const marked = container.querySelectorAll("[data-highlighted]");
+    expect(marked).toHaveLength(1);
+    expect(container.querySelector("[data-diff-file='b.ts']")).toContainElement(marked[0] as HTMLElement);
+  });
+});

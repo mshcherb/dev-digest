@@ -31,9 +31,17 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
  */
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
+  /** Same auth, but no retry and no throttle plugin: one request per call (see fetchIssueOnce). */
+  private onceOctokit: Octokit;
 
-  constructor(token: string) {
+  constructor(token: string, opts: { fetch?: typeof fetch } = {}) {
     this.octokit = new Octokit({ auth: token });
+    this.onceOctokit = new Octokit({
+      auth: token,
+      retry: { enabled: false },
+      throttle: { enabled: false },
+      ...(opts.fetch ? { request: { fetch: opts.fetch } } : {}),
+    });
   }
 
   async listPullRequests(repo: RepoRef): Promise<PrMeta[]> {
@@ -358,6 +366,21 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+    return {
+      number: res.data.number,
+      title: res.data.title,
+      body: res.data.body,
+      state: res.data.state,
+    };
+  }
+
+  async fetchIssueOnce(repo: RepoRef, n: number, opts: { signal: AbortSignal }): Promise<IssueMeta> {
+    const res = await this.onceOctokit.rest.issues.get({
+      owner: repo.owner,
+      repo: repo.name,
+      issue_number: n,
+      request: { signal: opts.signal },
+    });
     return {
       number: res.data.number,
       title: res.data.title,

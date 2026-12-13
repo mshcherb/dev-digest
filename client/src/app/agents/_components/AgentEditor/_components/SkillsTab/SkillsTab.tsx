@@ -5,9 +5,10 @@ import { useTranslations } from "next-intl";
 import { Badge, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import type { Agent, SkillListItem } from "@devdigest/shared";
 import { linkedSkillIds } from "@/lib/agent-skills";
+import { moveTo, setLinked, stepBy } from "@/lib/ordered-ids";
 import { useAgentSkills, useChangeAgentSkills, useSkills } from "@/lib/hooks/skills";
 import { SkillRow } from "./_components/SkillRow";
-import { moveTo, orderSkills, setLinked, stepBy } from "./helpers";
+import { orderSkills } from "./helpers";
 import { s } from "./styles";
 
 /** Skills tab — which skills the agent uses, and in what order they enter the prompt. */

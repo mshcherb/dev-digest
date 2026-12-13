@@ -8,4 +8,11 @@ describe("FEATURE_MODELS", () => {
       defaultModel: "deepseek/deepseek-v4-flash",
     });
   });
+
+  it("AC-36: risk_brief defaults to openrouter / deepseek/deepseek-v4-flash", () => {
+    expect(FEATURE_MODELS.find((f) => f.id === "risk_brief")).toMatchObject({
+      defaultProvider: "openrouter",
+      defaultModel: "deepseek/deepseek-v4-flash",
+    });
+  });
 });

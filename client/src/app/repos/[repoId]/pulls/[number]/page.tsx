@@ -89,7 +89,28 @@ export default function PRDetailPage() {
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  // A header tab change leaves the deep link behind, so coming back by tab does not jump again.
+  const setTab = (t: string) => {
+    const sp = new URLSearchParams(search.toString());
+    sp.set("tab", t);
+    sp.delete("file");
+    sp.delete("line");
+    router.replace(`/repos/${repoId}/pulls/${number}?${sp.toString()}`);
+  };
+  const targetFile = search.get("file");
+  const targetLine = Number(search.get("line"));
+  const diffTarget = targetFile
+    ? { file: targetFile, line: Number.isInteger(targetLine) && targetLine > 0 ? targetLine : null }
+    : null;
+  // A new history entry (push, not replace): Back returns to where the link was clicked.
+  const openFile = (file: string, line: number | null) => {
+    const sp = new URLSearchParams(search.toString());
+    sp.set("tab", "diff");
+    sp.set("file", file);
+    if (line == null) sp.delete("line");
+    else sp.set("line", String(line));
+    router.push(`/repos/${repoId}/pulls/${number}?${sp.toString()}`);
+  };
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -167,6 +188,10 @@ export default function PRDetailPage() {
             prUpdatedAt={detailUpdatedAt}
             repoFullName={repoFullName}
             headSha={pr.head_sha}
+            reviews={runs}
+            prRuns={prRuns}
+            prFilePaths={pr.files.map((f) => f.path)}
+            onOpenFile={openFile}
           />
         )}
 
@@ -197,6 +222,7 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             canComment={pr.status === "open"}
+            target={diffTarget}
           />
         )}
       </div>

@@ -6,9 +6,12 @@ import type { AgentRow } from '../../db/rows.js';
 import type {
   ReviewAgents,
   ReviewIntent,
+  ReviewProjectContext,
   ReviewRepoIntel,
   TokenCounter,
 } from './application/ports.js';
+import { classifyFile } from './domain/smart-diff.js';
+import type { FileRole } from './domain/constants.js';
 import { GetSmartDiff } from './application/get-smart-diff.js';
 import { DrizzleSmartDiffReader } from './infrastructure/drizzle-smart-diff.reader.js';
 import smartDiffRoutes from './http/smart-diff.routes.js';
@@ -19,6 +22,8 @@ import { DrizzleRunSkillsRepository } from './infrastructure/drizzle-run-skills.
 export interface ReviewsFacade {
   /** Mark runs left 'running' by a dead process as failed. Returns the count. */
   reapStaleRuns(): Promise<number>;
+  /** The Smart Diff role of each path (a pure path rule, no I/O). */
+  classifyPaths(paths: readonly string[]): { path: string; role: FileRole }[];
 }
 
 export interface ReviewsModule {
@@ -34,6 +39,8 @@ export function createReviewsModule(deps: {
   tokenizer: TokenCounter;
   /** Without it runs carry no `## Stated intent` section. */
   intent?: ReviewIntent;
+  /** Without it runs carry no `## Project context` section. */
+  projectContext?: ReviewProjectContext;
 }): ReviewsModule {
   const runSkills = new RunSkills({
     agents: deps.agents,
@@ -45,6 +52,7 @@ export function createReviewsModule(deps: {
     repoIntel: deps.repoIntel,
     runSkills,
     ...(deps.intent ? { intent: deps.intent } : {}),
+    ...(deps.projectContext ? { projectContext: deps.projectContext } : {}),
   });
   const getSmartDiff = new GetSmartDiff({
     reader: new DrizzleSmartDiffReader(deps.runtime.db),
@@ -54,6 +62,9 @@ export function createReviewsModule(deps: {
       await routes(app, service);
       smartDiffRoutes(app, getSmartDiff);
     },
-    facade: { reapStaleRuns: () => service.reapStaleRuns() },
+    facade: {
+      reapStaleRuns: () => service.reapStaleRuns(),
+      classifyPaths: (paths) => paths.map((path) => ({ path, role: classifyFile(path) })),
+    },
   };
 }

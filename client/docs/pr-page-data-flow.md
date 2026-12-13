@@ -8,7 +8,8 @@ grouping: [`../../server/docs/smart-diff.md`](../../server/docs/smart-diff.md).
 
 ## Queries the page owns
 
-The Files changed tab adds two queries of its own, see [Files changed](#files-changed-smart-diff).
+The Files changed tab adds two queries of its own, see [Files changed](#files-changed-smart-diff). The
+Overview tab adds the brief query, see [PR Brief](#pr-brief-and-the-files-changed-deep-link).
 
 ```mermaid
 flowchart TD
@@ -17,6 +18,7 @@ flowchart TD
   PRID --> DET["usePullDetail → GET /pulls/:id"]
   DET -->|"loaded or refreshed"| INT["usePrIntent → GET /pulls/:id/intent"]
   INT -->|"intent is null"| ENS["useEnsureIntent → POST /pulls/:id/intent"]
+  DET -->|"prUpdatedAt > 0, called by OverviewTab"| BRF["usePrBrief → GET /pulls/:id/brief  ['pr-brief', prId]"]
   PRID --> REV["usePrReviews → GET /pulls/:id/reviews  ['reviews', prId]"]
   PRID --> ACT["usePrActiveRuns → /runs/active  (poll 4s while non-empty)"]
   PRID --> RUNS["usePrRuns → /runs  (poll 4s while any running)"]
@@ -39,6 +41,7 @@ flowchart TD
   `client/src/lib/hooks/reviews.ts:52` (`usePrReviews`).
 - Tab and trace drawer state live in the URL: `?tab=overview|findings|diff` and `?trace=<runId>`,
   written with `router.replace`: `client/src/app/repos/[repoId]/pulls/[number]/page.tsx:84` (`tab`).
+  `?file=` and `?line=` are the Files changed deep link, see [PR Brief](#pr-brief-and-the-files-changed-deep-link).
 
 ## PR intent
 
@@ -111,6 +114,81 @@ The Overview tab renders `BlastRadiusCard` beside `IntentCard`; the page passes 
   of them; a `mockApi` route that is not listed answers 404, so a card test needs `GET /pulls/p1/history`
   or the Prior PRs section shows its "unavailable" text.
 
+## PR Brief and the Files changed deep link
+
+The top block of the Overview tab. The server side (inputs, limits, staleness, errors):
+[`../../server/docs/pr-brief.md`](../../server/docs/pr-brief.md). Paths below are shortened: `OV/` =
+`client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/`, `PG/` =
+`client/src/app/repos/[repoId]/pulls/[number]/`.
+
+| Hook | Request | Key | Enabled when | Notes |
+|---|---|---|---|---|
+| `usePrBrief(prId, prUpdatedAt)` | `GET /pulls/:id/brief` | `['pr-brief', prId]` | `prId != null && prUpdatedAt > 0` | `staleTime: 0`, no toast (`meta.silent`); the block shows the failure with Retry. `client/src/lib/hooks/brief.ts:25` |
+| `useGeneratePrBrief(prId)` | `POST /pulls/:id/brief` | mutation key `['generate-brief', prId]` | only when `generate()` is called | `generate()` does nothing while one is pending. `client/src/lib/hooks/brief.ts:51` |
+
+- **The Overview tab calls both hooks itself**, unlike the intent: `OV/OverviewTab.tsx:56` (`usePrBrief`),
+  `OV/OverviewTab.tsx:57` (`useGeneratePrBrief`). The read starts once the PR detail has data
+  (`prUpdatedAt > 0`) and is repeated, with the previous answer on screen, after every later refresh of the PR
+  detail, which is when the server may have learned of a new head SHA:
+  `client/src/lib/hooks/brief.ts:36` (`useEffect`). Nothing computes a brief by itself; only a click on
+  Generate or Refresh sends the POST.
+- **A successful POST** cancels a running GET and writes the response into `['pr-brief', prId]`:
+  `client/src/lib/hooks/brief.ts:57` (`onSuccess`). The pending state and the error are read from the
+  mutation cache, so they survive a tab switch. A failed POST leaves the cached brief untouched.
+- **What the block shows.** `OV/OverviewTab.tsx:76` (`phase`): a brief gives the banner; a read that answered
+  `brief: null` gives "No brief yet" with a Generate button; a failed read gives the error with Retry
+  (refetch); until the read answers there is a skeleton and **no** Generate button:
+  `OV/_components/BriefStatus/BriefStatus.tsx:20` (`BriefStatus`). Risk areas and Review focus are filled from
+  the brief and show skeletons while a generation is pending.
+- **Banner sources.** One banner, two sources:
+  - from the brief response: the summary, the cost line, and the "Outdated" mark when `stale` is true
+    (`OV/_components/BriefBanner/BriefBanner.tsx:58`); the cost line is `formatBriefCost`
+    (`OV/helpers.ts:21`): tokens are always in thousands with one decimal and a lower-case `k`
+    (900 → `0.9k`, shown as `<in>k→<out>k`), money goes through `formatUsd`, and the line is the tokens alone
+    when `cost_usd` is null (`$<usd> · <in>k→<out>k` otherwise); cases in `OV/helpers.test.ts:11`;
+  - from the reviews query (`usePrReviews`, already on the page): the verdict, findings count, blockers and
+    score of the **newest review** of kind `review`. Blockers are the matching run's server-side `blockers`,
+    and only when that is missing the count of CRITICAL findings not dismissed. Without a review the banner
+    shows the summary only: `PG/review-summary.ts:11` (`newestReview`), `PG/review-summary.ts:32`
+    (`reviewBannerFacts`), `OV/OverviewTab.tsx:62`.
+- **Missing inputs** (`meta.missing_inputs`) show in a notice under the banner, not while a generation is
+  pending. Each entry is mapped to a message by `describeMissing`; an entry outside the vocabulary is shown as
+  it came: `OV/OverviewTab.tsx:108`, `OV/helpers.ts:67` (`describeMissing`).
+- **Failed generation.** `generationNoticeOf` maps the error: `config_error` with a provider gives a link to
+  Settings (`/settings/api-keys`), `brief_generation_failed` gives a message per cause with Retry,
+  `brief_in_progress`, `rate_limited` and `validation_error` (no changed files) give their own text:
+  `OV/helpers.ts:123` (`generationNoticeOf`).
+- All model- and PR-derived text is rendered as React text, never as HTML.
+
+### The deep link `?tab=diff&file=&line=`
+
+A click on a risk file reference or a review-focus item opens Files changed on that file and line.
+
+1. `OverviewTab` checks the path against the PR's own file paths, by exact match. A file that is not in the
+   diff (a blast-only file) does not navigate; the block shows the status "File not in this PR's diff" instead (`client/messages/en/brief.json:86`):
+   `OV/OverviewTab.tsx:70` (`open`), `OV/helpers.ts:167` (`navTargetOf`).
+2. The page's `openFile` sets `tab=diff`, `file` and `line` (the `line` parameter is removed when the line is
+   `null`) and **pushes** a history entry, so Back returns to the Overview. The other URL changes of the page
+   use `replace`: `PG/page.tsx:106` (`openFile`).
+3. The page reads `file` as a string and `line` only when it is a positive integer, and hands
+   `{ file, line }` to `DiffTab` as `target`: `PG/page.tsx:100` (`targetFile`, `diffTarget`).
+4. A header tab change removes `file` and `line`, so coming back by tab does not jump again:
+   `PG/page.tsx:93` (`setTab`).
+5. `useDiffJump` opens the file card, and its group when the grouping is on (`core` if the file has no role),
+   then scrolls to the line (or to the card) under the sticky headers with a 56 px margin. It runs once per
+   file and line value, waits while the grouping is still pending, and does nothing, without an error, for a
+   path that is not a PR file: `PG/_components/DiffTab/hooks/useDiffJump.ts:41` (effect),
+   `PG/_components/DiffTab/constants.ts:15` (`JUMP_SCROLL_MARGIN`).
+6. **The highlight** is derived by `DiffTab` from the same URL value, so it stays while the URL holds it. A
+   line is marked only if it is a rendered new-side line of the file's patch (added or context row);
+   otherwise the card is only opened: `PG/_components/DiffTab/DiffTab.tsx:61` (`lineRendered`, `highlight`),
+   `client/src/components/diff-viewer/helpers.ts:41` (`hasNewSideLine`). `FileCard` passes it to the matching
+   `CodeLine`, which gets `data-highlighted` and `data-new-line`, and a removed row is never marked:
+   `client/src/components/diff-viewer/FileCard/FileCard.tsx:130`,
+   `client/src/components/diff-viewer/CodeLine/CodeLine.tsx:54`.
+
+jsdom has no layout, so the real scroll is checked in a browser; the tests only simulate it.
+
 ## Live progress: SSE only where a log is shown
 
 `useRunEvents(runIds)` opens one `EventSource` per run, accumulates `RunEvent`s, and sets
@@ -161,7 +239,8 @@ page.tsx
 - The accordion's blocker count is the matching run's server-side `blockers`:
   `client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/ReviewRunAccordion.tsx:54` (`blockers`).
   Only when that value is missing does the client count CRITICAL, not dismissed findings:
-  `client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/helpers.ts:4` (`countBlockers`).
+  `client/src/app/repos/[repoId]/pulls/[number]/review-summary.ts:4` (`countBlockers`), which the brief banner also
+  uses through `reviewBannerFacts` (`:32`).
   The fallback can differ from `agent_runs.blockers`, which uses the agent's `ci_fail_on`.
 
 ## Filters inside one run

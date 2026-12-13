@@ -9,6 +9,7 @@ import { useSkill } from "@/lib/hooks/skills";
 // The form is shared with the creation pane of the parent route.
 import { ConfigTab } from "@/app/skills/_components/ConfigTab";
 import { SkillTypeIcon } from "@/app/skills/_components/SkillTypeIcon";
+import { ContextTab } from "./_components/ContextTab";
 import { EvalsTab } from "./_components/EvalsTab";
 import { PreviewTab } from "./_components/PreviewTab";
 import { StatsTab } from "./_components/StatsTab";
@@ -74,6 +75,7 @@ export function SkillDetail({
       <div style={s.body}>
         {tab === "config" && <ConfigTab skill={skill} />}
         {tab === "preview" && <PreviewTab skill={skill} />}
+        {tab === "context" && <ContextTab key={skill.id} skill={skill} />}
         {tab === "evals" && <EvalsTab />}
         {tab === "stats" && <StatsTab skillId={skill.id} />}
         {tab === "versions" && <VersionsTab skill={skill} />}

@@ -14,7 +14,7 @@ import { VerdictBanner } from "../VerdictBanner";
 import { useDeleteReview } from "@/lib/hooks/reviews";
 import { formatDateTime } from "@/lib/format";
 import { VERDICT_META } from "@/app/repos/[repoId]/pulls/[number]/constants";
-import { countBlockers } from "./helpers";
+import { countBlockers } from "@/app/repos/[repoId]/pulls/[number]/review-summary";
 
 
 export function ReviewRunAccordion({

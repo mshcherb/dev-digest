@@ -12,6 +12,8 @@
  *   E2E_BASE_URL       web app origin (default http://localhost:3000)
  *   AGENT_BROWSER_BIN  binary name/path (default "agent-browser")
  *   E2E_STEP_TIMEOUT   per-command timeout in ms (default 60000)
+ *   E2E_ONLY           comma-separated flow ids or number prefixes to run, e.g.
+ *                      "09" or "04-pr-findings,09-pr-brief" (default: every flow)
  *
  * Specs target read-only seeded data, so nothing here triggers an LLM call or
  * needs an API key. Run order is the lexical order of the spec filenames.
@@ -50,9 +52,21 @@ async function ab(args: string[]): Promise<string> {
   return stdout ?? "";
 }
 
+const ONLY = (process.env.E2E_ONLY ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+/** True when E2E_ONLY is unset or names this flow by its full id or its number prefix. */
+function selected(file: string, only: string[] = ONLY): boolean {
+  if (only.length === 0) return true;
+  const id = file.replace(/\.flow\.json$/, "");
+  return only.some((o) => id === o || id.startsWith(`${o}-`));
+}
+
 function loadFlows(): { file: string; flow: Flow }[] {
   return readdirSync(SPECS_DIR)
-    .filter((f) => f.endsWith(".flow.json"))
+    .filter((f) => f.endsWith(".flow.json") && selected(f))
     .sort()
     .map((file) => ({
       file,
@@ -96,7 +110,7 @@ async function main(): Promise<void> {
   console.log(`DevDigest e2e — base=${BASE} bin=${BIN}`);
   const flows = loadFlows();
   if (flows.length === 0) {
-    console.error(`No specs found in ${SPECS_DIR}`);
+    console.error(`No specs found in ${SPECS_DIR}${ONLY.length ? ` for E2E_ONLY=${ONLY.join(",")}` : ""}`);
     process.exit(1);
   }
 

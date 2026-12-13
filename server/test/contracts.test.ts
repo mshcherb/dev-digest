@@ -1,10 +1,15 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   Review,
   Finding,
   Intent,
   BlastRadius,
   Risks,
+  PrBrief,
+  PrBriefResponse,
+  BriefFailureCause,
   PrHistory,
   SmartDiff,
   Conformance,
@@ -15,6 +20,8 @@ import {
   Settings,
   Repo,
   PrDetail,
+  ProjectDocumentList,
+  ContextAttachmentsInput,
 } from '@devdigest/shared';
 
 /**
@@ -206,5 +213,139 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('project-context contracts', () => {
+  const baseTrace = {
+    config: { agent: 'A', model: 'm' },
+    stats: { duration_ms: 1, tokens_in: 1, tokens_out: 1, cost_usd: null, findings: 0, grounding: '0/0' },
+    prompt_assembly: { system: 's', user: 'u' },
+    tool_calls: [],
+    raw_output: '{}',
+    memory_pulled: [],
+    specs_read: [],
+    log: [],
+  };
+
+  it('AC-27: a legacy trace without token or skipped fields parses', () => {
+    const t = RunTrace.parse(baseTrace);
+    expect(t.specs_read).toEqual([]);
+    expect(t.specs_read_tokens).toBeUndefined();
+    expect(t.specs_tokens).toBeUndefined();
+    expect(t.specs_skipped).toBeUndefined();
+  });
+
+  it('AC-25: a full trace keeps specs_read_tokens and specs_tokens in injection order', () => {
+    const t = RunTrace.parse({
+      ...baseTrace,
+      specs_read: ['specs/a.md', 'docs/b.md'],
+      specs_read_tokens: [
+        { path: 'specs/a.md', tokens: 100 },
+        { path: 'docs/b.md', tokens: 40 },
+      ],
+      specs_tokens: 140,
+    });
+    expect(t.specs_read_tokens?.map((x) => x.path)).toEqual(t.specs_read);
+    expect(t.specs_tokens).toBe(140);
+  });
+
+  it('AC-32: skipped documents carry a path and a known reason', () => {
+    const t = RunTrace.parse({
+      ...baseTrace,
+      specs_skipped: [{ path: 'docs/big.md', reason: 'over budget' }],
+    });
+    expect(t.specs_skipped).toEqual([{ path: 'docs/big.md', reason: 'over budget' }]);
+    expect(() =>
+      RunTrace.parse({ ...baseTrace, specs_skipped: [{ path: 'x.md', reason: 'because' }] }),
+    ).toThrow();
+  });
+
+  it('AC-01: ProjectDocumentList parses a listed document with usage', () => {
+    const list = ProjectDocumentList.parse({
+      repo_id: 'r1',
+      documents: [
+        { path: 'specs/a.md', source: 'specs', size_bytes: 10, tokens: 3, used_by: { agents: 1, skills: 0 } },
+      ],
+      total_found: 1,
+      tokens_total: 3,
+    });
+    expect(list.documents[0]!.used_by.agents).toBe(1);
+  });
+
+  it('AC-34: a list over 500 documents is rejected, total_found may exceed 500', () => {
+    const doc = { path: 'a.md', source: 'docs', size_bytes: 1, tokens: 1, used_by: { agents: 0, skills: 0 } };
+    expect(() =>
+      ProjectDocumentList.parse({
+        repo_id: 'r',
+        documents: Array.from({ length: 501 }, () => doc),
+        total_found: 501,
+        tokens_total: 501,
+      }),
+    ).toThrow();
+    expect(
+      ProjectDocumentList.parse({ repo_id: 'r', documents: [doc], total_found: 900, tokens_total: 1 }).total_found,
+    ).toBe(900);
+  });
+
+  it('AC-03: attachment input rejects a path over 1024 UTF-8 bytes, accepts exactly 1024', () => {
+    expect(ContextAttachmentsInput.safeParse({ paths: ['a'.repeat(1024)] }).success).toBe(true);
+    expect(ContextAttachmentsInput.safeParse({ paths: ['a'.repeat(1025)] }).success).toBe(false);
+    // 513 two-byte characters = 1026 bytes but only 513 characters
+    expect(ContextAttachmentsInput.safeParse({ paths: ['\u00e9'.repeat(513)] }).success).toBe(false);
+    expect(ContextAttachmentsInput.safeParse({ paths: [''] }).success).toBe(false);
+  });
+
+  it('AC-11: the shared fixture is internally consistent', () => {
+    // Guard for the shared fixture read by the client and server tests of the effective total.
+    const fx = JSON.parse(
+      readFileSync(
+        resolve(__dirname, '../../client/src/test/fixtures/project-context-effective-tokens.json'),
+        'utf8',
+      ),
+    );
+    const tokens = new Map<string, number>(fx.documents.map((d: any) => [d.path, d.tokens]));
+    const missing = new Set<string>(fx.expected.missing);
+    const sum = fx.expected.effective_order
+      .filter((p: string) => !missing.has(p))
+      .reduce((n: number, p: string) => n + (tokens.get(p) ?? 0), 0);
+    expect(sum).toBe(fx.expected.tokens_total);
+  });
+});
+
+describe('PR brief contract', () => {
+  const fixture = () =>
+    JSON.parse(readFileSync(resolve(__dirname, 'fixtures/pr-brief.json'), 'utf8')) as Record<string, unknown>;
+
+  it('AC-31: the shared fixture parses', () => {
+    const brief = PrBrief.parse(fixture());
+    expect(brief.review_focus[1]?.line).toBeNull();
+    expect(brief.meta.cost_usd).toBeNull();
+    expect(PrBriefResponse.parse({ brief: fixture(), stale: false }).stale).toBe(false);
+    expect(PrBriefResponse.parse({ brief: null, stale: false }).brief).toBeNull();
+  });
+
+  it('AC-31: a PrBrief without intent, blast and history parses', () => {
+    const { intent: _i, blast: _b, history: _h, ...rest } = fixture();
+    const brief = PrBrief.parse(rest);
+    expect(brief.intent).toBeUndefined();
+    expect(brief.blast).toBeUndefined();
+    expect(brief.history).toBeUndefined();
+  });
+
+  it('AC-26: risks is the Risks wrapper', () => {
+    const brief = PrBrief.parse(fixture());
+    expect(Array.isArray(brief.risks.risks)).toBe(true);
+    expect(PrBrief.safeParse({ ...fixture(), risks: [] }).success).toBe(false);
+  });
+
+  it('AC-30: the meta carries every stored field and rejects a missing one', () => {
+    const f = fixture();
+    const meta = f.meta as Record<string, unknown>;
+    const { attempts: _a, ...noAttempts } = meta;
+    expect(PrBrief.safeParse({ ...f, meta: noAttempts }).success).toBe(false);
+    const { files_fingerprint: _x, ...noFp } = meta;
+    expect(PrBrief.safeParse({ ...f, meta: noFp }).success).toBe(false);
+    expect(BriefFailureCause.options).toEqual(['timeout', 'provider_error', 'invalid_answer']);
   });
 });

@@ -4,6 +4,7 @@ import type { Db } from '../../db/client.js';
 import { AppError } from '../../kernel/errors.js';
 import { EnsurePrIntent, type EnsureOutcome } from './application/ensure-pr-intent.js';
 import { GetPrIntent } from './application/get-pr-intent.js';
+import { readStoredIntent, type StoredIntent } from './application/read-stored-intent.js';
 import type { ChangedFile, FeatureModels, Logger, ModelChoice } from './application/ports.js';
 import type { Confidence } from './domain/intent.js';
 import { formatIntentSlot, summarizeSources } from './domain/prompt-slot.js';
@@ -29,7 +30,11 @@ export interface IntentForReview {
   costUsd: number | null;
 }
 
+export type { StoredIntent };
+
 export interface IntentFacade {
+  /** The stored intent and its `stale` flag. Never computes, never throws: null = none or unreadable. */
+  readStored(workspaceId: string, prId: string): Promise<StoredIntent | null>;
   /**
    * The intent of a PR for a review run, recomputed when its inputs changed.
    * Never throws: null means skipped, and `onSkip` gets a reason fit for the run log.
@@ -72,6 +77,7 @@ export function createIntentModule(deps: {
   return {
     routes: async (app: FastifyInstance) => intentRoutes(app, useCases),
     facade: {
+      readStored: (workspaceId, prId) => readStoredIntent(useCases.get, workspaceId, prId),
       async forReview(workspaceId, prId, opts = {}) {
         try {
           const { intent, outcome } = await ensure.execute({

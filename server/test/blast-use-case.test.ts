@@ -119,4 +119,16 @@ describe('GetPrBlastRadius', () => {
     expect(map.reason).toBe('no_data');
     expect(info).toHaveBeenCalledTimes(1);
   });
+
+  it('AC-41: the blast read makes no model call (no LLM port exists)', async () => {
+    const { useCase, getBlastRadius } = setup();
+    await useCase.execute({ workspaceId: WS, prId: PR });
+    expect(getBlastRadius).toHaveBeenCalledTimes(1);
+    // The constructor takes exactly pulls, index and logger: nothing that could reach a model.
+    expect(Object.keys((useCase as unknown as { deps: object }).deps).sort()).toEqual([
+      'index',
+      'logger',
+      'pulls',
+    ]);
+  });
 });

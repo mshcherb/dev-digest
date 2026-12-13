@@ -73,5 +73,97 @@
     "blame": "blame",
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
+  },
+  "section": {
+    "title": "PR Brief",
+    "loading": "Loading the brief…",
+    "empty": "No brief yet",
+    "emptyHint": "Generate a short summary of why this change was made, where the risks are and what to review first.",
+    "generate": "Generate brief",
+    "generating": "Generating the brief…",
+    "loadError": "Could not load the brief.",
+    "retry": "Retry",
+    "notInDiff": "File not in this PR's diff"
+  },
+  "banner": {
+    "label": "Brief summary",
+    "refresh": "Refresh brief",
+    "outdated": "Outdated",
+    "outdatedNotice": "This pull request changed after the brief was generated. Refresh to update it.",
+    "findings": "{count} findings",
+    "blockers": "{count} blockers",
+    "prScore": "PR SCORE",
+    "verdict": {
+      "requestChanges": "Request changes",
+      "approve": "Approve",
+      "comment": "Comment"
+    }
+  },
+  "missing": {
+    "title": "Missing data",
+    "line": {
+      "intent_not_available": "Intent: not available.",
+      "intent_outdated": "Intent: outdated, used as stored.",
+      "blast_radius_partial": "Blast radius: partial ({reason}).",
+      "blast_radius_unavailable": "Blast radius: unavailable ({reason}).",
+      "linked_issue_not_referenced": "Linked issue: none referenced.",
+      "linked_issue_unavailable": "Linked issue: unavailable.",
+      "description_empty": "Description: empty.",
+      "specs_none_attached": "Specs: no document attached.",
+      "specs_not_cloned": "Specs: unavailable, the repository is not cloned.",
+      "spec_document_missing": "Spec document {path}: missing.",
+      "spec_document_unreadable": "Spec document {path}: unreadable.",
+      "spec_document_too_large": "Spec document {path}: too large.",
+      "spec_document_refused": "Spec document {path}: refused.",
+      "section_cap": "Section {section}: cut to its size limit.",
+      "section_budget": "Section {section}: cut to fit the input budget.",
+      "unknown": "{input}: {reason}"
+    },
+    "reason": {
+      "flag_off": "indexing is off",
+      "index_failed": "index failed",
+      "index_partial": "index incomplete",
+      "repo_too_large": "repository too large",
+      "no_data": "no data",
+      "read_failed": "read failed"
+    },
+    "sectionName": {
+      "pr_text": "title and description",
+      "linked_issue": "linked issue",
+      "intent": "intent",
+      "blast": "blast radius",
+      "diff_stats": "changed files",
+      "specs": "specs"
+    }
+  },
+  "failure": {
+    "configError": "No API key is set for {provider}. Add one in Settings.",
+    "configErrorNoProvider": "No API key is set for the brief's provider. Add one in Settings.",
+    "settingsLink": "Open Settings",
+    "timeout": "The brief took too long and was stopped.",
+    "providerError": "The model provider failed to answer.",
+    "invalidAnswer": "The model's answer could not be used.",
+    "inProgress": "A brief for this pull request is already being generated.",
+    "rateLimited": "Too many briefs requested. Wait a minute and try again.",
+    "noFiles": "This pull request has no changed files",
+    "generic": "Could not generate the brief.",
+    "retry": "Retry"
+  },
+  "riskAreas": {
+    "title": "Risk areas",
+    "severity": {
+      "high": "High risk",
+      "medium": "Medium risk",
+      "low": "Low risk"
+    },
+    "expand": "Show details: {title}",
+    "collapse": "Hide details: {title}",
+    "references": "References"
+  },
+  "reviewFocus": {
+    "title": "Review focus",
+    "count": "{count} items",
+    "empty": "No review focus items for this pull request.",
+    "generating": "Generating the review focus…"
   }
 }

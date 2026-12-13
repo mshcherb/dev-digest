@@ -87,7 +87,7 @@ The client-side consumers are described in
 On success the executor saves a full `RunTrace`: config (agent, version, provider, model, PR,
 `source: 'local'`), stats, `prompt_assembly` from the engine, one `tool_calls` entry per chunk,
 `raw_output`, and `log` = the run's whole bus buffer:
-`server/src/modules/reviews/run-executor.ts:337` (`trace`). It is upserted by run id:
+`server/src/modules/reviews/run-executor.ts:366` (`trace`). It is upserted by run id:
 `server/src/modules/reviews/repository/run.repo.ts:179` (`saveRunTrace`), and read back by
 `GET /runs/:id/trace` (404 when missing): `server/src/modules/reviews/routes.ts:121` (`/runs/:id/trace`).
 
@@ -95,14 +95,48 @@ On success the executor saves a full `RunTrace`: config (agent, version, provide
 limit), or null when the run had none: `reviewer-core/src/prompt.ts:163` (`assembly.intent`),
 contract at `server/src/vendor/shared/contracts/trace.ts:54`.
 
+## Project context in the trace
+
+How the documents are chosen and read: [review-execution.md](review-execution.md#project-context).
+The trace fields, all in `RunTrace` (`server/src/vendor/shared/contracts/trace.ts:96`; the client copy
+is identical):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `specs_read` | `string[]` (required, as before) | paths injected, in injection order |
+| `specs_read_tokens` | `{ path, tokens }[]`, nullish | tokens per injected document, same order |
+| `specs_tokens` | `int`, nullish | total tokens of the injected documents |
+| `specs_skipped` | `{ path, reason }[]`, nullish | documents that were attached but not injected; `reason` is one of `missing`, `unreadable`, `too large`, `refused`, `over budget` (`SpecSkipReason`, `trace.ts:66`) |
+| `prompt_assembly.specs` | `string`, nullish | the whole `## Project context` section exactly as placed in the user message; null when none was injected |
+
+When they are written, `server/src/modules/reviews/run-executor.ts:21` (`specsTraceFields`):
+
+| Run | `specs_read` | the three new fields | `prompt_assembly.specs` |
+|---|---|---|---|
+| nothing attached (or no repo checkout, or the facade threw) | `[]` | absent | null |
+| attached, at least one read | the read paths | present (`specs_skipped` may be `[]`) | the section |
+| attached, all skipped | `[]` | present: `[]`, `0`, the skipped list | null |
+| failed or cancelled run (`traceFromBuffer`) | `[]` | absent | null |
+| legacy trace (before this feature) | as saved | absent, parsed as before | as saved |
+
+Evidence for the last two rows: `server/src/modules/reviews/run-executor.ts:552` (`traceFromBuffer`),
+`server/src/vendor/shared/contracts/trace.ts:98` (the new fields are `.nullish()`). The client shows
+"none" for "Specs read" when `specs_read` and `specs_skipped` are both empty, a total and the skipped
+list otherwise, and a "Project context — attached specs" block in prompt position:
+`client/src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/_components/TraceBody/TraceBody.tsx:64`
+(`specsRead` row), `:149` (`prompt_assembly.specs`).
+
+Log lines of the step (`project context: …`) are in the run's `log`, like every other line; they
+are listed in [review-execution.md](review-execution.md#log-lines).
+
 ## Failure and cancel
 
 - **Failure** (provider missing, LLM error, schema failure): the run is completed as `failed` with
   `tokensIn: 0, tokensOut: 0, costUsd: null`, the error message, and a minimal trace built from the
-  buffer: `server/src/modules/reviews/run-executor.ts:374` (`catch`),
-  `server/src/modules/reviews/run-executor.ts:493` (`traceFromBuffer`). Tokens actually spent by a
-  failed call are **not** recorded. That minimal trace has no `prompt_assembly.intent`; the intent
-  lines are still in its `log`.
+  buffer: `server/src/modules/reviews/run-executor.ts:404` (`catch`),
+  `server/src/modules/reviews/run-executor.ts:552` (`traceFromBuffer`). Tokens actually spent by a
+  failed call are **not** recorded. That minimal trace has no `prompt_assembly.intent` and no
+  project-context trace fields; the intent and project-context lines are still in its `log`.
 - **Cancel**: `POST /runs/:id/cancel` → `ReviewService.cancelRun` publishes an info line, sets the
   cancel flag, marks the row `cancelled` if still `running`, and completes the bus at once. That is
   why it also works for orphaned runs: `server/src/modules/reviews/service.ts:103` (`ReviewService.cancelRun`),

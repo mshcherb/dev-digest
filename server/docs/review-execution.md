@@ -121,15 +121,160 @@ Inside `runOneAgent` (`server/src/modules/reviews/run-executor.ts:206`):
      line): `server/src/modules/reviews/run-executor.ts:483` (`buildRankNote`).
 
    Not gated by that toggle: the agent's linked and enabled skills, in the agent's order
-   (`server/src/modules/reviews/run-executor.ts:256`, `runSkills.load`), and the intent slot.
+   (`server/src/modules/reviews/run-executor.ts:278`, `runSkills.load`), the attached project
+   documents (`server/src/modules/reviews/run-executor.ts:284`, `collectProjectContext`, see
+   [Project context](#project-context)) and the intent slot.
 3. **Engine call.** `reviewPullRequest` gets the system prompt, model, diff, provider, strategy,
    the optional slots above (spread in only when present), `prDescription` from `pull.body`,
-   `intent`, the task line, a `sessionId` of `owner/name#number:agent`, an `onEvent` bridge and
-   `checkCancelled`: `server/src/modules/reviews/run-executor.ts:265` (`reviewPullRequest`).
-   Agents get the intent slot, not the text of a linked plan: the executor passes no `specs`.
+   `intent`, `specs` (the project documents, only when at least one was read), the task line, a
+   `sessionId` of `owner/name#number:agent`, an `onEvent` bridge and `checkCancelled`:
+   `server/src/modules/reviews/run-executor.ts:290` (`reviewPullRequest`),
+   `server/src/modules/reviews/run-executor.ts:310` (`specs`). Agents get the intent slot, not the
+   text of a linked plan: a PR's linked documents are not passed.
 4. **Strategy.** `agent.strategy ?? REVIEW_STRATEGY`, and `REVIEW_STRATEGY` is `'single-pass'`
    (whole diff in one call) on purpose; the engine's own default `'auto'` is not used from the
    studio: `server/src/modules/reviews/constants.ts:12` (`REVIEW_STRATEGY`).
+
+## Project context
+
+Documents a user attached to an agent or a skill for one repository (Context tab) are read from
+the local clone on every run and injected as a `## Project context` section. The stored rows are
+`(repository, path)` pairs only; the text is never stored. Code:
+`server/src/modules/project-context/` (module facade `collectForRun`:
+`server/src/modules/project-context/index.ts:24`, `ProjectContextFacade`). The routes are in the
+[API map](../README.md#api-map-starter).
+
+```mermaid
+flowchart TD
+  A["effective paths of the agent<br/>(own, then linked enabled skills)"] --> B{"clone root usable?"}
+  B -->|no| S1["every path skipped: unreadable"]
+  B -->|yes| R["read each path<br/>(contained, strict UTF-8, 256 KB cap)"]
+  R -->|fails| S2["skipped with the read reason"]
+  R -->|ok| T["count tokens on the text read"]
+  T --> BU{"fits the 12 000-token budget?"}
+  BU -->|no| S3["skipped: over budget"]
+  BU -->|yes| IN["injected, in order"]
+  IN --> SEC["reviewer-core formatProjectContext"]
+```
+
+Legend: rectangles are steps, diamonds are decisions; the "skipped" boxes end in a trace entry and a
+log line. Not rendered (written by hand).
+
+### Which documents are effective
+
+- The agent's own attachments for this repository in saved order, then the paths of each linked
+  **and enabled** skill in the agent's skill order, each path once (the first position wins):
+  `server/src/modules/project-context/domain/effective-documents.ts:18` (`mergeEffective`),
+  skills from `promptSkillsFor`: `server/src/modules/project-context/application/collect-run-context.ts:54`
+  (`CollectRunContext.execute`).
+- Attachments of another repository are never read, so they leave no skipped entry:
+  `server/src/modules/project-context/infrastructure/drizzle-context-attachments.repository.ts:11`
+  (`listForAgent`, filtered by `repoId`).
+- No document at all (nothing attached, or no repo checkout) returns an empty result: no section, no
+  log line, no new trace fields:
+  `server/src/modules/project-context/application/collect-run-context.ts:52` and `:64`.
+- No model is called to find, choose, summarise or count documents (zero added calls per run).
+
+### What counts as a document (discovery)
+
+A path is a project document only when `classifyDocumentPath` gives it a source label. The `###`
+heading in the prompt is trusted text built from the path, so the rule is strict:
+`server/src/modules/project-context/domain/document-path.ts:16` (`classifyDocumentPath`).
+
+- The whole path matches `^[A-Za-z0-9._/-]+$`: ASCII letters, digits, `.`, `_`, `-`, `/`. A name with
+  a space, non-ASCII letter or any markup character is **not discovered**:
+  `server/src/modules/project-context/domain/document-path.ts:5` (`SAFE_PATH`).
+- At most 1024 UTF-8 bytes: `server/src/modules/project-context/domain/constants.ts:10` (`MAX_PATH_BYTES`).
+  `ContextAttachmentsInput` has the same cap per path, and at most 500 paths:
+  `server/src/vendor/shared/contracts/project-context.ts:46`.
+- Relative, no empty, `.` or `..` segment, no segment starting with `.` (so `.git/` and dot folders
+  are out) and no `node_modules` segment (any case).
+- The name ends in `.md` (any case). Source label: the nearest of the folders `specs`, `docs`,
+  `insights` (from the file outwards), else a file named `insights.md` anywhere.
+- At most 256 KB, a regular file that resolves (after symlinks) inside the clone and outside `.git/`:
+  `server/src/modules/project-context/domain/constants.ts:4` (`MAX_DOCUMENT_BYTES`),
+  `server/src/platform/contained-read.ts:30` (`resolveContainedFile`).
+- For a symbolic link the **real target** path (relative to the clone root) must pass the same rule,
+  so `docs/env.md -> ../.env` is refused. Symlinked folders are not followed:
+  `server/src/modules/project-context/infrastructure/fs-document.source.ts:49` (`scan`),
+  `:93` (`read`).
+- The scan skips names starting with `.` and `node_modules` while walking; an unreadable sub-folder
+  is skipped, not fatal.
+
+Listing order is plain code-point comparison (upper case before lower case), capped at 500 documents
+with `total_found` counting all: `server/src/modules/project-context/domain/listing.ts:2`
+(`comparePaths`), `server/src/modules/project-context/domain/constants.ts:6` (`LIST_LIMIT`),
+`server/src/modules/project-context/application/list-documents.ts:42`.
+
+### Clone states
+
+The root that is read is always `clonePathFor(owner/name)` of the workspace's repo row, never a path
+from a request:
+`server/src/modules/project-context/application/discover-documents.ts:18` (`discoverDocuments`).
+
+| State | When | Page and tab reads | Run |
+|---|---|---|---|
+| not cloned | `repos.clone_path` is null, or the clone folder does not exist | `repo_not_cloned`, HTTP 409 | every effective path skipped as `unreadable` |
+| unreadable | the folder exists but cannot be read (not a directory, no access) | `repo_clone_unreadable`, HTTP 409 | same |
+| ok | the folder is a readable directory | list / read works | documents are read |
+
+Codes: `server/src/http/error-status.ts:26`, `:27`. Root check:
+`server/src/modules/project-context/infrastructure/fs-document.source.ts:38` (`checkRoot`). A repo
+outside the workspace is `not_found`: `discover-documents.ts:24`.
+
+### Collection at run time
+
+`CollectRunContext.execute` reads each effective path again at run time (the list may be stale),
+with the same rules as discovery, and counts tokens on the text it actually read, never from the
+listing cache: `server/src/modules/project-context/application/collect-run-context.ts:72`
+(`execute`), `server/src/modules/project-context/infrastructure/cached-document-tokens.ts:11`.
+A file that fails a rule is skipped, the run goes on.
+
+### Budget: 12 000 tokens per call
+
+Documents are taken whole, in order, while the running total stays at or below 12 000 tokens. One
+that does not fit is left out whole (`over budget`) and **later, smaller ones that fit are still
+taken**: `server/src/modules/project-context/domain/run-budget.ts:12` (`selectWithinBudget`),
+`server/src/modules/project-context/domain/constants.ts:2` (`RUN_BUDGET_TOKENS`). Over-budget
+entries are appended after the read failures in `skipped`
+(`server/src/modules/project-context/application/collect-run-context.ts:87`). The same section goes
+into every per-file call of map-reduce, so the budget is per model call, not per run
+(`reviewer-core/src/review/run.ts:176`, `assemblePrompt`).
+
+### Skip reasons
+
+| Reason | Cause | Code |
+|---|---|---|
+| `missing` | the file is gone (ENOENT) | `server/src/platform/contained-read.ts:53` |
+| `unreadable` | invalid UTF-8, a NUL byte, any other read error, or the clone is not cloned / unreadable | `server/src/platform/contained-read.ts:75`, `server/src/modules/project-context/application/collect-run-context.ts:75` |
+| `too large` | more than 256 KB | `server/src/platform/contained-read.ts:50` |
+| `refused` | the path fails the safe-path rule, escapes the clone, points into `.git/`, is not a regular file, or a symlink target fails the rule | `server/src/modules/project-context/infrastructure/fs-document.source.ts:94`, `server/src/platform/contained-read.ts:36` |
+| `over budget` | did not fit the 12 000-token budget | `server/src/modules/project-context/domain/run-budget.ts:12` |
+
+The enum is `SpecSkipReason`: `server/src/vendor/shared/contracts/trace.ts:66`.
+
+### Log lines
+
+All are `info` (an `error` line would toast in the UI). A thrown error in the whole step is one
+line and the run goes on without the section:
+`server/src/modules/reviews/run-executor.ts:436` (`collectProjectContext`).
+
+| Line | When |
+|---|---|
+| `project context: skipped <path> (<reason>)` | once per skipped document |
+| `project context: <n> read · <m> skipped · ≈<t> tokens` | when the agent had at least one effective document; `t` is the injected total |
+| `project context: unavailable — <ErrorName>` | the facade threw; only the error name is logged |
+
+### What the engine gets and what is saved
+
+- `specs` is passed only when at least one document was read, so with none (or all skipped) the
+  section is absent and `prompt_assembly.specs` is null:
+  `server/src/modules/reviews/run-executor.ts:310`. Section format:
+  [`../../reviewer-core/docs/review-engine.md`](../../reviewer-core/docs/review-engine.md#project-context-section).
+- The trace gets `specs_read`, and, when the agent had any effective document, `specs_read_tokens`,
+  `specs_tokens` and `specs_skipped`: `server/src/modules/reviews/run-executor.ts:393`,
+  `server/src/modules/reviews/run-executor.ts:21` (`specsTraceFields`). See
+  [run-events-and-trace.md](run-events-and-trace.md#project-context-in-the-trace).
 
 ## 5. Persisting the result
 

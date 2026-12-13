@@ -5,13 +5,23 @@ import type { Logger } from '../../kernel/ports.js';
 import { GetPrBlastRadius } from './application/get-pr-blast-radius.js';
 import { GetPrPriorPulls } from './application/get-pr-prior-pulls.js';
 import type { BlastIndex } from './application/ports.js';
+import type { BlastMap } from './domain/blast-map.js';
 import blastRoutes from './http/routes.js';
 import { DrizzlePullChangedFilesReader } from './infrastructure/drizzle-pull-changed-files.reader.js';
 import { DrizzlePullHistoryContextReader } from './infrastructure/drizzle-pull-history-context.reader.js';
 import { GithubPriorPullsSource } from './infrastructure/github-prior-pulls.source.js';
 
+/** What other modules (brief) may ask of blast. */
+export interface BlastFacade {
+  /** The blast radius of a PR from the prebuilt index. No model. Throws not_found for a foreign PR. */
+  radiusFor(workspaceId: string, prId: string): Promise<BlastMap>;
+}
+
+export type { BlastMap };
+
 export interface BlastModule {
   routes: FastifyPluginAsync;
+  facade: BlastFacade;
 }
 
 export function createBlastModule(deps: {
@@ -32,5 +42,10 @@ export function createBlastModule(deps: {
       logger: deps.logger,
     }),
   };
-  return { routes: async (app: FastifyInstance) => blastRoutes(app, useCases) };
+  return {
+    routes: async (app: FastifyInstance) => blastRoutes(app, useCases),
+    facade: {
+      radiusFor: (workspaceId, prId) => useCases.getPrBlastRadius.execute({ workspaceId, prId }),
+    },
+  };
 }

@@ -18,7 +18,14 @@ const CONFIDENCE_COLORS: Record<IntentConfidence, { color: string; bg: string }>
   low: { color: "var(--text-secondary)", bg: "var(--bg-hover)" },
 };
 
-export function IntentCard({ prId, state }: { prId: string | null; state: IntentState }) {
+interface IntentCardProps {
+  prId: string | null;
+  state: IntentState;
+  /** The brief's Risk areas: shown inside the card in every state of the intent. */
+  riskAreas?: React.ReactNode;
+}
+
+export function IntentCard({ prId, state, riskAreas }: IntentCardProps) {
   const t = useTranslations("brief.intentCard");
   const { record } = state;
   return (
@@ -37,6 +44,7 @@ export function IntentCard({ prId, state }: { prId: string | null; state: Intent
       </SectionLabel>
       <Card>
         {record ? <IntentContent prId={prId} record={record} /> : <IntentPending state={state} />}
+        {riskAreas && <div style={s.riskSlot}>{riskAreas}</div>}
       </Card>
     </section>
   );

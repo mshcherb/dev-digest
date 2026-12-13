@@ -20,6 +20,7 @@ export function CodeLine({
   commenting,
   findings,
   lineFindings,
+  highlighted = false,
 }: {
   ln: Line;
   path: string;
@@ -27,6 +28,7 @@ export function CodeLine({
   commenting?: DiffCommentApi;
   findings?: DiffFindingsApi;
   lineFindings: FindingRecord[];
+  highlighted?: boolean;
 }) {
   const t = useTranslations("shell");
   const [hover, setHover] = React.useState(false);
@@ -44,11 +46,13 @@ export function CodeLine({
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
   const showAdd = hover && !!target && !composing;
   const severity = topSeverity(lineFindings);
-  const rowStyle = lineRowFor(ln.kind);
+  const rowStyle = highlighted ? { ...lineRowFor(ln.kind), ...s.highlightedRow } : lineRowFor(ln.kind);
 
   return (
     <div
       style={cs.rowWrap}
+      data-new-line={ln.kind === "del" ? undefined : ln.newNo}
+      data-highlighted={highlighted ? "true" : undefined}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >

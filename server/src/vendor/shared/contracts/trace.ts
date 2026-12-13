@@ -62,6 +62,10 @@ export const MemoryPulled = z.object({
 });
 export type MemoryPulled = z.infer<typeof MemoryPulled>;
 
+/** Why a project-context document was not injected into a run. */
+export const SpecSkipReason = z.enum(['missing', 'unreadable', 'too large', 'refused', 'over budget']);
+export type SpecSkipReason = z.infer<typeof SpecSkipReason>;
+
 export const RunStats = z.object({
   duration_ms: z.number().int(),
   tokens_in: z.number().int(),
@@ -90,6 +94,12 @@ export const RunTrace = z.object({
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
   specs_read: z.array(z.string()),
+  /** Tokens per document of `specs_read`, injection order. Absent in legacy traces. */
+  specs_read_tokens: z.array(z.object({ path: z.string(), tokens: z.number().int() })).nullish(),
+  /** Total tokens of the injected project-context documents. */
+  specs_tokens: z.number().int().nullish(),
+  /** Documents that were attached but not injected. */
+  specs_skipped: z.array(z.object({ path: z.string(), reason: SpecSkipReason })).nullish(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

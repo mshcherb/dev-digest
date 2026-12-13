@@ -34,6 +34,14 @@ export const s = {
     fontWeight: 600,
     color,
   }),
+  /** The line a deep link points at. Longhands only, and an outline so a finding's inset bar stays. */
+  highlightedRow: {
+    background: "var(--accent-bg)",
+    outlineWidth: 2,
+    outlineStyle: "solid",
+    outlineColor: "var(--accent)",
+    outlineOffset: -2,
+  } satisfies CSSProperties,
   severityLabel: { fontSize: 11, fontWeight: 700, paddingRight: 12, flexShrink: 0 } satisfies CSSProperties,
   filePath: {
     fontSize: 13,

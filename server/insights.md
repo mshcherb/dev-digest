@@ -17,6 +17,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the order of two independent requests is not controlled.
 **Do instead:** hold the advisory lock in a test transaction, start request A, wait until `pg_locks` shows one ungranted `advisory` lock, start B, wait for two, then commit. `startPg` has a pool of 5 connections.
 
+### 2026-12-07 — a real fixture clone for project-context tests without git
+**Where:** `server/src/adapters/mocks.ts:327` (`MockGitClient.clonePathFor`), `server/test/project-context-run.it.test.ts:178` (`tokenizer` override)
+**Symptom** Tests that read documents from a clone need real files, but the mock git client points at `/mock/clones`.
+**Cause** The project-context module ignores `repos.clone_path` and always reads `clonePathFor(owner/name)`.
+**Do instead** Pass `MockGitClient({ cloneRoot: <tmp dir> })`, set `repos.clone_path` to any non-null string (null means "not cloned"), and write the `.md` files under `<tmp>/<owner>/<name>`. For exact budget sizes pass the `buildApp` override `tokenizer: { count: (s) => s.length }`.
+
+### 2026-12-08 — with a manual timer, wait for the request itself before advancing the deadline
+**Where:** `server/test/helpers/manual-timer.ts:45` (`waitForPending`), `server/test/brief-model-gateway.test.ts:262` (`vi.waitFor`)
+**Symptom:** a deadline test advanced 90 s and read `attempts: 0`, because the SDK had not yet called the injected `fetch`.
+**Cause:** `waitForPending(n)` only proves the timer is registered; the SDK issues the request a few microtasks later.
+**Do instead:** `await vi.waitFor(() => expect(seen).toHaveLength(1))` on the recording `fetch`, then `waitForPending(n)`, then `advance`; for backoff tests wait for `waitForPending(2)` and advance each backoff step (`brief-transport.it.test.ts`).
+
 ## What Doesn't Work
 <!-- Dead ends, rejected approaches, antipatterns: what was tried, why it failed, what to do instead. Most valuable section. -->
 
@@ -93,6 +105,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the seed review has no `agent_id`, and code that grouped by agent skipped it. `reviews.agent_id` has no foreign key, so a deleted agent's review keeps its id (unlike `agent_runs.agent_id`; read from the schema).
 **Do instead:** group agent-less reviews explicitly (or reuse `pickLatestReviews`) and test with the seed shape.
 
+### 2026-12-08 — `StructuredResult.attempts` counts re-asks, not HTTP requests
+**Where:** `reviewer-core/src/llm/openrouter.ts:82` (`OpenRouterProvider`), `reviewer-core/src/llm/openrouter.ts:139` (`attempts`), `server/src/adapters/llm/openai.ts:56` (`withRetry`)
+**Symptom:** a spec that bounds HTTP requests per model call ("≤ 3 requests", "exactly one call") cannot be checked through the existing `LLMProvider` adapters.
+**Cause:** the OpenRouter SDK client retries on its own (`maxRetries: 2`) where the caller cannot see it, `attempts` counts only invalid-JSON re-asks, and `OpenAIProvider` wraps `withRetry` around the SDK's own retries (up to 12 requests); the SDK timeout also stops once headers arrive.
+**Do instead:** for a bounded call build the SDK client with `maxRetries: 0` and a counting `fetch`, one whole-call abort timer, and count/verify at transport level (SPEC-02 plan, step 16).
+
+### 2026-12-08 — repo sync moves `head_sha` without refreshing `pr_files`
+**Where:** `server/src/modules/polling/routes.ts:42` (`headSha: pr.head_sha`)
+**Symptom:** anything cached "per head SHA" from `pr_files` (e.g. the PR brief) can be stored under the new SHA while built from the old file list, so a SHA-only staleness check never fires.
+**Cause:** the poll upsert updates the PR row; `pr_files` is refreshed only by `GET /pulls/:id`.
+**Do instead:** store a fingerprint of the files used next to the SHA and treat a mismatch as stale (SPEC-02 plan, finding 1 of plan-review).
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
@@ -156,6 +180,30 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** tests are never type-checked (see "`pnpm typecheck` does not type-check `server/test/**`").
 **Do instead:** read the output for the files you touched; zero errors overall is not the baseline.
 
+### 2026-12-08 — `TiktokenTokenizer.count` is quadratic on one long run of non-space characters
+**Where:** `server/src/adapters/tokenizer/index.ts:29` (`count`), `server/src/modules/brief/domain/fit-input.ts:123` (`boundedCount`)
+**Symptom:** one `count` of 12 000 `a` or `~` took 8–10 s (3 000 took 0.5 s); a fitting loop that probes counts many times over author text would block the event loop for minutes.
+**Cause:** js-tiktoken's BPE merge cost grows with the length of a single pre-tokenized piece, and a run without spaces is one piece.
+**Do instead:** count author text through `boundedCount` (runs over 32 characters counted in slices; same result for normal text) and clip raw text to `cap × 8` characters before counting; a hostile 64 KB description now takes about 2 s in `brief-input.test.ts`.
+
+### 2026-12-08 — a route-level `rateLimit` is only testable with `nodeEnv: 'production'`, and a 409 counts
+**Where:** `server/src/app.ts:117` (`if (config.nodeEnv !== 'test')`), `server/test/brief.it.test.ts:586` (`AC-83`)
+**Symptom:** `config: { rateLimit: { max: 5 } }` on a route never answered 429 in a suite.
+**Cause:** `@fastify/rate-limit` is registered only outside `test`, and the limiter runs before the handler, so 409/422 answers use up the budget too.
+**Do instead:** build the app with `config: { ...loadConfig(...), nodeEnv: 'production', logLevel: 'silent' }` for the rate-limit test only, and count every response (incl. errors) in the sequence.
+
+### 2026-12-08 — the umbrella `octokit` retries and throttles unless both plugins are disabled
+**Where:** `server/src/adapters/github/octokit.ts:41` (`retry`/`throttle` `enabled: false`), `server/src/adapters/github/octokit.ts:377` (`fetchIssueOnce`)
+**Symptom:** a "one request, caller owns the deadline" GitHub call can turn into several requests on a 5xx or a 403/429 rate-limit answer.
+**Cause:** `new Octokit()` from the `octokit` package bundles the retry and throttling plugins, on by default.
+**Do instead:** build a dedicated instance with `retry: { enabled: false }, throttle: { enabled: false }`, pass `request: { signal }`, and prove it with a counting `request.fetch` (`server/test/github-issue-once.test.ts`).
+
+### 2026-12-09 — OpenRouter `deepseek-v4-flash` spends a small output cap on reasoning
+**Where:** `server/src/modules/brief/domain/constants.ts:41` (`isReasoningOptionalModel`), `server/src/modules/brief/infrastructure/sdk-brief-model.gateway.ts:212` (`reasoning: { effort: 'none' }`)
+**Symptom:** every PR Brief generation with the default model ended `invalid_answer`: tokens out exactly 1 500, `finish_reason: length`, empty or cut JSON. Mocked tests never showed it.
+**Cause:** the model reasons by default (`default_effort: high`); reasoning tokens count against `max_tokens`. `isReasoningModel` in `adapters/llm/openai.ts` only knows OpenAI ids. Sending `reasoning` to every model is not an option: `openai/gpt-4.1-mini` does not list it in `supported_parameters`, and with `provider.require_parameters: true` it would get no provider.
+**Do instead:** for any tight output cap on OpenRouter, check `https://openrouter.ai/api/v1/models` (public) for `reasoning.mandatory` / `supported_efforts`, and add the model prefix to `REASONING_OPTIONAL_MODEL_PREFIXES` (or an equivalent per-feature list) so only those get `reasoning: { effort: 'none' }`.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
@@ -182,6 +230,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** a plan or AC that says "invalid id → 400" fails against any route using `IdParams`; the test gets 422.
 **Cause:** the global error handler maps zod validation errors to `validation_error`, which `error-status.ts` serves as 422.
 **Do instead:** check `http/error-status.ts` and `app.ts` before writing a status into an AC; do not change the global handler for one route.
+
+### 2026-12-09 — NFR-03 "500 documents within 2 s" fails in the full `pnpm test` run, and its retry fails differently
+**Where:** `server/test/project-context.it.test.ts:168` (`NFR-03: a cold list of 500 documents…`, `{ retry: 1 }`)
+**Symptom:** full `pnpm test` (unit + all `*.it.test.ts` in parallel): `expected 2342 to be less than 2000`, then the retry fails with `duplicate key … repos_ws_fullname_uq` for `acme/perf`. Alone, the file passes 14/14.
+**Cause:** CPU load from parallel Testcontainers suites pushes the cold list past 2 s; the retry re-inserts the same repo row the first attempt left behind, so `retry: 1` can never rescue it.
+**Do instead:** treat it as a load flake, not a regression: rerun `pnpm exec vitest run test/project-context.it.test.ts` alone and record both outputs. A real fix makes the test's repo name unique per attempt (or deletes it in `finally`) so the retry works.
 
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->

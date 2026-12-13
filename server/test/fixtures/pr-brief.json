@@ -1,0 +1,38 @@
+{
+  "summary": "Adds idempotency keys to the payments retry path.",
+  "risks": {
+    "risks": [
+      {
+        "kind": "behavior",
+        "title": "Retry may double-charge",
+        "explanation": "The retry wrapper no longer checks the stored key before charging.",
+        "severity": "high",
+        "file_refs": ["src/payments/retry.ts:42", "src/payments/charge.ts"]
+      }
+    ]
+  },
+  "review_focus": [
+    { "file": "src/payments/retry.ts", "line": 42, "reason": "key check removed" },
+    { "file": "README.md", "line": null, "reason": "no patch available" }
+  ],
+  "meta": {
+    "head_sha": "a1b2c3d4",
+    "files_fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+    "generated_at": "2026-12-08T10:00:00.000Z",
+    "provider": "openrouter",
+    "model": "deepseek/deepseek-v4-flash",
+    "tokens_in": 6100,
+    "tokens_out": 900,
+    "cost_usd": null,
+    "attempts": 1,
+    "missing_inputs": [{ "input": "linked_issue", "reason": "not_referenced" }],
+    "dropped": { "risks": 0, "review_focus": 1 }
+  },
+  "intent": { "intent": "Make retries safe", "in_scope": ["retry"], "out_of_scope": [] },
+  "blast": {
+    "changed_symbols": [{ "name": "retry", "file": "src/payments/retry.ts", "kind": "function" }],
+    "downstream": [],
+    "summary": "One changed symbol, no callers."
+  },
+  "history": { "history": [] }
+}

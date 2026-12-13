@@ -10,3 +10,6 @@ export const ROLE_META = {
 } as const satisfies Record<SmartDiffRole, { labelKey: string; hintKey: string; color: string }>;
 
 export const COLLAPSED_ROLES: readonly SmartDiffRole[] = ["docs", "boilerplate"];
+
+/** Room kept above a jump target under the PR header: the sticky group header and some air. */
+export const JUMP_SCROLL_MARGIN = 56;
