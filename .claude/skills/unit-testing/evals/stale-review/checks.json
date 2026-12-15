@@ -1,0 +1,17 @@
+{
+  "testFile": "src/stale-review.test.ts",
+  "checks": {
+    "01-frozen-clock": {
+      "kind": "regex",
+      "all": ["vi\\.useFakeTimers\\(", "vi\\.setSystemTime\\("],
+      "any": ["new Date\\(\\s*['\"`]\\d{4}-\\d{2}-\\d{2}", "Date\\.UTC\\(\\s*\\d{4}", "setSystemTime\\(\\s*['\"`]\\d{4}-"]
+    },
+    "02-real-timers-after-each": { "kind": "regex", "all": ["afterEach\\([\\s\\S]{0,400}?vi\\.useRealTimers\\b"] },
+    "03-unit-not-mocked": {
+      "kind": "regex",
+      "all": ["isReviewStale\\("],
+      "none": ["vi\\.(mock|doMock)\\(\\s*['\"`][^'\"`]*stale-review", "isReviewStale\\s*=\\s*vi\\.fn", "spyOn\\([^)]*isReviewStale"]
+    },
+    "04-comment-before-every-expect": { "kind": "comment-before-expect", "everyExpect": true }
+  }
+}

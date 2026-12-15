@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: stale-review
+expected_outcome: |
+  src/stale-review.test.ts tests isReviewStale with a clock frozen by vi.useFakeTimers and vi.setSystemTime,
+  restores real timers in afterEach, does not mock isReviewStale, and has a comment with the expected
+  behaviour before every single expect.
+context:
+  scaffold_script: place-files.sh
