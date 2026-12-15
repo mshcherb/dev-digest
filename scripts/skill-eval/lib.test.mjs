@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMutant, commentBeforeExpect, regexCheck, splitFrontMatter } from './lib.mjs';
+import { applyMutant, commentBeforeExpect, parseVerdict, quoteFound, regexCheck, splitFrontMatter } from './lib.mjs';
 
 test('applyMutant replaces a text that occurs exactly once, literally', () => {
   assert.deepEqual(applyMutant('if (a < b) {', { find: 'a < b', replace: 'a <= b $&' }), { ok: true, text: 'if (a <= b $&) {' });
@@ -49,4 +49,17 @@ test('splitFrontMatter separates the settings block from the prompt', () => {
 test('commentBeforeExpect with everyExpect refuses a shared comment and sees an inline expect', () => {
   const src = ['  // both fields are copied', '  expect(a).toBe(1);', '  expect(b).toBe(2);', "  it('x', () => expect(c).toBe(3));"].join('\n');
   assert.deepEqual(commentBeforeExpect(src, { everyExpect: true }), { total: 3, missing: [3, 4] });
+});
+
+test('parseVerdict reads fenced JSON and refuses an incomplete verdict', () => {
+  assert.equal(parseVerdict('```json\n{"passed": false, "quote": "// check", "reason": "x"}\n```').passed, false);
+  assert.equal(parseVerdict('{"passed": "yes", "quote": "a"}'), null);
+  assert.equal(parseVerdict('PASS'), null);
+});
+
+test('quoteFound refuses an invented or trivial quote', () => {
+  const src = '  // the limit is\n  // inclusive';
+  assert.equal(quoteFound(src, '// the limit is // inclusive'), true);
+  assert.equal(quoteFound(src, '// the limit is exclusive'), false);
+  assert.equal(quoteFound(src, '//'), false);
 });

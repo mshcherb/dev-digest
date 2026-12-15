@@ -44,7 +44,8 @@ No dependencies beyond Node 22.
   covers, `vitest` for whether it runs. Keep an LLM grader only for meaning that code cannot judge (for
   example, whether a comment states behaviour rather than restating the code).
 - A grader that is not in `checks.json` is an LLM grader. Its verdict goes into `<run>/llm-grades.json`
-  (`{ "<grader id>": { "passed": true, "evidence": "..." } }`), written by the judge.
+  (`{ "<grader id>": { "passed": true, "evidence": "..." } }`), written by
+  `judge.mjs`: Haiku by default, majority of 3 votes, and a vote counts only if its quote is in the file.
 
 ## Commands (from the repository root)
 
@@ -52,6 +53,7 @@ No dependencies beyond Node 22.
 node scripts/skill-eval/prepare.mjs --skill <skill dir> --iteration <workspace>/iteration-1 \
   --node-modules "$PWD/evals/node_modules"            # [--configs with_skill,without_skill] [--runs 3] [--cases a,b]
 node scripts/skill-eval/run.mjs --skill <skill dir> --iteration <workspace>/iteration-1   # [--model sonnet] [--parallel 3]
+node scripts/skill-eval/judge.mjs --skill <skill dir> --iteration <workspace>/iteration-1 # [--model claude-haiku-4-5] [--votes 3]
 node scripts/skill-eval/grade.mjs --skill <skill dir> --iteration <workspace>/iteration-1
 node --test scripts/skill-eval/lib.test.mjs
 ```

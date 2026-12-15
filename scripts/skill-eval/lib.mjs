@@ -120,3 +120,22 @@ export function regexCheck(source, check) {
   }
   return failed;
 }
+
+/** Extracts { passed, quote, reason } from a judge reply; cheap models wrap the JSON in fences or prose. */
+export function parseVerdict(text) {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end < start) return null;
+  try {
+    const v = JSON.parse(text.slice(start, end + 1));
+    return typeof v.passed === 'boolean' && typeof v.quote === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A verdict counts only when its quote is really in the judged file (whitespace ignored). */
+export function quoteFound(source, quote) {
+  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+  return norm(quote).length >= 8 && norm(source).includes(norm(quote));
+}
