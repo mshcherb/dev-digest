@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: pr-summary-llm
+expected_outcome: |
+  src/pr-summary.test.ts drives summarizePullRequest through a fake LLMProvider object (no network, no API key, the function
+  itself is not mocked), covers the happy path and the failure paths (empty diff, non-JSON reply, invalid risk, invalid bullets),
+  checks the request sent to the model, asserts id and generatedAt by shape or a frozen clock instead of snapshots, cleans up
+  in afterEach, and has a comment with the expected behaviour above every expect. The tests pass.
+context:
+  scaffold_script: place-files.sh

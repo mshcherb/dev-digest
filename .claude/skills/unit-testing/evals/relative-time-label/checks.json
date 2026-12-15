@@ -1,0 +1,107 @@
+{
+  "testFile": "src/relative-time.test.ts",
+  "checks": {
+    "01-tests-pass": {
+      "kind": "vitest"
+    },
+    "02-frozen-clock": {
+      "kind": "regex",
+      "all": [
+        "vi\\.useFakeTimers\\(",
+        "vi\\.setSystemTime\\("
+      ],
+      "any": [
+        "new Date\\(\\s*['\"`]\\d{4}-\\d{2}-\\d{2}",
+        "Date\\.UTC\\(\\s*\\d{4}",
+        "setSystemTime\\(\\s*['\"`]\\d{4}-"
+      ]
+    },
+    "03-real-timers-after-each": {
+      "kind": "regex",
+      "all": [
+        "afterEach\\([\\s\\S]{0,400}?vi\\.useRealTimers\\("
+      ]
+    },
+    "05-future-date-error": {
+      "kind": "regex",
+      "any": [
+        "toThrow(Error)?\\(\\s*RangeError",
+        "toThrow(Error)?\\(\\s*['\"`/][^)]*future"
+      ]
+    },
+    "06-no-snapshots": {
+      "kind": "regex",
+      "none": [
+        "toMatch(Inline)?Snapshot"
+      ]
+    },
+    "07-comment-before-expect": {
+      "kind": "comment-before-expect"
+    },
+    "04-boundaries-both-sides": {
+      "kind": "mutation",
+      "mutants": [
+        {
+          "label": "MINUTE: limit moved down (below-side)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < MINUTE) {",
+          "replace": "if (diff < MINUTE - 1) {"
+        },
+        {
+          "label": "MINUTE: limit made inclusive (at-limit)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < MINUTE) {",
+          "replace": "if (diff <= MINUTE) {"
+        },
+        {
+          "label": "HOUR: limit moved down (below-side)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < HOUR) {",
+          "replace": "if (diff < HOUR - 1) {"
+        },
+        {
+          "label": "HOUR: limit made inclusive (at-limit)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < HOUR) {",
+          "replace": "if (diff <= HOUR) {"
+        },
+        {
+          "label": "DAY: limit moved down (below-side)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < DAY) {",
+          "replace": "if (diff < DAY - 1) {"
+        },
+        {
+          "label": "DAY: limit made inclusive (at-limit)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < DAY) {",
+          "replace": "if (diff <= DAY) {"
+        },
+        {
+          "label": "2 * DAY: limit moved down (below-side)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < 2 * DAY) {",
+          "replace": "if (diff < 2 * DAY - 1) {"
+        },
+        {
+          "label": "2 * DAY: limit made inclusive (at-limit)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < 2 * DAY) {",
+          "replace": "if (diff <= 2 * DAY) {"
+        },
+        {
+          "label": "30 * DAY: limit moved down (below-side)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < 30 * DAY) {",
+          "replace": "if (diff < 30 * DAY - 1) {"
+        },
+        {
+          "label": "30 * DAY: limit made inclusive (at-limit)",
+          "file": "src/relative-time.ts",
+          "find": "if (diff < 30 * DAY) {",
+          "replace": "if (diff <= 30 * DAY) {"
+        }
+      ]
+    }
+  }
+}

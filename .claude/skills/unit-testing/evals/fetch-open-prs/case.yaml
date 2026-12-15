@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: fetch-open-prs
+expected_outcome: |
+  src/open-prs.test.ts replaces only the network (global fetch, via vi.stubGlobal or an equivalent) and the GITHUB_TOKEN env var
+  (via vi.stubEnv), never mocks normalize-title or fetchOpenPullRequests itself, undoes the stubs in afterEach,
+  covers the token header, 404, other errors, invalid repo, title normalisation and sorting, uses no snapshots,
+  and has a comment with the expected behaviour above every expect. The tests pass.
+context:
+  scaffold_script: place-files.sh

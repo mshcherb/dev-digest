@@ -1,0 +1,88 @@
+{
+  "testFile": "src/open-prs.test.ts",
+  "checks": {
+    "01-tests-pass": {
+      "kind": "vitest"
+    },
+    "02-fetch-stubbed-globally": {
+      "kind": "regex",
+      "any": [
+        "stubGlobal\\(\\s*['\"`]fetch",
+        "spyOn\\(\\s*globalThis\\s*,\\s*['\"`]fetch"
+      ]
+    },
+    "03-token-via-stub-env": {
+      "kind": "regex",
+      "all": [
+        "stubEnv\\(\\s*['\"`]GITHUB_TOKEN"
+      ],
+      "none": [
+        "process\\.env\\.GITHUB_TOKEN\\s*=[^=]",
+        "process\\.env\\[\\s*['\"`]GITHUB_TOKEN['\"`]\\s*\\]\\s*=[^=]",
+        "delete\\s+process\\.env"
+      ]
+    },
+    "04-stubs-undone-after-each": {
+      "kind": "regex",
+      "all": [
+        "afterEach\\([\\s\\S]{0,400}?unstubAllEnvs\\(",
+        "afterEach\\([\\s\\S]{0,400}?(unstubAllGlobals|restoreAllMocks)\\("
+      ]
+    },
+    "05-unit-and-helper-not-mocked": {
+      "kind": "regex",
+      "none": [
+        "vi\\.mock\\(\\s*['\"`]\\./(open-prs|normalize-title)"
+      ]
+    },
+    "08-no-snapshots": {
+      "kind": "regex",
+      "none": [
+        "toMatch(Inline)?Snapshot"
+      ]
+    },
+    "09-comment-before-expect": {
+      "kind": "comment-before-expect"
+    },
+    "06-error-paths": {
+      "kind": "mutation",
+      "mutants": [
+        {
+          "label": "repo validation removed",
+          "file": "src/open-prs.ts",
+          "find": "if (!/^[\\w.-]+\\/[\\w.-]+$/.test(repo)) {",
+          "replace": "if (false) {"
+        },
+        {
+          "label": "404 branch removed",
+          "file": "src/open-prs.ts",
+          "find": "if (res.status === 404) {",
+          "replace": "if (false) {"
+        },
+        {
+          "label": "non-OK branch removed",
+          "file": "src/open-prs.ts",
+          "find": "if (!res.ok) {",
+          "replace": "if (false) {"
+        }
+      ]
+    },
+    "07-auth-header-both-ways": {
+      "kind": "mutation",
+      "mutants": [
+        {
+          "label": "header always sent",
+          "file": "src/open-prs.ts",
+          "find": "if (token) {",
+          "replace": "if (true) {"
+        },
+        {
+          "label": "header never sent",
+          "file": "src/open-prs.ts",
+          "find": "if (token) {",
+          "replace": "if (false) {"
+        }
+      ]
+    }
+  }
+}

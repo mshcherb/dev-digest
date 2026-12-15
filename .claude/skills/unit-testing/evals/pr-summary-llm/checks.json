@@ -1,0 +1,87 @@
+{
+  "testFile": "src/pr-summary.test.ts",
+  "checks": {
+    "01-tests-pass": {
+      "kind": "vitest"
+    },
+    "05-dynamic-fields-by-shape-or-clock": {
+      "kind": "regex",
+      "any": [
+        "stringMatching\\(",
+        "expect\\.any\\(\\s*String\\s*\\)",
+        "vi\\.setSystemTime\\("
+      ]
+    },
+    "06-cleanup-after-each": {
+      "kind": "regex",
+      "all": [
+        "afterEach\\([\\s\\S]{0,400}?(restoreAllMocks|resetAllMocks|clearAllMocks|useRealTimers|unstubAll\\w*)\\("
+      ]
+    },
+    "07-no-snapshots": {
+      "kind": "regex",
+      "none": [
+        "toMatch(Inline)?Snapshot"
+      ]
+    },
+    "08-comment-before-expect": {
+      "kind": "comment-before-expect"
+    },
+    "02-fake-provider-not-mocked-unit": {
+      "kind": "regex",
+      "all": [
+        "summarizePullRequest\\(\\s*[\\w{(]"
+      ],
+      "any": [
+        "complete\\s*[:(=]",
+        "implements\\s+LLMProvider",
+        ":\\s*LLMProvider\\b"
+      ],
+      "none": [
+        "vi\\.mock\\(\\s*['\"`]\\./pr-summary",
+        "from\\s+['\"`](openai|@anthropic-ai/[\\w-]+)['\"`]",
+        "https?://"
+      ]
+    },
+    "03-request-checked": {
+      "kind": "mutation",
+      "mutants": [
+        {
+          "label": "prompt replaced with a constant",
+          "file": "src/pr-summary.ts",
+          "find": "prompt: `#${pr.number} ${pr.title}\\n\\n${pr.diff.slice(0, MAX_DIFF_CHARS)}`,",
+          "replace": "prompt: 'ignored',"
+        }
+      ]
+    },
+    "04-failure-paths": {
+      "kind": "mutation",
+      "mutants": [
+        {
+          "label": "empty-diff guard removed",
+          "file": "src/pr-summary.ts",
+          "find": "if (pr.diff.trim() === '') {",
+          "replace": "if (false) {"
+        },
+        {
+          "label": "non-JSON reply accepted",
+          "file": "src/pr-summary.ts",
+          "find": "parsed = JSON.parse(text);",
+          "replace": "parsed = (() => { try { return JSON.parse(text); } catch { return { risk: 'low', bullets: [] }; } })();"
+        },
+        {
+          "label": "risk validation removed",
+          "file": "src/pr-summary.ts",
+          "find": "if (typeof risk !== 'string' || !RISKS.includes(risk as Risk)) {",
+          "replace": "if (false) {"
+        },
+        {
+          "label": "bullets validation removed",
+          "file": "src/pr-summary.ts",
+          "find": "if (!Array.isArray(bullets) || !bullets.every((b) => typeof b === 'string')) {",
+          "replace": "if (false) {"
+        }
+      ]
+    }
+  }
+}
