@@ -147,6 +147,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** (likely, fixtures differed) the skill is in `.claude/skills/`, so its description with all six rules is in every subagent's skill list, even when the prompt forbids using skills.
 **Do instead:** run both configurations with `scripts/skill-eval/run.mjs` in a workspace outside the repo, and check `skills: []` in the `init` event of `transcript.jsonl`.
 
+### 2026-12-15 — an LLM grader of the form "each X is good" passes a file that has no X
+**Where:** `.claude/skills/unit-testing/evals/pr-summary-llm/graders/09-comments-state-behaviour.md:7` (grader text), `scripts/skill-eval/judge.mjs:24` (`SYSTEM`)
+**Symptom:** Haiku passed 9 of 9 baseline test files that had no comments at all, 3/3 votes ("no violations"); the negative control with bad comments had not shown it.
+**Cause:** a universal statement is vacuously true; the earlier baseline had comments only because it saw the skill description.
+**Do instead:** word the grader as "the file has X, and each X ..." and include a file without any X in the judge's negative control.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
