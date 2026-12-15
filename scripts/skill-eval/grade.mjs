@@ -27,7 +27,7 @@ function runCheck(check, outputs, testFile) {
     return { passed: failed.length === 0, evidence: failed.length ? failed.join('; ') : 'all patterns satisfied' };
   }
   if (check.kind === 'comment-before-expect') {
-    const { total, missing } = commentBeforeExpect(source);
+    const { total, missing } = commentBeforeExpect(source, check);
     if (total === 0) return { passed: false, evidence: 'no expect statements found' };
     return {
       passed: missing.length === 0,

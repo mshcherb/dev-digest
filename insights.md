@@ -141,6 +141,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `gh` / the GitHub compare page default to the parent repository of a fork; closing the PR with "Delete branch" removed the pushed head branch.
 **Do instead:** every `gh pr …` command, yours or one handed to the user, carries `--repo mshcherb/dev-digest --base main`; never open PRs upstream. Check with `gh pr list --repo mshcherb/dev-digest` right after; if the head branch is gone, re-push it (`git ls-remote origin 'refs/heads/<branch>'`).
 
+### 2026-12-15 — a "without skill" subagent still sees the installed skill's description
+**Where:** `scripts/skill-eval/run.mjs:32` (`runOne`)
+**Symptom:** subagent baselines for `unit-testing` commented nearly every `expect` (50 of 53), a project-only rule; isolated baselines on another fixture commented 0 of 35.
+**Cause:** (likely, fixtures differed) the skill is in `.claude/skills/`, so its description with all six rules is in every subagent's skill list, even when the prompt forbids using skills.
+**Do instead:** run both configurations with `scripts/skill-eval/run.mjs` in a workspace outside the repo, and check `skills: []` in the `init` event of `transcript.jsonl`.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

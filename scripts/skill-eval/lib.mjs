@@ -62,8 +62,9 @@ export function listRunDirs(caseDir) {
  * Practice "a comment with the expected behaviour before every assertion".
  * An expect statement passes when the nearest non-blank line above it is a comment, or the end of the
  * previous expect statement whose group already has a comment (a tight group shares one comment).
+ * With { everyExpect: true } a group may not share: each expect needs its own comment directly above.
  */
-export function commentBeforeExpect(source) {
+export function commentBeforeExpect(source, { everyExpect = false } = {}) {
   const lines = source.split('\n');
   let last = 'other';
   let total = 0;
@@ -75,9 +76,9 @@ export function commentBeforeExpect(source) {
       last = 'comment';
       continue;
     }
-    if (/^(await\s+)?expect(\.\w+)?\(/.test(t)) {
+    if (/\bexpect(\.(soft|poll))?\(/.test(t)) {
       total++;
-      if (last !== 'comment' && last !== 'expect') missing.push(i + 1);
+      if (last !== 'comment' && (everyExpect || last !== 'expect')) missing.push(i + 1);
       let depth = 0;
       for (let j = i; j < lines.length; j++) {
         for (const ch of lines[j]) {

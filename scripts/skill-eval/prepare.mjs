@@ -4,7 +4,7 @@
 //   <iteration>/<case>/<config>/[run-N/]outputs/   (input files copied, node_modules linked)
 //   <iteration>/<case>/<config>/[run-N/]executor-prompt.md
 // Usage: node scripts/skill-eval/prepare.mjs --skill <skill dir> --iteration <dir>
-//          [--configs with_skill,without_skill] [--runs 1] [--node-modules <dir>]
+//          [--configs with_skill,without_skill] [--runs 1] [--cases a,b] [--node-modules <dir>]
 import { mkdirSync, writeFileSync, cpSync, existsSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, listCases, loadCase } from './lib.mjs';
@@ -14,10 +14,11 @@ const args = parseArgs(process.argv.slice(2), {
   iteration: 'value',
   configs: 'value',
   runs: 'value',
+  cases: 'value',
   'node-modules': 'value',
 });
 if (!args.skill || !args.iteration) {
-  console.error('usage: prepare.mjs --skill <dir> --iteration <dir> [--configs a,b] [--runs N] [--node-modules <dir>]');
+  console.error('usage: prepare.mjs --skill <dir> --iteration <dir> [--configs a,b] [--runs N] [--cases a,b] [--node-modules <dir>]');
   process.exit(2);
 }
 const skillDir = resolve(args.skill);
@@ -40,7 +41,8 @@ function executorPrompt(c, config, outputs) {
   return `${rules.map((r) => `- ${r}`).join('\n')}\n\nTask:\n${c.prompt}\n`;
 }
 
-for (const name of listCases(evalsDir)) {
+const only = args.cases?.split(',');
+for (const name of listCases(evalsDir).filter((n) => !only || only.includes(n))) {
   const c = loadCase(evalsDir, name);
   const caseOut = join(iteration, name);
   mkdirSync(caseOut, { recursive: true });

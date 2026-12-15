@@ -45,3 +45,8 @@ test('regexCheck applies all, any and none', () => {
 test('splitFrontMatter separates the settings block from the prompt', () => {
   assert.deepEqual(splitFrontMatter('---\nweight: 1\n---\n\nbody text\n'), { front: 'weight: 1', body: 'body text' });
 });
+
+test('commentBeforeExpect with everyExpect refuses a shared comment and sees an inline expect', () => {
+  const src = ['  // both fields are copied', '  expect(a).toBe(1);', '  expect(b).toBe(2);', "  it('x', () => expect(c).toBe(3));"].join('\n');
+  assert.deepEqual(commentBeforeExpect(src, { everyExpect: true }), { total: 3, missing: [3, 4] });
+});

@@ -34,7 +34,7 @@ No dependencies beyond Node 22.
   (flags default to `m`).
 - `vitest`: `vitest run <testFile>` in the run's `outputs/` exits 0.
 - `comment-before-expect`: every `expect(...)` statement has a comment directly above it; a tight group of
-  consecutive expects may share one comment.
+  consecutive expects may share one comment, unless the check sets `"everyExpect": true`.
 - `mutation`: `{ "mutants": [{ "label", "file", "find", "replace" }] }`. In a temporary copy of `outputs/`,
   each mutant replaces one literal text in the code under test (`find` must occur exactly once), and
   `vitest run <testFile>` must fail. Passes when the unmutated copy is green and every mutant is killed.
@@ -50,8 +50,8 @@ No dependencies beyond Node 22.
 
 ```bash
 node scripts/skill-eval/prepare.mjs --skill <skill dir> --iteration <workspace>/iteration-1 \
-  --node-modules "$PWD/evals/node_modules"            # [--configs with_skill,without_skill] [--runs 3]
-# run each <run>/executor-prompt.md in a fresh subagent, then:
+  --node-modules "$PWD/evals/node_modules"            # [--configs with_skill,without_skill] [--runs 3] [--cases a,b]
+node scripts/skill-eval/run.mjs --skill <skill dir> --iteration <workspace>/iteration-1   # [--model sonnet] [--parallel 3]
 node scripts/skill-eval/grade.mjs --skill <skill dir> --iteration <workspace>/iteration-1
 node --test scripts/skill-eval/lib.test.mjs
 ```
@@ -62,4 +62,9 @@ forbids skills). `grade.mjs` writes `grading.json` per run (Skill Creator schema
 `evidence`, plus `pending_llm_graders`) and `grades.tsv` for the iteration; feed the iteration to Skill
 Creator's `aggregate_benchmark.py` and `generate_review.py`.
 
-Keep the workspace outside the repository (for example the session scratchpad): runs write files.
+`run.mjs` starts one headless `claude -p` per run with no skills, user settings or MCP servers, and writes
+`transcript.jsonl` and `timing.json`; finished runs are skipped. Do not use subagents of a session in this
+repository for the baseline: an installed skill's description is in their skill list.
+
+Keep the workspace outside the repository (for example the session scratchpad): runs write files, and inside
+it they would load the project `CLAUDE.md`.
