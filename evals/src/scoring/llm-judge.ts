@@ -1,8 +1,8 @@
 /**
  * LLM Message Pattern judge, on the subscription. Binary PASS/FAIL per practice, PASS only with
- * a verbatim evidence quote. The judge defaults to a stronger family than the task to soften
- * single-model self-preference; the structural mitigations (blind + binary + verbatim) do the
- * rest, since on a shared subscription the families overlap.
+ * a verbatim evidence quote. The judge defaults to the same cheap model as the task (as in CI);
+ * the structural mitigations (blind + binary + verbatim) are what limits self-preference. Set
+ * EVAL_JUDGE_MODEL to a stronger family for a second opinion.
  */
 
 import { EVAL_JUDGE_MODEL } from "../config.js";
@@ -43,7 +43,7 @@ function parseVerdict(text: string): Verdict["results"] | null {
 }
 
 /**
- * Judge an output against a list of practices. Model defaults to the stronger judge family.
+ * Judge an output against a list of practices. Model defaults to EVAL_JUDGE_MODEL.
  *
  * The judge runs on whatever model EVAL_JUDGE_MODEL selects — including cheap ones that
  * occasionally break their own JSON. On an unparseable reply we retry ONCE with an explicit

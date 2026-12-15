@@ -5,9 +5,10 @@
  */
 
 // --- Models -----------------------------------------------------------------
-// Cheap model under test by default; the judge is a stronger family to soften self-preference.
+// Cheap models by default, for the task and the judge, as in CI. Both are the same model, so watch for
+// self-preference; set EVAL_JUDGE_MODEL to a stronger family for a second opinion.
 export const EVAL_MODEL = process.env.EVAL_MODEL ?? "claude-haiku-4-5";
-export const EVAL_JUDGE_MODEL = process.env.EVAL_JUDGE_MODEL ?? "claude-sonnet-5";
+export const EVAL_JUDGE_MODEL = process.env.EVAL_JUDGE_MODEL ?? "claude-haiku-4-5";
 export const MAX_TURNS = Number(process.env.EVAL_MAX_TURNS ?? "8");
 
 // --- Configuration tag ------------------------------------------------------
