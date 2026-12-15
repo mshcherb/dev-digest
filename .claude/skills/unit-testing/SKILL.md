@@ -133,13 +133,14 @@ expect(summary).toEqual({ title: 'Fix login', critical: 2, generatedAt: NOW.toIS
 
 ## 6. A comment with the expected behaviour before every assertion
 
-Directly above every `expect(...)` (or every tight group of `expect`s that check one fact) write a one-line
-comment that states the expected behaviour in domain words: what should happen and, where it is not obvious,
-why. It is the requirement the assertion proves, not a paraphrase of the code.
+Directly above every `expect(...)`, on the line before it, write a one-line comment that states the expected
+behaviour in domain words: what should happen and, where it is not obvious, why. It is the requirement the
+assertion proves, not a paraphrase of the code.
 
 - Say the behaviour, not the mechanics: "a token issued 31 days ago has expired", not "expect returns true".
-- One comment per assertion, or per group that proves one fact; an assertion without a comment above it is
-  incomplete.
+- Each assertion has its own comment, also when several `expect`s follow each other: a reader must see what
+  each one proves, and a shared comment hides that. If two `expect`s would get the same comment, merge them
+  into one assertion (for example `toEqual` on an object).
 - When the test name carries a requirement id (`AC-03: …`), the comments explain the individual checks
   inside it.
 

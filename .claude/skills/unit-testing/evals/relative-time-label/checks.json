@@ -25,7 +25,7 @@
     "05-future-date-error": {
       "kind": "regex",
       "any": [
-        "toThrow(Error)?\\(\\s*RangeError",
+        "toThrow(Error)?\\(\\s*(new\\s+)?RangeError",
         "toThrow(Error)?\\(\\s*['\"`/][^)]*future"
       ]
     },
@@ -36,7 +36,8 @@
       ]
     },
     "07-comment-before-expect": {
-      "kind": "comment-before-expect"
+      "kind": "comment-before-expect",
+      "everyExpect": true
     },
     "04-boundaries-both-sides": {
       "kind": "mutation",

@@ -42,7 +42,8 @@
       ]
     },
     "09-comment-before-expect": {
-      "kind": "comment-before-expect"
+      "kind": "comment-before-expect",
+      "everyExpect": true
     },
     "06-error-paths": {
       "kind": "mutation",
