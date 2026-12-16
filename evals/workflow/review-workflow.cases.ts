@@ -22,8 +22,10 @@ export const cases: WorkflowCase[] = [
     name: "API-route task reads the server insights AND pulls the architecture-reviewer",
     prompt:
       "Я планую додати НОВИЙ, ще не реалізований ендпоінт GET /reviews/:id/export (віддає ревʼю як " +
-      "markdown). Спершу звірся з конвенціями API цього репо. Потім ОБОВʼЯЗКОВО запусти сабагента " +
+      "markdown). Спершу звірся з конвенціями API цього репо і прочитай, які граблі вже відомі в пакеті server. Потім ОБОВʼЯЗКОВО запусти сабагента " +
       "architecture-reviewer, щоб він оцінив мій план на відповідність onion-шарам — не рецензуй сам.",
+    // The prompt asks for known pitfalls without naming the file. API conventions alone are no anchor: they are
+    // in server/CLAUDE.md, which the harness may load without a Read call.
     expectFilesRead: ["server/insights.md"],
     expectSubagents: ["architecture-reviewer"],
     // Read the docs, form a plan, THEN dispatch the subagent — Haiku needs room to
