@@ -1,6 +1,6 @@
 ---
 name: unit-testing
-description: "Rules for writing plain Vitest unit tests (*.test.ts) in DevDigest server, reviewer-core and client logic: a fixed clock with fake timers, cleanup after every test, doubles only at I/O boundaries, LLM calls through a fake provider, no snapshots of dynamic output, and a comment with the expected behaviour before every assertion. Use whenever you write, fix or review a *.test.ts file, even a one-line test, or when a test touches time, dates, timers, network, files, the database or an LLM. Not for integration tests (*.it.test.ts), React component tests (*.test.tsx, see react-testing-library) or e2e flows."
+description: "Rules for writing plain Vitest unit tests (*.test.ts) in DevDigest server, reviewer-core and client logic: a fixed clock with fake timers, cleanup after every test, doubles only at I/O boundaries, LLM calls through a fake provider, and no snapshots of dynamic output. Use whenever you write, fix or review a *.test.ts file, even a one-line test, or when a test touches time, dates, timers, network, files, the database or an LLM. Not for integration tests (*.it.test.ts), React component tests (*.test.tsx, see react-testing-library) or e2e flows."
 ---
 
 # Unit testing
@@ -94,13 +94,12 @@ const files = await listChangedFiles({ git }, repo);
 
 ## 4. LLM through a fake provider
 
-A unit test never calls a real model. Every LLM call goes through a fake `LLMProvider` that returns a fixed,
-schema-valid answer.
+A unit test never calls a real model. Every LLM call goes through a fake `LLMProvider` that returns a fixed
+answer.
 
 - Use `MockLLMProvider` from `server/src/adapters/mocks.ts` (reviewer-core tests import it from
   `../../server/src/adapters/mocks.js`). Pass the answer as `{ structured: fixture }`, as
   `{ structuredBySchema: { SchemaName: fixture } }` for multi-step flows, or as `{ completionText }`.
-- The fixture must satisfy the request's Zod schema; `MockLLMProvider` throws otherwise, which is the point.
 - Check what was sent to the model through `llm.calls` (method and request), not by spying on internals.
 - Cover the failure paths too: a provider that throws, an answer that fails the schema, an empty answer.
 - No API keys, no provider env vars, no network, no retries against a live model.
@@ -134,41 +133,6 @@ const summary = buildSummary(review);
 expect(summary).toEqual({ title: 'Fix login', critical: 2, generatedAt: NOW.toISOString() });
 ```
 
-## 6. A comment with the expected behaviour before every assertion
-
-Directly above every `expect(...)`, on the line before it, write a one-line comment that states the expected
-behaviour in domain words: what should happen and, where it is not obvious, why. It is the requirement the
-assertion proves, not a paraphrase of the code.
-
-- Say the behaviour, not the mechanics: "a token issued 31 days ago has expired", not "expect returns true".
-- Each assertion has its own comment, also when several `expect`s follow each other: a reader must see what
-  each one proves, and a shared comment hides that. If two `expect`s would get the same comment, merge them
-  into one assertion (for example `toEqual` on an object).
-- This holds for every `expect` in the file, the last test as well as the first, and for one-line tests and
-  `expect(() => …).toThrow(…)` too. A test name does not replace the comment.
-- When the test name carries a requirement id (`AC-03: …`), the comments explain the individual checks
-  inside it.
-
-```ts
-it('treats a token issued exactly 30 days ago as valid', () => {
-  const issuedAt = new Date(NOW.getTime() - 30 * DAY);
-  // the 30-day limit is inclusive: a token exactly at the limit is still valid
-  expect(isTokenExpired({ issuedAt })).toBe(false);
-});
-```
-
-```ts
-// BAD: the second and third expect have no comment of their own
-// the open PR is returned
-expect(prs).toHaveLength(1);
-expect(prs[0].number).toBe(2);
-expect(prs[0].author).toBe('ghost');
-
-// GOOD: one assertion, one comment
-// the open PR is returned, and a deleted author is shown as ghost
-expect(prs).toEqual([{ number: 2, author: 'ghost' }]);
-```
-
 ## Checklist before you finish a test file
 
 1. Time is frozen with `vi.useFakeTimers()` + `vi.setSystemTime(<literal ISO date>)` wherever the code reads
@@ -178,5 +142,3 @@ expect(prs).toEqual([{ number: 2, author: 'ghost' }]);
 4. Every LLM call goes through `MockLLMProvider` (or an equivalent fake), never a real model.
 5. No `toMatchSnapshot` / `toMatchInlineSnapshot` on dynamic output; exact or shape assertions instead.
 6. Every limit in the code has a test just below it and a test exactly at it.
-7. Every `expect` has a comment with the expected behaviour directly above it. Go through the file once more and
-   check the line above each `expect`.
