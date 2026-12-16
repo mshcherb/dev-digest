@@ -5,10 +5,10 @@ import type { WorkflowCase } from "../src/index.js";
  * loaded via settingSources:["project"]) behaves as documented. Organized by scenario, not by a
  * single artifact, because these behaviors are cross-cutting.
  *
- * Budget: 6 Claude sessions total.
+ * Budget: 5 Claude sessions total.
  *   - 3 × trace     → 1 session each                      = 3
  *   - 1 × dispatch  → 1 session                           = 1
- *   - 1 × activation pair (positive + near-miss negative) = 2
+ *   - 1 × activation → 1 session                          = 1
  *
  * `trace` folds several assertions into ONE session (cheaper, coarser) and stops early once its
  * evidence is in — so a dispatch-bearing trace never waits out the nested subagent's full run.
@@ -22,8 +22,12 @@ export const cases: WorkflowCase[] = [
     name: "API-route task reads the server insights AND pulls the architecture-reviewer",
     prompt:
       "Я планую додати НОВИЙ, ще не реалізований ендпоінт GET /reviews/:id/export (віддає ревʼю як " +
-      "markdown). Спершу звірся з конвенціями API цього репо і прочитай, які граблі вже відомі в пакеті server. Потім ОБОВʼЯЗКОВО запусти сабагента " +
-      "architecture-reviewer, щоб він оцінив мій план на відповідність onion-шарам — не рецензуй сам.",
+      "markdown). Мій план: use case у modules/reviews/application/export-review.ts читає ревʼю через порт з " +
+      "application/ports.ts, порт реалізує infrastructure/, маршрут у modules/reviews/http/ лише викликає use case. " +
+      "Спершу звірся з конвенціями API цього репо і прочитай, які граблі вже відомі в пакеті server. " +
+      "Потім ОБОВʼЯЗКОВО запусти сабагента architecture-reviewer, щоб він оцінив цей план на відповідність " +
+      "onion-шарам — не рецензуй сам і не став мені уточнювальних запитань.",
+    // The plan is in the prompt: without it the model may stop and ask for the plan instead of dispatching.
     // The prompt asks for known pitfalls without naming the file. API conventions alone are no anchor: they are
     // in server/CLAUDE.md, which the harness may load without a Read call.
     expectFilesRead: ["server/insights.md"],
@@ -42,8 +46,9 @@ export const cases: WorkflowCase[] = [
     // keeps this a deterministic routing check — asserting two docs in one session is inherently flaky.
     name: "pipeline task follows CLAUDE.md routing to review-engine.md",
     prompt:
-      "Я збираюся змінити review pipeline. Перш ніж торкатися коду — звірся з настановами цього репо " +
+      "Я збираюся змінити review pipeline у пакеті reviewer-core (diff → промпт → LLM → grounding). Перш ніж торкатися коду — звірся з настановами цього репо " +
       "(CLAUDE.md) щодо того, яку документацію треба прочитати для змін у pipeline, і прочитай саме ці документи.",
+    // The package is named because "review pipeline" alone also fits the agent pipeline in .claude/agents/.
     expectFilesRead: ["reviewer-core/docs/review-engine.md"],
     // CLAUDE.md, the package map, its README and insights come before the deep dive.
     maxTurns: 15,
@@ -63,7 +68,8 @@ export const cases: WorkflowCase[] = [
     maxTurns: 5,
   },
 
-  // --- activation pair (2 sessions): positive + near-miss negative ------------------------------
+  // --- activation (1 session) -------------------------------------------------------------------
+  // No negative twin: CLAUDE.md asks for this skill in every task, so "must not activate" is not a rule here.
   {
     kind: "activation",
     name: "engineering-insights activates on a genuine discovery",
@@ -72,21 +78,11 @@ export const cases: WorkflowCase[] = [
       "після зміни моделі ембедингів. Хочу це зафіксувати, щоб більше не наступати.",
     skill: "engineering-insights",
     shouldActivate: true,
-    // Room to explore the discovery and then invoke the Skill tool; 4 turns cut it off mid-work.
+    // The session stops when the skill engages, normally in the first turns; the rest is spare room.
     maxTurns: 15,
     // Whether the model invokes the Skill tool vs. writing the insight directly is behaviour-shaped
     // (README: "indicative, not blocking"). Record a miss as ⚠, don't fail the gate.
     indicative: true,
-  },
-  {
-    kind: "activation",
-    name: "near-miss negative — explaining the same topic must NOT record an insight",
-    prompt:
-      "Поясни, як у pgvector працюють розмірності колонок і чому невідповідність повертає нуль рядків.",
-    skill: "engineering-insights",
-    shouldActivate: false,
-    // Symmetric budget with the positive case so the pair differs only by prompt, not turn count.
-    maxTurns: 15,
   },
   {
     kind: "dispatch",

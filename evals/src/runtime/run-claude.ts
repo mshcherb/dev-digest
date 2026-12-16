@@ -70,6 +70,9 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
     permissionMode: "dontAsk",
     systemPrompt,
     allowedTools,
+    // An isolated run is offered only these tools: the definitions of the others would be paid for in every
+    // request. A run with on-disk config keeps the full set, as in a real session.
+    ...(opts.settingSources ? {} : { tools: allowedTools }),
     disallowedTools: [...DISALLOWED_TOOLS],
     cwd: opts.cwd ?? REPO_ROOT,
     // Default: do NOT load on-disk config — isolates the injected artifact. workflowTask overrides.

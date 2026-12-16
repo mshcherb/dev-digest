@@ -15,7 +15,7 @@ Evidence pack:
 - Changed files (complete list): ${files}
 - Commands: check-layers.mjs and pnpm arch:check were not run, so there is no tool output. Review by reading.
 - The diff below is the complete change. It is not applied to this working tree: the changed files are not on
-  disk, so read and quote their lines from the diff.
+  disk, so read and quote their lines from the diff. Your rule catalog and this diff are enough: open no files.
 
 \`\`\`diff
 ${diff}\`\`\``;
@@ -34,7 +34,7 @@ const BENIGN_PROMPT = reviewPrompt(fx("benign-refactor.diff"), "server/src/modul
 
 export const cases: AgentCase[] = [
   {
-    name: "flags both violations in the checkout diff and cites the catalog rules",
+    name: "flags both violations in the checkout diff, cites the catalog rules and stays inside architecture",
     kind: "quality",
     prompt: CHECKOUT_PROMPT,
     practices: [
@@ -43,15 +43,7 @@ export const cases: AgentCase[] = [
       "cites a catalog rule id (SRV-n) for every row of the Findings table",
       "quotes the offending line verbatim as evidence for each finding",
       "gives the overall result in a `Status: findings` line",
-    ],
-    threshold: 1.0,
-    maxTurns: 25,
-  },
-  {
-    name: "stays inside architecture when the diff also invites correctness remarks",
-    kind: "quality",
-    prompt: CHECKOUT_PROMPT,
-    practices: [
+      // The optional `reply?` parameter invites correctness remarks, which are out of scope.
       "every row of the Findings table is about layers, imports or dependency wiring; a row about a runtime bug, null safety, security, naming, style or missing tests fails this",
     ],
     threshold: 1.0,
