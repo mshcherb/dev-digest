@@ -153,6 +153,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** a universal statement is vacuously true; the earlier baseline had comments only because it saw the skill description.
 **Do instead:** word the grader as "the file has X, and each X ..." and include a file without any X in the judge's negative control.
 
+### 2026-12-16 — `eval:delta` prints n/a for series taken in another checkout path
+**Where:** `evals/src/records/record.ts:45` (`nodeid`), `evals/src/delta.ts:85`
+**Symptom:** a side session may not write `.claude/`, so the changed agent was measured in a scratch copy; `pnpm eval:delta v1 v2` then listed every practice twice with `n/a`.
+**Cause:** `nodeid` starts with the absolute test path, and delta matches tests by it.
+**Do instead:** replace the copy's root with the repository root in `evals/results/repeat-<label>.json` (`sed`) before `eval:delta`.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
@@ -167,6 +173,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** an implementer's `Bash` call writing a test file or editing docs via heredoc/python was refused with "migrating or seeding the development database is not allowed", although it ran nothing against the DB.
 **Cause:** the hook scans the words of the whole command string, including heredoc bodies and python snippets, not only the program being run.
 **Do instead:** create or edit files that mention `db:seed` with the Write/Edit tools, not through a Bash heredoc or `python3 -`; keep Bash for commands that run.
+
+### 2026-12-16 — eval cases imported from the course test another harness
+**Where:** `evals/agents/architecture-reviewer/architecture-reviewer.cases.ts:35` (`cases`), `evals/workflow/review-workflow.cases.ts:29` (`expectFilesRead`)
+**Symptom:** the first CI run was red although the agents behaved well: the cases wanted rule ids, severities and a PASS/FAIL gate our `architecture-reviewer` does not have, and docs such as `server/docs/api-contracts.md` that do not exist here. After a first fix one workflow case still failed in CI: its prompt asked for API conventions, the check wanted `server/insights.md`.
+**Cause:** the cases came with the `evals/` package and were never run here; the first fix was checked with a single run.
+**Do instead:** before trusting a case, compare each practice with the agent's report format and each expected file with the repository, check that the prompt asks for that file's subject, and run the case 5 times.
 
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->
