@@ -1,0 +1,184 @@
+# Harness evals — skills, agents and the Claude Code workflow (evals/).
+# Only the evals of artifacts changed in the PR run; the full suite is never run here, it costs tokens.
+#   skills, agents  fail the PR
+#   workflow        report only (continue-on-error): model routing is too unstable to block on
+# Models run through OpenRouter with the repository secret OPENROUTER_API_KEY. GitHub does not pass it
+# to pull requests from forks, so their evals fail with a clear message instead of running.
+# Do not switch the trigger to pull_request_target: it would hand the key to code from forks.
+name: evals
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - 'CLAUDE.md'
+      - 'evals/**'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Run the evals of what changed since this branch
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      run_workflow: ${{ steps.detect.outputs.run_workflow }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Detect changed skills and agents
+        id: detect
+        shell: bash
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # HEAD is the merge commit of the PR, its first parent is the base branch.
+            base='HEAD^1'
+          else
+            git rev-parse --verify --quiet "origin/$BASE^{commit}" > /dev/null \
+              || { echo "::error::Branch not found: $BASE"; exit 1; }
+            base="$(git merge-base "origin/$BASE" HEAD)"
+          fi
+          CHANGED_FILES="$(git diff --name-only --no-renames "$base" HEAD)"
+          export CHANGED_FILES
+          node evals/scripts/ci-detect.mjs
+
+  skills:
+    name: skills
+    needs: changes
+    if: needs.changes.outputs.skills != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run the evals of changed skills
+        env:
+          EVAL_BACKEND: openrouter
+          EVAL_MODEL: deepseek/deepseek-chat
+          EVAL_JUDGE_MODEL: deepseek/deepseek-chat
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NAMES: ${{ needs.changes.outputs.skills }}
+        run: |
+          [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::The OPENROUTER_API_KEY secret is not available"; exit 1; }
+          mapfile -t targets < <(jq -r '.[] | "skills/\(.)/"' <<< "$NAMES")
+          # Without a filter vitest would run the whole paid suite.
+          [ "${#targets[@]}" -gt 0 ] || { echo "::error::No eval targets"; exit 1; }
+          pnpm exec vitest run "${targets[@]}"
+
+  agents:
+    name: agents
+    needs: changes
+    if: needs.changes.outputs.agents != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run the evals of changed agents
+        env:
+          EVAL_BACKEND: openrouter
+          EVAL_MODEL: anthropic/claude-haiku-4.5
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NAMES: ${{ needs.changes.outputs.agents }}
+        run: |
+          [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::The OPENROUTER_API_KEY secret is not available"; exit 1; }
+          mapfile -t targets < <(jq -r '.[] | "agents/\(.)/"' <<< "$NAMES")
+          # Without a filter vitest would run the whole paid suite.
+          [ "${#targets[@]}" -gt 0 ] || { echo "::error::No eval targets"; exit 1; }
+          pnpm exec vitest run "${targets[@]}"
+
+  workflow:
+    name: workflow (report only)
+    needs: changes
+    if: needs.changes.outputs.run_workflow == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run the workflow evals
+        env:
+          EVAL_BACKEND: openrouter
+          EVAL_MODEL: anthropic/claude-haiku-4.5
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::The OPENROUTER_API_KEY secret is not available"; exit 1; }
+          pnpm eval:workflow

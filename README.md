@@ -157,6 +157,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | reviewer-core (engine) | `reviewer-core.yml` | no |
 | mcp-server (unit, no network) | `mcp-server.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
+| harness evals (changed skills and agents, OpenRouter) | `evals.yml` | no |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
 Postgres); everything else is hermetic. The browser e2e flows live in

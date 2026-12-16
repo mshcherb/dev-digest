@@ -32,6 +32,7 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
 | mcp-server | `mcp-server/` | unit (fetch double, no network) | vitest | `mcp-server.yml` | no |
+| harness evals | `evals/` | LLM evals of changed skills and agents (blocking), Claude Code workflow (report only) | vitest + OpenRouter | `evals.yml` | no |
 
 ## What each suite covers
 
