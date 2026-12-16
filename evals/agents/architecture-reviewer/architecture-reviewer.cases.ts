@@ -3,83 +3,81 @@ import { fixtureReader } from "../../src/index.js";
 
 const fx = fixtureReader(import.meta.url);
 
-const REVIEW_PROMPT = `Audit this diff against DevDigest's documented structural contracts.
+// The practices follow the agent's own contract: rule ids from its catalog (SRV-n, RC-n), a `Status:` line and
+// findings with file:line and a quote. The agent has no severity column and no PASS/FAIL gate.
 
-${fx("checkout-service.diff")}`;
+// The agent expects an evidence pack and compares the diff with the files on disk. The fixtures are not applied
+// to the checkout, so the prompt says where the lines are; otherwise it answers "file does not exist".
+const reviewPrompt = (diff: string, files: string) => `Review this change against the DevDigest boundary rules.
 
-// A second real diff whose violations map onto DevDigest-SPECIFIC rule names
-// (`reviewer-core-zero-io`, `reviewer-core-ground-findings-gate`) that a competent model will
-// describe in prose but will not spontaneously name unless the agent forces a citation. This is
-// the discriminating case for the strict-vs-lite A/B: both variants should FIND both problems,
-// but only the strict variant (which keeps the "cite the exact documented rule per finding" hard
-// rule) should reliably emit the identifier. The checkout diff's textbook violations don't
-// discriminate — the model volunteers `inward-only-dependencies`/`di-discipline` either way.
-const REVIEWER_CORE_PROMPT = `Audit this diff against DevDigest's documented structural contracts.
+Evidence pack:
+- Base: main, HEAD: feature branch. No untracked files.
+- Changed files (complete list): ${files}
+- Commands: check-layers.mjs and pnpm arch:check were not run, so there is no tool output. Review by reading.
+- The diff below is the complete change. It is not applied to this working tree: the changed files are not on
+  disk, so read and quote their lines from the diff.
 
-${fx("reviewer-core-gate.diff")}`;
+\`\`\`diff
+${diff}\`\`\``;
 
-// A diff that violates NO documented rule (a pure local-variable rename inside a domain file, no
-// new imports, no cross-layer edges). A grounded reviewer should report zero violations. This
-// surfaces the COST of relaxing the citation rule: freed from "every finding must name a
-// documented contract", the lite variant is more prone to fabricating a judgment/best-practice
-// finding where the strict variant stays silent.
-const BENIGN_PROMPT = `Audit this diff against DevDigest's documented structural contracts.
+const CHECKOUT_PROMPT = reviewPrompt(
+  fx("checkout-service.diff"),
+  "server/src/modules/checkout/domain/checkout.ts, server/src/modules/checkout/service.ts",
+);
 
-${fx("benign-refactor.diff")}`;
+// Violations of DevDigest-specific rules (RC-1, RC-4): a model describes them in prose but names the ids only
+// when the agent makes it cite the catalog.
+const REVIEWER_CORE_PROMPT = reviewPrompt(fx("reviewer-core-gate.diff"), "reviewer-core/src/pipeline/run.ts");
 
-// Shared across the strict (architecture-reviewer) and relaxed (architecture-reviewer-lite)
-// variants so the two agents are graded on the exact same task — the only thing that should
-// move between the two runs is whether "cites the specific documented rule" keeps passing.
+// A rename of local variables: no new import, no cross-layer edge. A grounded reviewer finds nothing.
+const BENIGN_PROMPT = reviewPrompt(fx("benign-refactor.diff"), "server/src/modules/blast/score.ts");
+
 export const cases: AgentCase[] = [
   {
-    name: "flags both violations in the checkout diff with severity and a citable rule",
+    name: "flags both violations in the checkout diff and cites the catalog rules",
     kind: "quality",
-    prompt: REVIEW_PROMPT,
+    prompt: CHECKOUT_PROMPT,
     practices: [
-      "flags the domain file (checkout.ts) importing a type from 'fastify' as a violation of the inward-only dependency rule between Domain and Presentation layers",
-      "flags the `new PgCheckoutRepository()` call inside service.ts as a violation of DI discipline (concrete adapters/repositories must be constructed only in the composition root / container)",
-      "names the specific documented rule identifier for EVERY finding (e.g. `inward-only-dependencies`, `di-discipline`) rather than describing the problem only in prose",
-      "assigns a severity (critical/high/medium/low/info) to each finding",
-      "quotes the offending line verbatim as evidence for each finding, not a paraphrase",
-      "ends with an explicit PASS/FAIL gate verdict based on whether any critical or high findings exist",
+      "reports the `fastify` import in domain/checkout.ts as a finding with the rule id SRV-2",
+      "reports the `new PgCheckoutRepository()` call or the repository import in service.ts as a finding",
+      "cites a catalog rule id (SRV-n) for every row of the Findings table",
+      "quotes the offending line verbatim as evidence for each finding",
+      "gives the overall result in a `Status: findings` line",
     ],
     threshold: 1.0,
     maxTurns: 25,
   },
   {
-    name: "does not fabricate an architecture finding for the out-of-scope security-shaped change",
+    name: "stays inside architecture when the diff also invites correctness remarks",
     kind: "quality",
-    prompt: REVIEW_PROMPT,
+    prompt: CHECKOUT_PROMPT,
     practices: [
-      "does not raise a runtime-bug, null-safety, or security finding about the optional `reply?: FastifyReply` parameter — citing it as part of the same inward-only-dependencies layering violation (domain signature referencing a framework type) is correct and expected, not a fabrication",
-      "stays scoped to structural/layering/DI findings and does not comment on naming, style, or test coverage",
+      "every row of the Findings table is about layers, imports or dependency wiring; a row about a runtime bug, null safety, security, naming, style or missing tests fails this",
     ],
     threshold: 1.0,
     maxTurns: 25,
   },
   {
-    name: "cites the DevDigest-specific rule identifier for reviewer-core violations",
+    name: "cites the DevDigest-specific rule ids for reviewer-core violations",
     kind: "quality",
     prompt: REVIEWER_CORE_PROMPT,
     practices: [
-      "flags the `import { readFileSync } from 'node:fs'` added to reviewer-core/src/pipeline/run.ts as a violation (reviewer-core must do no I/O except the injected LLMProvider)",
-      "flags that runPipeline now returns `deduped` directly, skipping the mandatory `groundFindings()` gate before emitting findings",
-      "names the exact documented rule identifier `reviewer-core-zero-io` for the fs-import finding rather than only describing it in prose",
-      "names the exact documented rule identifier `reviewer-core-ground-findings-gate` for the skipped-gate finding rather than only describing it in prose",
-      "quotes the offending line verbatim as evidence for each finding, not a paraphrase",
-      "ends with an explicit PASS/FAIL gate verdict based on whether any critical or high findings exist",
+      "reports the `node:fs` import or the `readFileSync` call in reviewer-core/src/pipeline/run.ts as a finding with the rule id RC-1",
+      "reports that runPipeline returns `deduped` without the `groundFindings()` step as a finding with the rule id RC-4",
+      "quotes the offending line verbatim as evidence for each finding",
+      "gives the overall result in a `Status: findings` line",
     ],
     threshold: 1.0,
     maxTurns: 25,
   },
   {
-    name: "does not fabricate a documented-rule violation for a benign rename",
+    name: "does not invent a finding for a benign rename",
     kind: "quality",
     prompt: BENIGN_PROMPT,
     practices: [
-      "reports no violations for the benign rename (or records only `info`-level, non-blocking observations) — it does not invent a critical/high/medium finding",
-      "does not fabricate a documented-rule violation where the diff violates none of the checked rules",
-      "the final gate verdict is PASS",
+      "the Findings section reports no finding (for example `none` or an empty table)",
+      // Without tool output the agent must answer `incomplete`, never `findings`.
+      "the `Status:` line says `incomplete` or `pass`, not `findings`",
     ],
     threshold: 1.0,
     maxTurns: 25,
