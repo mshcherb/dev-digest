@@ -25,7 +25,9 @@ gets a frozen clock. A test never depends on the real time or on real waiting.
 - Build every other date in the test from that same constant, never from `new Date()` at test time.
 - Move time with `vi.advanceTimersByTime(ms)` / `await vi.advanceTimersByTimeAsync(ms)`, never with a real
   `setTimeout` or `sleep`.
-- Test both sides of every time boundary: just before, exactly at, and just after it.
+- Test both sides of every time boundary: just before, exactly at, and just after it. First list every limit
+  the code compares with (each `<`, `<=`, `>`, `>=`), then write for each one at least a test at `limit - 1` ms
+  and a test exactly at `limit`. A value from the middle of a range proves no boundary.
 
 ```ts
 // BAD: depends on today's date and on the machine's time zone
@@ -48,7 +50,8 @@ is undone even when the test fails halfway.
 - Fake timers: `vi.useRealTimers()` in `afterEach`, in every file that calls `vi.useFakeTimers()`.
 - Spies and mocks: `vi.restoreAllMocks()` in `afterEach` (also undoes `vi.spyOn`).
 - Globals and env: `vi.stubGlobal` / `vi.stubEnv`, undone with `vi.unstubAllGlobals()` /
-  `vi.unstubAllEnvs()`; never assign `process.env.X` or `globalThis.fetch` by hand.
+  `vi.unstubAllEnvs()`; never assign `process.env.X` or `globalThis.fetch` by hand. `vi.restoreAllMocks()` does
+  not undo `vi.stubGlobal`: a file that stubs a global always calls `vi.unstubAllGlobals()` in `afterEach`.
 - Resources: an app built with `buildApp(...)` is closed with `await app.close()`; temporary files and
   directories are removed.
 - Create fresh fixtures and fakes in `beforeEach` or inside the test; never share a mutable object between
@@ -141,6 +144,8 @@ assertion proves, not a paraphrase of the code.
 - Each assertion has its own comment, also when several `expect`s follow each other: a reader must see what
   each one proves, and a shared comment hides that. If two `expect`s would get the same comment, merge them
   into one assertion (for example `toEqual` on an object).
+- This holds for every `expect` in the file, the last test as well as the first, and for one-line tests and
+  `expect(() => …).toThrow(…)` too. A test name does not replace the comment.
 - When the test name carries a requirement id (`AC-03: …`), the comments explain the individual checks
   inside it.
 
@@ -152,6 +157,18 @@ it('treats a token issued exactly 30 days ago as valid', () => {
 });
 ```
 
+```ts
+// BAD: the second and third expect have no comment of their own
+// the open PR is returned
+expect(prs).toHaveLength(1);
+expect(prs[0].number).toBe(2);
+expect(prs[0].author).toBe('ghost');
+
+// GOOD: one assertion, one comment
+// the open PR is returned, and a deleted author is shown as ghost
+expect(prs).toEqual([{ number: 2, author: 'ghost' }]);
+```
+
 ## Checklist before you finish a test file
 
 1. Time is frozen with `vi.useFakeTimers()` + `vi.setSystemTime(<literal ISO date>)` wherever the code reads
@@ -160,4 +177,6 @@ it('treats a token issued exactly 30 days ago as valid', () => {
 3. Only I/O boundaries are replaced; the unit under test runs for real.
 4. Every LLM call goes through `MockLLMProvider` (or an equivalent fake), never a real model.
 5. No `toMatchSnapshot` / `toMatchInlineSnapshot` on dynamic output; exact or shape assertions instead.
-6. Every `expect` has a comment with the expected behaviour directly above it.
+6. Every limit in the code has a test just below it and a test exactly at it.
+7. Every `expect` has a comment with the expected behaviour directly above it. Go through the file once more and
+   check the line above each `expect`.
