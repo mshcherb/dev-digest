@@ -104,6 +104,17 @@ jobs:
           [ "${#targets[@]}" -gt 0 ] || { echo "::error::No eval targets"; exit 1; }
           pnpm exec vitest run "${targets[@]}"
 
+      # Full model answers of a failed run: the log shows only their first line. Skills run without tools,
+      # so an answer cannot contain the key.
+      - name: Keep the model answers
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-eval-results
+          path: evals/results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   agents:
     name: agents
     needs: changes
