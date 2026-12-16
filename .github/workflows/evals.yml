@@ -2,6 +2,8 @@
 # Only the evals of artifacts changed in the PR run; the full suite is never run here, it costs tokens.
 #   skills, agents  fail the PR
 #   workflow        report only (continue-on-error): model routing is too unstable to block on
+# Cost: a job that passed is not run again in the same PR until one of its inputs changes (the .passed cache),
+# so a push that touches something else costs nothing. A manual run ignores the cache.
 # Models run through OpenRouter with the repository secret OPENROUTER_API_KEY. GitHub does not pass it
 # to pull requests from forks, so their evals fail with a clear message instead of running.
 # Do not switch the trigger to pull_request_target: it would hand the key to code from forks.
@@ -78,19 +80,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Look for an earlier pass with the same inputs
+        id: passed
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: evals/.passed
+          key: evals-skills-${{ join(fromJSON(needs.changes.outputs.skills), '-') }}-${{ hashFiles('.github/workflows/evals.yml', 'evals/pnpm-lock.yaml', 'evals/src/**', '.claude/skills/**', 'evals/skills/**') }}
+
       - uses: pnpm/action-setup@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           version: 10
 
       - uses: actions/setup-node@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: evals/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+        if: steps.passed.outputs.cache-hit != 'true'
 
       - name: Run the evals of changed skills
+        if: steps.passed.outputs.cache-hit != 'true'
         env:
           EVAL_BACKEND: openrouter
           EVAL_MODEL: deepseek/deepseek-chat
@@ -103,6 +117,7 @@ jobs:
           # Without a filter vitest would run the whole paid suite.
           [ "${#targets[@]}" -gt 0 ] || { echo "::error::No eval targets"; exit 1; }
           pnpm exec vitest run "${targets[@]}"
+          touch .passed
 
       # Full model answers of a failed run: the log shows only their first line. Skills run without tools,
       # so an answer cannot contain the key.
@@ -130,23 +145,36 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Look for an earlier pass with the same inputs
+        id: passed
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: evals/.passed
+          key: evals-agents-${{ join(fromJSON(needs.changes.outputs.agents), '-') }}-${{ hashFiles('.github/workflows/evals.yml', 'evals/pnpm-lock.yaml', 'evals/src/**', '.claude/agents/**', 'evals/agents/**') }}
+
       - uses: pnpm/action-setup@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           version: 10
 
       - uses: actions/setup-node@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: evals/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+        if: steps.passed.outputs.cache-hit != 'true'
 
       - name: Run the evals of changed agents
+        if: steps.passed.outputs.cache-hit != 'true'
         env:
           EVAL_BACKEND: openrouter
           EVAL_MODEL: anthropic/claude-haiku-4.5
-          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          # The judge only compares text with a list; DeepSeek costs a fraction of Haiku.
+          EVAL_JUDGE_MODEL: deepseek/deepseek-chat
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           NAMES: ${{ needs.changes.outputs.agents }}
         run: |
@@ -155,6 +183,7 @@ jobs:
           # Without a filter vitest would run the whole paid suite.
           [ "${#targets[@]}" -gt 0 ] || { echo "::error::No eval targets"; exit 1; }
           pnpm exec vitest run "${targets[@]}"
+          touch .passed
 
   workflow:
     name: workflow (report only)
@@ -172,24 +201,38 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Look for an earlier pass with the same inputs
+        id: passed
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: evals/.passed
+          key: evals-workflow-${{ hashFiles('.github/workflows/evals.yml', 'evals/pnpm-lock.yaml', 'evals/src/**', 'CLAUDE.md', '*/CLAUDE.md', '.claude/settings.json', '.claude/agents/**', '.claude/skills/*/SKILL.md', 'evals/workflow/**') }}
+
       - uses: pnpm/action-setup@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           version: 10
 
       - uses: actions/setup-node@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: evals/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+        if: steps.passed.outputs.cache-hit != 'true'
 
       - name: Run the workflow evals
+        if: steps.passed.outputs.cache-hit != 'true'
         env:
           EVAL_BACKEND: openrouter
           EVAL_MODEL: anthropic/claude-haiku-4.5
-          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          # Agents declare `model: sonnet`; a nested run must not use it here.
+          CLAUDE_CODE_SUBAGENT_MODEL: anthropic/claude-haiku-4.5
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::The OPENROUTER_API_KEY secret is not available"; exit 1; }
           pnpm eval:workflow
+          touch .passed
