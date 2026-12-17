@@ -189,3 +189,108 @@ export type CaseReviewResult =
 export interface CaseReviewEngine {
   review(config: EngineConfig, evalCase: EngineCase, sessionId: string, signal: AbortSignal): Promise<CaseReviewResult>;
 }
+
+// ---- Runs (step 12) ----
+
+export type RunScope = 'full' | 'single';
+
+/** One enabled linked skill as a review sends it: `text` is the rendered block (`formatSkillBlock`). */
+export interface RunSkill {
+  id: string;
+  name: string;
+  version: number;
+  order: number;
+  text: string;
+}
+
+/** A case frozen into a run: a full copy of what the case was when the run started. */
+export interface RunCaseSnapshot {
+  caseId: string;
+  /** 0-based, the order the run reports the cases in. */
+  position: number;
+  name: string;
+  kind: EvalCase['kind'];
+  contentHash: string;
+  prNumber: number | null;
+  prTitle: string;
+  prAuthor: string | null;
+  prBody: string | null;
+  diff: string;
+  expectations: Expectation[];
+}
+
+/** The agent as it was read for the run. */
+export interface RunAgent {
+  id: string;
+  name: string;
+  version: number;
+  provider: ProviderName;
+  model: string;
+  systemPrompt: string;
+  strategy: EngineConfig['strategy'];
+}
+
+/** What one consistent read gives: the agent, its enabled skills in prompt order, and the cases of the request. */
+export interface RunSnapshotRead {
+  agent: RunAgent;
+  skills: RunSkill[];
+  /** The named case in any state, or every confirmed case of the agent, in stable order. */
+  cases: EvalCase[];
+}
+
+/** One read model over agents, skills and cases in one transaction (AC-26). Every part comes from the same moment. */
+export interface RunSnapshotReader {
+  /** Null when the agent is not in the workspace, or the named case is not one of the agent's cases. */
+  read(workspaceId: string, agentId: string, caseId?: string): Promise<RunSnapshotRead | null>;
+}
+
+/** The run row to store, before it has an id. It starts `running`. */
+export interface NewEvalRun {
+  agentId: string;
+  agentName: string;
+  agentVersion: number;
+  scope: RunScope;
+  provider: ProviderName;
+  model: string;
+  strategy: EngineConfig['strategy'];
+  systemPrompt: string;
+  skills: RunSkill[];
+  fingerprint: string;
+  datasetVersion: string;
+  caseCount: number;
+  startedAt: Date;
+}
+
+/** The stored snapshot, as the runner gets it. The run's own counters are not part of it. */
+export interface EvalRunSnapshot {
+  runId: string;
+  workspaceId: string;
+  agentId: string;
+  scope: RunScope;
+  startedAt: Date;
+  config: EngineConfig;
+  /** The skills with their ids, names and versions, as stored. */
+  skills: RunSkill[];
+  cases: RunCaseSnapshot[];
+}
+
+/** Thrown by `EvalRunRepository.create` when the agent already has a `running` run (the partial unique index). */
+export class RunningRunConflict extends Error {
+  constructor() {
+    super('A run of this agent is already running');
+    this.name = 'RunningRunConflict';
+  }
+}
+
+/** Every method is scoped by workspace. */
+export interface EvalRunRepository {
+  /** Stores the run (`running`) and one `pending` result per case in one transaction; returns the run id. Throws `RunningRunConflict`. */
+  create(workspaceId: string, run: NewEvalRun, results: RunCaseSnapshot[]): Promise<string>;
+  /** The `running` run of the agent, or null. */
+  findRunning(workspaceId: string, agentId: string): Promise<{ id: string } | null>;
+}
+
+/** Starts the stored snapshot in the background. The returned promise is never awaited by the start use case. */
+export interface RunLauncher {
+  launch(snapshot: EvalRunSnapshot): Promise<void>;
+}

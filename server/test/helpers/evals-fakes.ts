@@ -6,11 +6,21 @@ import type {
   EvalCaseRepository,
   FindingSource,
   FindingView,
+  EvalRunRepository,
+  EvalRunSnapshot,
+  ModelKeys,
   NewEvalCase,
+  NewEvalRun,
   PrCaseLink,
+  ProviderName,
   ReviewDiffSource,
+  RunCaseSnapshot,
+  RunLauncher,
+  RunSnapshotRead,
+  RunSnapshotReader,
 } from '../../src/modules/evals/application/ports.js';
-import { caseExists } from '../../src/modules/evals/domain/errors.js';
+import { RunningRunConflict } from '../../src/modules/evals/application/ports.js';
+import { caseExists, providerKeyMissing } from '../../src/modules/evals/domain/errors.js';
 import type { CaseState, DiffSource, EvalCase } from '../../src/modules/evals/domain/case.js';
 
 export const NOW = new Date('2026-12-17T10:00:00.000Z');
@@ -152,5 +162,103 @@ export class InMemoryCaseRepository implements EvalCaseRepository {
     return [...this.cases.values()]
       .filter((c) => c.provenance?.repo === repoFullName && c.provenance.prNumber === prNumber)
       .map((c) => ({ findingId: c.provenance!.findingId, caseId: c.id, agentId: c.agentId }));
+  }
+}
+
+// ---- Runs (step 12) ----
+
+export function evalCase(patch: Partial<EvalCase> = {}): EvalCase {
+  return {
+    id: 'case-1',
+    agentId: 'agent-1',
+    name: 'Case one',
+    kind: 'must_find',
+    state: 'confirmed',
+    note: null,
+    prNumber: 42,
+    prTitle: 'Add a',
+    prAuthor: 'ann',
+    prBody: 'Body text',
+    diff: section('a.ts'),
+    expectations: [{ file: 'a.ts', startLine: 2, endLine: 2, severity: null, category: null, title: null }],
+    provenance: null,
+    contentHash: 'hash-1',
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...patch,
+  };
+}
+
+export function runRead(patch: Partial<RunSnapshotRead> = {}): RunSnapshotRead {
+  return {
+    agent: {
+      id: 'agent-1',
+      name: 'Security agent',
+      version: 3,
+      provider: 'openai',
+      model: 'gpt-x',
+      systemPrompt: 'You review.',
+      strategy: 'single-pass',
+    },
+    skills: [{ id: 'sk-1', name: 'Auth', version: 2, order: 0, text: '### Auth (rule)\n\nCheck auth.' }],
+    cases: [evalCase()],
+    ...patch,
+  };
+}
+
+export class FakeRunSnapshotReader implements RunSnapshotReader {
+  calls: { workspaceId: string; agentId: string; caseId?: string }[] = [];
+  constructor(public result: RunSnapshotRead | null = runRead()) {}
+  async read(workspaceId: string, agentId: string, caseId?: string) {
+    this.calls.push({ workspaceId, agentId, caseId });
+    return this.result;
+  }
+}
+
+export class FakeModelKeys implements Pick<ModelKeys, 'ensureConfigured'> {
+  checked: string[] = [];
+  constructor(public missing: string[] = []) {}
+  async ensureConfigured(provider: ProviderName) {
+    this.checked.push(provider);
+    if (this.missing.includes(provider)) throw providerKeyMissing(provider);
+  }
+}
+
+export class InMemoryRunRepository implements EvalRunRepository {
+  created: { workspaceId: string; run: NewEvalRun; results: RunCaseSnapshot[] }[] = [];
+  /** Running run per agent id. */
+  running = new Map<string, string>();
+  /** Scripted `create` outcomes, consumed first; `conflict` throws, then `onConflict` may end the running run. */
+  script: ('conflict' | 'ok')[] = [];
+  onConflict: (() => void) | null = null;
+  findRunningCalls = 0;
+  private seq = 0;
+
+  async create(workspaceId: string, run: NewEvalRun, results: RunCaseSnapshot[]) {
+    const step = this.script.shift() ?? (this.running.has(run.agentId) ? 'conflict' : 'ok');
+    if (step === 'conflict') {
+      this.onConflict?.();
+      throw new RunningRunConflict();
+    }
+    const id = `run-${++this.seq}`;
+    this.created.push({ workspaceId, run, results });
+    this.running.set(run.agentId, id);
+    return id;
+  }
+
+  async findRunning(_w: string, agentId: string) {
+    this.findRunningCalls++;
+    const id = this.running.get(agentId);
+    return id ? { id } : null;
+  }
+}
+
+export class FakeRunLauncher implements RunLauncher {
+  launched: EvalRunSnapshot[] = [];
+  /** What `launch` returns; a never-settling promise models a held run. */
+  behaviour: () => Promise<void> = () => new Promise<void>(() => {});
+  async launch(snapshot: EvalRunSnapshot): Promise<void> {
+    this.launched.push(snapshot);
+    return this.behaviour();
   }
 }
