@@ -30,6 +30,8 @@ export interface RecordData {
   result: Result;
   verdict?: Verdict;
   grounded?: number;
+  /** Results of the case's code checks; recorded as practices, so repeat/delta show them too. */
+  checks?: Verdict["results"];
   threshold?: number;
   extra?: Record<string, unknown>;
 }
@@ -40,14 +42,14 @@ export interface RecordData {
  * from being silently empty.
  */
 export function record(label: string, data: RecordData): void {
-  const { result, verdict, grounded, threshold, extra } = data;
+  const { result, verdict, grounded, checks = [], threshold, extra } = data;
   const state = expect.getState();
   const nodeid = `${state.testPath ?? "?"} > ${state.currentTestName ?? label}`;
 
-  // outcome: grounding gate failure short-circuits to false; else the judge threshold; else
+  // outcome: a failed code check or grounding gate failure short-circuits to false; else the judge threshold; else
   // "did the run itself succeed" (workflow tests have neither grounding nor a judge verdict).
   const outcome =
-    grounded !== undefined && grounded < 1
+    checks.some((c) => !c.passed) || (grounded !== undefined && grounded < 1)
       ? false
       : verdict && threshold !== undefined
         ? verdict.score >= threshold
@@ -69,7 +71,7 @@ export function record(label: string, data: RecordData): void {
     outcome,
     score: verdict?.score,
     threshold,
-    practices: verdict?.results ?? [],
+    practices: [...checks, ...(verdict?.results ?? [])],
     grounded,
     num_turns: result.numTurns,
     metrics: result.metrics,

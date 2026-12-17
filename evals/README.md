@@ -368,6 +368,12 @@ export const cases: SkillCase[] = [
 
 `kind`: `quality` (judge) · `grounding` (patternMatch only, must equal 1).
 
+`checks` holds yes/no checks done by code on the answer (`{ name, passed: (output) => boolean }`). All must pass,
+whatever `threshold` says, and a case may have checks only, with no judge call. `outputFiles` and `importsOf`
+(`src/scoring/code-checks.ts`) read the files and imports of an answer that follows `FILE_FORMAT`. They are
+recorded as practices named `[code] …`, so `eval:repeat` and `eval:delta` list them. See
+`skills/onion-architecture/`.
+
 ### Workflow case (`WorkflowCase`)
 
 Trace-asserted, not judged — a discriminated union routed by `kind`. The folder is organized by
