@@ -7,7 +7,7 @@ import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, Modal } from "@devdigest/ui";
-import { DialogPortal } from "@/components/eval-case";
+import { DialogPortal, PendingButton } from "@/components/eval-case";
 import { useStartEvalRun } from "@/lib/hooks/evals";
 import { evalErrorKey, evalErrorValues, missingKeyProvider, runningRunId } from "@/lib/eval-format";
 import { s } from "./styles";
@@ -68,9 +68,9 @@ export function StartRunDialog({ agentId, caseCount, provider, model, onClose, o
               <Button kind="ghost" onClick={onClose}>
                 {t("common.cancel")}
               </Button>
-              <Button kind="primary" loading={start.isPending} disabled={start.isPending} onClick={submit}>
+              <PendingButton kind="primary" pending={start.isPending} onClick={submit}>
                 {start.isPending ? t("runs.start.starting") : t("runs.start.confirm")}
-              </Button>
+              </PendingButton>
             </div>
           </div>
         }

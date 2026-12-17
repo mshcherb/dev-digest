@@ -120,7 +120,8 @@ function ConfigChanges({ cmp, t }: { cmp: AgentEvalComparison; t: T }) {
   }
   const { config } = cmp;
   const fields = (["provider", "model", "strategy"] as const).filter((f) => config[f].changed);
-  if (fields.length === 0 && config.skills.length === 0) {
+  const promptChanged = cmp.prompt_diff.some((l) => l.kind !== "same");
+  if (fields.length === 0 && config.skills.length === 0 && !promptChanged) {
     // Fingerprints differ but nothing listed changed: say so rather than show an empty list.
     return <p style={s.text}>{t("compare.otherChange")}</p>;
   }
@@ -134,6 +135,7 @@ function ConfigChanges({ cmp, t }: { cmp: AgentEvalComparison; t: T }) {
           {t("compare.skill", { name: sk.name })}: {t(evalMessageKey("skillChanges", sk.change))}
         </li>
       ))}
+      {promptChanged && <li>{t("compare.promptChanged")}</li>}
     </ul>
   );
 }

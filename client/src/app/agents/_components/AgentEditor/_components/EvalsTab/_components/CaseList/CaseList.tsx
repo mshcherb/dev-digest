@@ -6,6 +6,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { AgentEvalCaseRow } from "@devdigest/shared";
+import { PendingButton } from "@/components/eval-case";
+import { focusIsLost } from "@/lib/eval-focus";
 import { useConfirmEvalCase } from "@/lib/hooks/evals";
 import { evalErrorKey, evalErrorValues, evalMessageKey } from "@/lib/eval-format";
 import { s } from "./styles";
@@ -20,6 +22,18 @@ export function CaseList({
   const t = useTranslations("eval");
   const confirm = useConfirmEvalCase();
   const failed = confirm.isError ? cases.find((c) => c.id === confirm.variables) : undefined;
+
+  const focusOpenOf = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    const id = focusOpenOf.current;
+    if (!id) return;
+    const row = cases.find((c) => c.id === id);
+    if (!row || row.state === "draft") return;
+    focusOpenOf.current = null;
+    if (focusIsLost()) {
+      document.querySelector<HTMLElement>(`li[data-case-id="${id}"] [data-role=open]`)?.focus();
+    }
+  }, [cases]);
 
   const latestText = (c: AgentEvalCaseRow): string => {
     const latest = c.latest;
@@ -54,19 +68,29 @@ export function CaseList({
               {c.state === "draft" && <span style={s.badge}>{t("tab.draftBadge")}</span>}
               <div style={s.actions}>
                 {c.state === "draft" && (
-                  <Button
+                  <PendingButton
                     kind="secondary"
                     size="sm"
-                    disabled={confirm.isPending}
-                    onClick={() => confirm.mutate(c.id)}
+                    pending={confirming}
+                    disabled={confirm.isPending && !confirming}
+                    onClick={() => {
+                      // The button goes away once the case is confirmed; Open takes its focus then.
+                      focusOpenOf.current = c.id;
+                      confirm.mutate(c.id, {
+                        onError: () => {
+                          focusOpenOf.current = null;
+                        },
+                      });
+                    }}
                     aria-label={t("tab.confirmCase", { name: c.name })}
                   >
                     {confirming ? t("common.confirming") : t("common.confirm")}
-                  </Button>
+                  </PendingButton>
                 )}
                 <Button
                   kind="ghost"
                   size="sm"
+                  data-role="open"
                   onClick={() => onOpen(c.id)}
                   aria-label={t("tab.openCase", { name: c.name })}
                 >

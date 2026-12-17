@@ -33,23 +33,43 @@ export function EvalCaseAction({
   const decided = !!finding.accepted_at || !!finding.dismissed_at;
 
   React.useEffect(() => {
-    if (existing && focusLink.current) {
+    if (existing && focusLink.current && !previewing) {
       focusLink.current = false;
       linkRef.current?.focus();
     }
-  }, [existing]);
+  }, [existing, previewing]);
+
+  // The preview is rendered next to whatever the action row shows, so a refetch of the cases (the
+  // case now exists, the list reloads, the decision changes) never unmounts it: only its own
+  // close, or a saved case, does (AC-16).
+  const preview = previewing ? (
+    <CasePreviewDialog
+      findingId={finding.id}
+      onClose={() => {
+        // The "Turn into" button may be gone by now (a 409 showed the case): the link takes the focus.
+        if (existing) focusLink.current = true;
+        setPreviewing(false);
+      }}
+      onCreated={() => {
+        focusLink.current = true;
+      }}
+    />
+  ) : null;
 
   // A case that exists stays reachable, whatever the finding's decision is now.
   if (existing) {
     return (
-      <Link
-        ref={linkRef}
-        href={`/agents/${existing.agent_id}?tab=evals&case=${existing.case_id}`}
-        style={s.link}
-      >
-        <Icon.ArrowRight size={13} />
-        {t("card.viewCase")}
-      </Link>
+      <>
+        <Link
+          ref={linkRef}
+          href={`/agents/${existing.agent_id}?tab=evals&case=${existing.case_id}`}
+          style={s.link}
+        >
+          <Icon.ArrowRight size={13} />
+          {t("card.viewCase")}
+        </Link>
+        {preview}
+      </>
     );
   }
 
@@ -65,17 +85,20 @@ export function EvalCaseAction({
 
   if (blocked) {
     return (
-      <span style={s.wrap}>
-        <Button kind="ghost" size="sm" icon="Plus" disabled>
-          {t("card.turnInto")}
-        </Button>
-        <span style={s.reason}>{blocked}</span>
-        {decided && agentExists && cases.isError && (
-          <Button kind="ghost" size="sm" onClick={() => void cases.refetch()}>
-            {t("common.retry")}
+      <>
+        <span style={s.wrap}>
+          <Button kind="ghost" size="sm" icon="Plus" disabled>
+            {t("card.turnInto")}
           </Button>
-        )}
-      </span>
+          <span style={s.reason}>{blocked}</span>
+          {decided && agentExists && cases.isError && (
+            <Button kind="ghost" size="sm" onClick={() => void cases.refetch()}>
+              {t("common.retry")}
+            </Button>
+          )}
+        </span>
+        {preview}
+      </>
     );
   }
 
@@ -84,15 +107,7 @@ export function EvalCaseAction({
       <Button kind="ghost" size="sm" icon="Plus" onClick={() => setPreviewing(true)}>
         {t("card.turnInto")}
       </Button>
-      {previewing && (
-        <CasePreviewDialog
-          findingId={finding.id}
-          onClose={() => setPreviewing(false)}
-          onCreated={() => {
-            focusLink.current = true;
-          }}
-        />
-      )}
+      {preview}
     </>
   );
 }

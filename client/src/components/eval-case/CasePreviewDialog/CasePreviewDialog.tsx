@@ -9,7 +9,7 @@ import { Button, Modal } from "@devdigest/ui";
 import type { AgentEvalCase, AgentEvalExpectation } from "@devdigest/shared";
 import { useCreateEvalCase, useEvalCasePreview } from "@/lib/hooks/evals";
 import { evalMessageKey, existingCaseId, expectationError } from "@/lib/eval-format";
-import { DialogPortal, ErrorLine } from "../dialog";
+import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
 import { EVAL_NAME_MAX } from "../helpers";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
@@ -40,9 +40,9 @@ export function CasePreviewDialog({
   const current: Edits | null = edits ?? (data ? { name: data.name, expectations: [data.expectation] } : null);
 
   const trimmed = current?.name.trim() ?? "";
-  const canSave = current != null && trimmed !== "" && !create.isPending;
+  const canSave = current != null && trimmed !== "";
   const save = () => {
-    if (!current || !canSave) return;
+    if (!current || !canSave || create.isPending) return;
     create.mutate(
       { name: trimmed, expectations: current.expectations },
       {
@@ -69,15 +69,15 @@ export function CasePreviewDialog({
           <div style={s.footer}>
             {saveError && !rejected && <ErrorLine error={saveError} />}
             {existing && data && (
-              <Link href={`/agents/${data.agent.id}?tab=evals&case=${existing}`}>{t("preview.openExisting")}</Link>
+              <Link href={`/agents/${data.agent.id}?tab=evals&case=${existing}`} style={s.link}>{t("preview.openExisting")}</Link>
             )}
             <div style={s.buttons}>
               <Button kind="ghost" onClick={onClose}>
                 {t("common.cancel")}
               </Button>
-              <Button kind="primary" disabled={!canSave} loading={create.isPending} onClick={save}>
+              <PendingButton kind="primary" disabled={!canSave} pending={create.isPending} onClick={save}>
                 {create.isPending ? t("preview.creating") : t("preview.create")}
-              </Button>
+              </PendingButton>
             </div>
           </div>
         }

@@ -13,6 +13,7 @@ import type { Agent } from "@devdigest/shared";
 import { CaseDialog } from "@/components/eval-case";
 import { CompareDialog, isUsableRun, selectComparable } from "@/components/eval-compare";
 import { EvalState, RunTable, StartRunDialog } from "@/components/eval-runs";
+import { focusIsLost } from "@/lib/eval-focus";
 import { useAgentEvalCases, useAgentEvalRuns } from "@/lib/hooks/evals";
 import { CaseList } from "./_components/CaseList";
 import { s } from "./styles";
@@ -29,6 +30,18 @@ export function EvalsTab({ agent }: { agent: Agent }) {
   const [picked, setPicked] = React.useState<string[]>([]);
 
   const runList = runs.data?.runs;
+  // After a start the dialog closes and "Run all evals" turns disabled (a run is in progress), so
+  // the focus would fall to <body>. The history heading is stable and receives it instead, once the
+  // run list shows the new run.
+  const historyHeading = React.useRef<HTMLHeadingElement>(null);
+  const focusAfterStart = React.useRef(false);
+  const running = runList?.some((r) => r.status === "running") ?? false;
+  React.useEffect(() => {
+    if (starting) focusAfterStart.current = false;
+    if (!focusAfterStart.current || starting || !running) return;
+    focusAfterStart.current = false;
+    if (focusIsLost()) historyHeading.current?.focus();
+  }, [running, starting]);
   // Ids that left the list (a refetch past the newest 50) cannot be compared any more.
   const selected = React.useMemo(
     () => picked.filter((id) => runList?.some((r) => r.id === id)),
@@ -51,7 +64,6 @@ export function EvalsTab({ agent }: { agent: Agent }) {
   const closeCase = () => replaceCase(null);
 
   const confirmed = cases.data?.confirmed ?? 0;
-  const running = runList?.some((r) => r.status === "running") ?? false;
   const runBlocker = running ? t("tab.runInProgress") : confirmed === 0 ? t("tab.noConfirmed") : null;
 
   return (
@@ -84,7 +96,9 @@ export function EvalsTab({ agent }: { agent: Agent }) {
 
       <section style={s.section} aria-label={t("tab.historyHeading")}>
         <div style={s.head}>
-          <h2 style={s.h2}>{t("tab.historyHeading")}</h2>
+          <h2 ref={historyHeading} tabIndex={-1} style={{ ...s.h2, outline: "none" }}>
+            {t("tab.historyHeading")}
+          </h2>
           <span style={s.spacer} />
           <span style={s.hint}>{t(`compare.selection.${comparable.state}`)}</span>
           <Button kind="secondary" size="sm" disabled={comparable.state !== "ready"} onClick={() => setComparing(true)}>
@@ -108,6 +122,9 @@ export function EvalsTab({ agent }: { agent: Agent }) {
           caseCount={confirmed}
           provider={agent.provider}
           model={agent.model}
+          onStarted={() => {
+            focusAfterStart.current = true;
+          }}
           onClose={() => setStarting(false)}
         />
       )}

@@ -87,7 +87,7 @@
     "draftBadge": "Draft",
     "neverRun": "never run",
     "latestPassed": "Passed",
-    "latestFailed": "Failed",
+    "latestFailed": "Not passed",
     "latestError": "Error",
     "expectedGot": "expected {expected}, got {got}",
     "editedSince": "Edited since last result",
@@ -108,7 +108,7 @@
   },
   "runs": {
     "columns": {
-      "started": "Started",
+      "started": "Started / Status",
       "agent": "Agent",
       "status": "Status",
       "version": "Version",
@@ -121,7 +121,8 @@
       "cost": "Cost",
       "duration": "Duration",
       "scope": "Scope",
-      "select": "Select"
+      "select": "Select",
+      "details": "Run details"
     },
     "progress": "{done} of {total} cases done",
     "select": "Select run {name}",
@@ -232,6 +233,7 @@
     },
     "noSharedNext": "Run both on the same confirmed cases, then compare again.",
     "sameConfigurationNote": "Differences on the shared cases are most likely model noise.",
+    "promptChanged": "System prompt: changed (see the diff below)",
     "otherChange": "The configuration differs in a way this view cannot name.",
     "changed": "{field}: {old} → {new}",
     "promptIdentical": "The system prompts are identical.",

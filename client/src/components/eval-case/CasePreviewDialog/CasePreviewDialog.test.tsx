@@ -138,15 +138,36 @@ describe("CasePreviewDialog", () => {
     expect((api.sent("POST", "/findings/f1/eval-case")[1]!.body as { name: string }).name).toBe("Edited");
   });
 
-  it("AC-16: Create case is disabled and labelled while the save is in flight", async () => {
+  it("AC-16: Create case is marked busy and labelled while the save is in flight, and a second click sends nothing", async () => {
+    // `aria-disabled`, not `disabled`: a focused button that becomes disabled loses the focus (AC-93).
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    mockApi({ [GET]: () => ({ body: PREVIEW }), [POST]: async () => (await gate, { status: 201, body: SAVED }) });
+    const api = mockApi({ [GET]: () => ({ body: PREVIEW }), [POST]: async () => (await gate, { status: 201, body: SAVED }) });
     renderWithProviders(<CasePreviewDialog findingId="f1" onClose={() => {}} />);
     await screen.findByDisplayValue("Finding title");
     fireEvent.click(createButton());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Creating…" })).toHaveAttribute("aria-disabled", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Creating…" }));
+    expect(api.sent("POST", "/findings/f1/eval-case")).toHaveLength(1);
     release();
+  });
+
+  it("AC-93: Create case keeps the focus while it saves and after a failed save", async () => {
+    // The button the user pressed stays focused (not disabled) and is still there when the error shows.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    mockApi({ [GET]: () => ({ body: PREVIEW }), [POST]: async () => (await gate, error(500, "internal")) });
+    renderWithProviders(<CasePreviewDialog findingId="f1" onClose={() => {}} />);
+    await screen.findByDisplayValue("Finding title");
+    createButton().focus();
+    fireEvent.click(createButton());
+    await waitFor(() => expect(createButton()).toHaveAccessibleName("Creating…"));
+    expect(createButton()).not.toBeDisabled();
+    expect(createButton()).toHaveFocus();
+    release();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(createButton()).toHaveAccessibleName("Create case");
+    expect(createButton()).toHaveFocus();
   });
 
   it("AC-16: a refetch of the preview does not overwrite what the user edited", async () => {
@@ -201,6 +222,9 @@ describe("CasePreviewDialog", () => {
     const link = await screen.findByRole("link", { name: "View the existing case" });
     expect(link).toHaveAttribute("href", "/agents/ag1?tab=evals&case=case-9");
     expect(screen.getByText("An eval case for this finding already exists.")).toBeInTheDocument();
+    // AC-93: it looks like a link, as the other links of the app do.
+    expect(link.style.textDecoration).toBe("underline");
+    expect(link.style.color).toBe("var(--accent-text)");
   });
 
   it("AC-93: a click or a key inside the dialog does not reach the card behind it, Escape closes it", async () => {

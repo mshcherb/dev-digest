@@ -2,7 +2,7 @@
    and how it turns into a link once a case exists. */
 import { describe, it, expect, afterEach, vi } from "vitest";
 import React from "react";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { AgentEvalCase, AgentEvalCasePreview, FindingRecord } from "@devdigest/shared";
 import { mockApi, renderWithProviders, type ApiReply } from "@/test/render";
 import { FindingCard } from "../FindingCard";
@@ -171,6 +171,65 @@ describe("EvalCaseAction", () => {
     expect(link).toHaveAttribute("href", "/agents/ag1?tab=evals&case=case-1");
     await waitFor(() => expect(link).toHaveFocus());
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("AC-16: a 409 eval_case_exists keeps the preview open with the edit, the error and the link to the case", async () => {
+    // The refetch of the PR cases now lists the case; the card shows the link, the dialog stays.
+    let exists = false;
+    show(finding({ accepted_at: DECIDED }), {
+      routes: {
+        [CASES]: () => ({ body: { cases: exists ? [ENTRY] : [] } }),
+        [CREATE]: () => (
+          (exists = true),
+          { status: 409, body: { error: { code: "eval_case_exists", message: "x", details: { case_id: "case-1" } } } }
+        ),
+      },
+    });
+    await waitFor(() => expect(turnInto()).toBeEnabled());
+    fireEvent.click(turnInto());
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "My edit" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create case/ }));
+    // Both links exist: the card's and the dialog's.
+    await waitFor(() => expect(screen.getAllByRole("link", { name: /View (the existing|eval) case/ })).toHaveLength(2));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("My edit");
+    expect(screen.getByText("An eval case for this finding already exists.")).toBeInTheDocument();
+    // Closing it is the user's act, and the focus goes to the link that replaced the button.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("link", { name: "View eval case" })).toHaveFocus());
+  });
+
+  it("AC-16: the preview stays open when the decision is reset or the cases cannot be read meanwhile", async () => {
+    // Other reasons the action row used to swap its content under an open dialog.
+    let fail = false;
+    const f = finding({ accepted_at: DECIDED });
+    mockApi({
+      [CASES]: () => (fail ? { status: 500, body: { error: { code: "internal", message: "Boom" } } } : noCases()),
+      [PREVIEW_GET]: () => ({ body: PREVIEW }),
+    });
+    let setProps!: (p: { finding: FindingRecord; agentExists: boolean }) => void;
+    function Harness() {
+      const [props, set] = React.useState({ finding: f, agentExists: true });
+      setProps = (p) => act(() => set(p));
+      return <EvalCaseAction {...props} prId="pr1" />;
+    }
+    const view = renderWithProviders(<Harness />);
+    await waitFor(() => expect(turnInto()).toBeEnabled());
+    fireEvent.click(turnInto());
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "My edit" } });
+    setProps({ finding: finding(), agentExists: true });
+    expect(screen.getByText("Accept or dismiss this finding first to turn it into an eval case.")).toBeVisible();
+    setProps({ finding: f, agentExists: false });
+    expect(screen.getByText(/no longer exists/)).toBeVisible();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("My edit");
+    setProps({ finding: f, agentExists: true });
+    fail = true;
+    await act(async () => {
+      await view.client.refetchQueries({ queryKey: ["agent-evals"] });
+    });
+    expect(screen.getByLabelText("Name")).toHaveValue("My edit");
   });
 
   it("AC-01: using the action does not expand or collapse the card", async () => {

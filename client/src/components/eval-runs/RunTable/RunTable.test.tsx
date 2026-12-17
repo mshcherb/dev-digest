@@ -3,7 +3,7 @@ import React from "react";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import { runSummary } from "@/test/eval-run-fixture";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatDateTimeShort } from "@/lib/format";
 import { RunTable } from "./RunTable";
 
 afterEach(cleanup);
@@ -25,10 +25,63 @@ describe("RunTable", () => {
     expect(row.getByText("75%")).toBeInTheDocument();
     expect(row.getByText("1/2")).toBeInTheDocument();
     expect(row.getByText("$0.012")).toBeInTheDocument();
-    for (const name of ["Started", "Status", "Scope", "Version", "Dataset", "Model", "Recall", "Precision", "Grounding pass rate", "Passed", "Cost"]) {
+    // Scope, version, dataset and model share one compact column (see the next test).
+    for (const name of ["Started / Status", "Run details", "Recall", "Precision", "Grounding pass rate", "Passed", "Cost"]) {
       expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
     }
     expect(screen.queryByRole("columnheader", { name: "Agent" })).toBeNull();
+  });
+
+  it("AC-54: version, scope and dataset stay whole on their own lines, the model wraps and is never cut", () => {
+    // Two runs that differ in version or dataset must be told apart without hovering.
+    renderWithProviders(<RunTable runs={[runSummary()]} />);
+    const cell = within(rowOf("run1")).getByText("openai / model-x").closest("td")!;
+    const lines = Array.from(cell.children) as HTMLElement[];
+    expect(lines.map((l) => l.textContent)).toEqual([
+      "Version: v7 · a1b2c3d4 · Scope: Full",
+      "Dataset: ds 3fa9c1d2 · 2 cases",
+      "Model: openai / model-x",
+    ]);
+    expect(lines[0]!.style.textOverflow).toBe("");
+    expect(lines[1]!.style.textOverflow).toBe("");
+    expect(lines[2]).toHaveAttribute("title", "openai / model-x");
+    expect(lines[2]).toHaveStyle({ whiteSpace: "normal", maxWidth: "150px" });
+  });
+
+  it("AC-54: the status and the progress stand under the start time in one cell", () => {
+    // Status is not a column of its own: the width goes to the metrics.
+    const running = runSummary({ status: "running", metrics: null, done: 3, case_count: 8, finished_at: null, duration_ms: null });
+    renderWithProviders(<RunTable runs={[running]} />);
+    const cell = within(rowOf("run1")).getByRole("link").closest("td")!;
+    expect(within(cell).getByText("Running")).toBeInTheDocument();
+    expect(within(cell).getByText("3 of 8 cases done")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull();
+  });
+
+  it("AC-54: the numeric cells and their headers are right-aligned and do not wrap", () => {
+    renderWithProviders(<RunTable runs={[runSummary()]} />);
+    const cost = within(rowOf("run1")).getByText("$0.012");
+    expect(cost).toHaveStyle({ textAlign: "right", whiteSpace: "nowrap" });
+    expect(screen.getByRole("columnheader", { name: "Cost" })).toHaveStyle({ textAlign: "right" });
+  });
+
+  it("AC-54: the start time is short in the cell and whole in the title", () => {
+    // No seconds in the cell: the width is for the metrics.
+    const run = runSummary();
+    renderWithProviders(<RunTable runs={[run]} />);
+    const link = screen.getByRole("link");
+    expect(link).toHaveTextContent(formatDateTimeShort(run.started_at));
+    expect(link.textContent).not.toBe(formatDateTime(run.started_at));
+    expect(link).toHaveAttribute("title", formatDateTime(run.started_at));
+  });
+
+  it("AC-54: a table wider than its box scrolls inside a focusable, named region", () => {
+    // Keyboard users must be able to scroll it.
+    renderWithProviders(<RunTable runs={[runSummary()]} />);
+    const region = screen.getByRole("region", { name: "Eval runs" });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toContainElement(screen.getByRole("table", { name: "Eval runs" }));
+    expect(region).toHaveStyle({ overflowX: "auto" });
   });
 
   it("AC-54: the start time links to the run", () => {

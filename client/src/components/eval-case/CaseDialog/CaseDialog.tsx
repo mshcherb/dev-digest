@@ -15,7 +15,7 @@ import {
   useUpdateEvalCase,
 } from "@/lib/hooks/evals";
 import { evalMessageKey, expectationError } from "@/lib/eval-format";
-import { DialogPortal, ErrorLine } from "../dialog";
+import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
 import { EVAL_NAME_MAX, EVAL_NOTE_MAX } from "../helpers";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
@@ -151,14 +151,14 @@ export function CaseDialog({
           >
             {t("common.cancel")}
           </Button>
-          <Button
+          <PendingButton
             kind="primary"
-            loading={update.isPending}
-            disabled={draft.name.trim() === "" || update.isPending}
+            pending={update.isPending}
+            disabled={draft.name.trim() === ""}
             onClick={saveEdit}
           >
             {update.isPending ? t("common.saving") : t("common.save")}
-          </Button>
+          </PendingButton>
         </div>
       </div>
     );
@@ -184,9 +184,9 @@ export function CaseDialog({
               <Button kind="ghost" autoFocus disabled={remove.isPending} onClick={() => setAsking(false)}>
                 {t("common.cancel")}
               </Button>
-              <Button kind="danger" loading={remove.isPending} disabled={remove.isPending} onClick={doDelete}>
+              <PendingButton kind="danger" pending={remove.isPending} onClick={doDelete}>
                 {remove.isPending ? t("common.deleting") : t("caseDialog.deleteConfirm")}
-              </Button>
+              </PendingButton>
             </div>
           </div>
         )}
@@ -206,11 +206,11 @@ export function CaseDialog({
             </Button>
             <span style={{ flex: 1 }} />
             {data.state === "draft" && (
-              <Button kind="secondary" loading={confirm.isPending} disabled={busy} onClick={doConfirm}>
+              <PendingButton kind="secondary" pending={confirm.isPending} disabled={update.isPending || remove.isPending} onClick={doConfirm}>
                 {confirm.isPending ? t("common.confirming") : t("common.confirm")}
-              </Button>
+              </PendingButton>
             )}
-            <Button kind="primary" icon="Edit" disabled={busy} onClick={() => startEdit(data)}>
+            <Button kind="primary" icon="Edit" data-focus-fallback disabled={busy} onClick={() => startEdit(data)}>
               {t("common.edit")}
             </Button>
           </div>

@@ -39,7 +39,7 @@ describe("EvalDashboard", () => {
     renderWithProviders(<EvalDashboard />);
     const table = await screen.findByRole("table", { name: "Eval runs" });
     const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    for (const name of ["Started", "Agent", "Status", "Version", "Recall", "Precision", "Grounding pass rate", "Passed"]) {
+    for (const name of ["Started / Status", "Agent", "Run details", "Recall", "Precision", "Grounding pass rate", "Passed"]) {
       expect(headers).toContain(name);
     }
     const rows = within(table).getAllByRole("row").slice(1);

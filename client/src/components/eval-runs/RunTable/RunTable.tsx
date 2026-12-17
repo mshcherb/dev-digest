@@ -8,7 +8,7 @@ import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { AgentEvalRunSummary } from "@devdigest/shared";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatDateTimeShort } from "@/lib/format";
 import {
   formatDatasetLabel,
   formatEvalCost,
@@ -36,25 +36,23 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
   const t = useTranslations("eval");
   const col = (key: string) => t(`runs.columns.${key}`);
   return (
-    <div style={s.scroll}>
+    <div style={s.scroll} tabIndex={0} role="region" aria-label={t("runs.caption")}>
       <table style={s.table} aria-label={t("runs.caption")}>
         <thead>
           <tr>
             {selection && (
-              <th style={s.th} scope="col">{col("select")}</th>
+              <th style={{ ...s.th, ...s.thBox }} scope="col">
+                <span style={s.hidden}>{col("select")}</span>
+              </th>
             )}
             <th style={s.th} scope="col">{col("started")}</th>
             {showAgent && <th style={s.th} scope="col">{col("agent")}</th>}
-            <th style={s.th} scope="col">{col("status")}</th>
-            <th style={s.th} scope="col">{col("scope")}</th>
-            <th style={s.th} scope="col">{col("version")}</th>
-            <th style={s.th} scope="col">{col("dataset")}</th>
-            <th style={s.th} scope="col">{col("model")}</th>
-            <th style={s.th} scope="col">{col("recall")}</th>
-            <th style={s.th} scope="col">{col("precision")}</th>
-            <th style={s.th} scope="col">{col("grounding")}</th>
-            <th style={s.th} scope="col">{col("passed")}</th>
-            <th style={s.th} scope="col">{col("cost")}</th>
+            <th style={s.th} scope="col">{col("details")}</th>
+            <th style={{ ...s.th, ...s.thNum }} scope="col">{col("recall")}</th>
+            <th style={{ ...s.th, ...s.thNum }} scope="col">{col("precision")}</th>
+            <th style={{ ...s.th, ...s.thNum }} scope="col">{col("grounding")}</th>
+            <th style={{ ...s.th, ...s.thNum }} scope="col">{col("passed")}</th>
+            <th style={{ ...s.th, ...s.thNum }} scope="col">{col("cost")}</th>
           </tr>
         </thead>
         <tbody>
@@ -62,10 +60,11 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
             const started = formatDateTime(run.started_at);
             const m = run.metrics;
             const running = run.status === "running";
+            const model = `${run.provider} / ${run.model}`;
             return (
               <tr key={run.id} data-run-id={run.id}>
                 {selection && (
-                  <td style={s.td}>
+                  <td style={{ ...s.td, ...s.box }}>
                     <input
                       type="checkbox"
                       aria-label={t("runs.select", { name: started })}
@@ -76,9 +75,20 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
                   </td>
                 )}
                 <td style={s.td}>
-                  <Link href={`/eval/runs/${run.id}`} style={s.link} aria-label={t("runs.startedLink", { time: started })}>
-                    {started}
+                  <Link
+                    href={`/eval/runs/${run.id}`}
+                    style={s.link}
+                    title={started}
+                    aria-label={t("runs.startedLink", { time: started })}
+                  >
+                    {formatDateTimeShort(run.started_at)}
                   </Link>
+                  <div style={s.status}>
+                    <RunStatus status={run.status} />
+                  </div>
+                  {running && (
+                    <span style={s.progress}>{t("runs.progress", { done: run.done, total: run.case_count })}</span>
+                  )}
                 </td>
                 {showAgent && (
                   <td style={s.td}>
@@ -87,20 +97,23 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
                   </td>
                 )}
                 <td style={s.td}>
-                  <RunStatus status={run.status} />
-                  {running && (
-                    <span style={s.progress}>{t("runs.progress", { done: run.done, total: run.case_count })}</span>
-                  )}
-                </td>
-                <td style={s.td}>{t(`runs.scope.${run.scope}`)}</td>
-                <td className="mono" style={{ ...s.td, ...s.mono }}>
-                  {formatVersionLabel(run.agent_version, run.fingerprint)}
-                </td>
-                <td className="mono" style={{ ...s.td, ...s.mono }}>
-                  {formatDatasetLabel(run.dataset_version, run.case_count)}
-                </td>
-                <td style={s.td}>
-                  {run.provider} / {run.model}
+                  {/* Version, scope and dataset are short and always whole; the model wraps
+                      inside the column. The labels are read by assistive technology only. */}
+                  <div style={s.line}>
+                    <span style={s.hidden}>{col("version")}: </span>
+                    <span>{formatVersionLabel(run.agent_version, run.fingerprint)}</span>
+                    {" · "}
+                    <span style={s.hidden}>{col("scope")}: </span>
+                    <span>{t(`runs.scope.${run.scope}`)}</span>
+                  </div>
+                  <div style={s.line}>
+                    <span style={s.hidden}>{col("dataset")}: </span>
+                    {formatDatasetLabel(run.dataset_version, run.case_count)}
+                  </div>
+                  <div style={{ ...s.line, ...s.model }} title={model}>
+                    <span style={s.hidden}>{col("model")}: </span>
+                    {model}
+                  </div>
                 </td>
                 <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.recall)}</td>
                 <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.precision)}</td>

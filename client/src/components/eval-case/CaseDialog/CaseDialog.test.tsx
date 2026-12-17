@@ -158,6 +158,50 @@ describe("CaseDialog", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("My unsaved edit");
   });
 
+  it("AC-93: after Save the focus stays inside the dialog, on Edit, not on <body>", async () => {
+    // Save is removed when the edit ends; the focus it held must not fall to <body>.
+    mockApi({ [GET]: () => ({ body: CASE }), [PATCH]: () => ({ body: { ...CASE, name: "Renamed" } }) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    fireEvent.change(await openEdit(), { target: { value: "Renamed" } });
+    screen.getByRole("button", { name: "Save" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Eval case · Renamed");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus());
+  });
+
+  it("AC-93: Save stays focused and enabled for the keyboard while it saves", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const api = mockApi({ [GET]: () => ({ body: CASE }), [PATCH]: async () => (await gate, { body: CASE }) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    await openEdit();
+    screen.getByRole("button", { name: "Save" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const busy = await screen.findByRole("button", { name: "Saving…" });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    fireEvent.click(busy);
+    expect(api.sent("PATCH", "/eval-cases/c1")).toHaveLength(1);
+    release();
+  });
+
+  it("AC-93: after Confirm the focus stays inside the dialog, not on <body>", async () => {
+    // Confirm goes away once the case is confirmed.
+    let state: "draft" | "confirmed" = "draft";
+    mockApi({
+      [GET]: () => ({ body: { ...DRAFT, state } }),
+      [CONFIRM]: () => ((state = "confirmed"), { body: { ...DRAFT, state } }),
+    });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    const confirm = await screen.findByRole("button", { name: "Confirm" });
+    confirm.focus();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it("AC-20: Confirm on a draft sets it to confirmed and the button goes away", async () => {
     const api = mockApi({ [GET]: () => ({ body: DRAFT }), [CONFIRM]: () => ({ body: { ...DRAFT, state: "confirmed" } }) });
     renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);

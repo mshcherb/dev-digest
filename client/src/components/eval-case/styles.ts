@@ -78,4 +78,5 @@ export const s = {
     background: "var(--bg-surface)",
     color: "var(--text-secondary)",
   } satisfies CSSProperties,
+  link: { color: "var(--accent-text)", textDecoration: "underline" } satisfies CSSProperties,
 } as const;

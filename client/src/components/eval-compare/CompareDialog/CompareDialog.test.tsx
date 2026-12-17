@@ -207,6 +207,29 @@ describe("CompareDialog", () => {
     expect(screen.queryByText(/Model:/)).toBeNull();
   });
 
+  it("AC-62: when only the prompt changed the list names the prompt, not 'cannot name'", async () => {
+    // Provider, model, strategy and skills are equal; the prompt diff has a changed line.
+    open(
+      comparison({
+        same_configuration: false,
+        config: { provider: { old: "o", new: "o", changed: false }, model: { old: "m", new: "m", changed: false }, strategy: { old: "s", new: "s", changed: false }, skills: [] },
+      }),
+    );
+    expect(await screen.findByText(/System prompt: changed/)).toBeInTheDocument();
+    expect(screen.queryByText(/cannot name/)).toBeNull();
+  });
+
+  it("AC-62: when nothing at all can be named the fallback stays", async () => {
+    open(
+      comparison({
+        same_configuration: false,
+        config: { provider: { old: "o", new: "o", changed: false }, model: { old: "m", new: "m", changed: false }, strategy: { old: "s", new: "s", changed: false }, skills: [] },
+        prompt_diff: [{ kind: "same", text: "x" }],
+      }),
+    );
+    expect(await screen.findByText(/cannot name/)).toBeInTheDocument();
+  });
+
   it("AC-62: a different configuration does not claim 'Same configuration'", async () => {
     open(comparison());
     await screen.findByRole("table", { name: "On shared cases" });

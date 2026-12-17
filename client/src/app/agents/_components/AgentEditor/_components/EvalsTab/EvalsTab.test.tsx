@@ -259,6 +259,16 @@ describe("EvalsTab: Run all evals", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("AC-93: after Confirm in the case list the focus goes to Open of that row, not to <body>", async () => {
+    server({ cases: [DRAFT], runs: [] });
+    mount();
+    const confirm = await screen.findByRole("button", { name: "Confirm case Dismissed one" });
+    confirm.focus();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm case Dismissed one" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open case Dismissed one" })).toHaveFocus());
+  });
+
   it("AC-70: after Start the dialog closes, the user stays on the tab and the runs are read again", async () => {
     const world: World = { cases: [CONFIRMED], runs: [] };
     const http = server(world);
@@ -273,6 +283,22 @@ describe("EvalsTab: Run all evals", () => {
     expect(await screen.findByText("0 of 1 cases done")).toBeInTheDocument();
     expect(nav.state.pushed).toEqual([]);
     expect(nav.state.replaced).toEqual([]);
+  });
+
+  it("AC-93: after Start the focus goes to the Runs heading, not to the disabled button or <body>", async () => {
+    const world: World = { cases: [CONFIRMED], runs: [] };
+    server(world);
+    mount();
+    const opener = await runAllReady();
+    opener.focus();
+    fireEvent.click(opener);
+    await screen.findByRole("dialog");
+    await screen.findByText("No runs yet.");
+    world.runs = [run("new", "2026-12-17T12:00:00.000Z", { status: "running", metrics: null, done: 0, case_count: 1, finished_at: null })];
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await screen.findByText("0 of 1 cases done");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Runs" })).toHaveFocus());
   });
 
   it("AC-70: without a confirmed case Run all evals is off and says why", async () => {
@@ -309,6 +335,20 @@ describe("EvalsTab: Run all evals", () => {
     await act(() => vi.advanceTimersByTimeAsync(6000));
     expect(http.sent("GET", "/agents/ag1/eval-runs")).toHaveLength(runsReads);
     expect(http.sent("GET", "/agents/ag1/eval-cases")).toHaveLength(casesReads);
+  });
+});
+
+describe("EvalsTab: case results", () => {
+  it("AC-67: a finished case that did not pass reads 'Not passed', as in the run detail, never 'Failed'", async () => {
+    // "Failed" is easily read as an errored case; an error says "Error".
+    server({
+      cases: [row({ latest: { run_id: "r1", status: "scored", error_reason: null, passed: false, expected: 2, got: 1, edited_since: false, started_at: "2026-12-17T12:00:00.000Z" } })],
+      runs: [],
+    });
+    mount();
+    const li = (await screen.findByText("Null check")).closest("li")!;
+    expect(within(li).getByText("Not passed · expected 2, got 1")).toBeInTheDocument();
+    expect(within(li).queryByText(/Failed/)).toBeNull();
   });
 });
 
