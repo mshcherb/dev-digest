@@ -269,9 +269,11 @@ describe('case from a finding', () => {
       const specifiers = [...text.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
       expect(specifiers.length).toBeGreaterThan(0);
       expect(specifiers.filter((p) => /engine|llm|provider|reviewer-core|openai|anthropic|sdk/i.test(p!))).toEqual([]);
+      // `ports.ts` also holds the model ports of a run, so check the names these files take from it.
+      const names = [...text.matchAll(/import[^{;]*\{([^}]*)\}\s*from\s+'\.\/ports\.js'/g)].flatMap((m) => m[1]!.split(','));
+      expect(names.length).toBeGreaterThan(0);
+      expect(names.filter((n) => /Engine|Provider|Model|Launcher/.test(n))).toEqual([]);
     }
-    const ports = readFileSync(new URL('ports.ts', dir), 'utf8');
-    expect(ports).not.toMatch(/interface\s+\w*(Engine|Provider|Model)\w*\b/);
   });
 });
 

@@ -103,3 +103,30 @@ export interface EvalCaseRepository {
 }
 
 export type { Clock };
+
+// ---- Model transport (step 10) ----
+
+/** `setTimeout` behind a port. Resolves `true` when `ms` passed, `false` when `signal` aborted first. Never rejects. */
+export interface Timer {
+  after(ms: number, signal?: AbortSignal): Promise<boolean>;
+}
+
+export type ProviderName = 'openai' | 'anthropic' | 'openrouter';
+
+/** Keys of the LLM providers. Neither method ever returns or logs provider text. */
+export interface ModelKeys {
+  /** Throws the existing `config_error` naming the provider when it has no key. */
+  ensureConfigured(provider: ProviderName): Promise<void>;
+  /** The key, or the same `config_error`. Only the runner holds it, one provider instance per case. */
+  keyFor(provider: ProviderName): Promise<string>;
+}
+
+/** What a case's model calls used. `costUsd` is null when any part of it is unknown. */
+export interface ModelUsage {
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
+}
+
+/** Why a model call failed. `aborted` is the case signal firing: the caller knows whether that was its deadline. */
+export type ModelFailureReason = 'provider_error' | 'invalid_answer' | 'input_too_large' | 'aborted';
