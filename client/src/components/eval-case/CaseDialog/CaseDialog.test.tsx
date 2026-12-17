@@ -305,3 +305,209 @@ describe("CaseDialog", () => {
     expect(document.body.querySelector("b, i")).toBeNull();
   });
 });
+
+/* ---- Case Editor: diff and PR text edits, manual cases, "Run case" (G26) ---- */
+
+const MANUAL: AgentEvalCase = {
+  ...CASE,
+  pr: { number: null, title: "", author: null, body: null },
+  note: null,
+  provenance: null,
+};
+const RUNS = "GET /agents/ag1/eval-runs";
+const CASES = "GET /agents/ag1/eval-cases";
+const NEW_DIFF = "diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1,2 @@\n x\n+y";
+// A paste without the `diff --git` line; the server adds it when it saves.
+const PASTED = NEW_DIFF.split("\n").slice(1).join("\n");
+const runList = (status: "running" | "completed") => ({
+  body: { runs: [{ id: "r1", status }], usable: [], newer_full: null },
+});
+const caseList = (latest: unknown) => ({
+  body: { cases: [{ ...CASE, diff: undefined, pr: undefined, latest }], confirmed: 1, passing: 0 },
+});
+const RESULT = { run_id: "r1", status: "scored", error_reason: null, passed: true, expected: 1, got: 1, edited_since: false, started_at: "2026-12-17T12:00:00.000Z" };
+
+describe("CaseDialog: Case Editor", () => {
+  it("AC-83: an untouched diff and PR text are not sent; a changed diff is, and the saved case shows what the server kept", async () => {
+    const api = mockApi({
+      [GET]: () => ({ body: CASE }),
+      [PATCH]: (req) => ({ body: (req.body as { diff?: string }).diff ? { ...CASE, diff: NEW_DIFF } : CASE }),
+    });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    fireEvent.change(await openEdit(), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.sent("PATCH", "/eval-cases/c1")).toHaveLength(1));
+    const first = api.sent("PATCH", "/eval-cases/c1")[0]!.body as Record<string, unknown>;
+    expect(first).not.toHaveProperty("diff");
+    expect(first).not.toHaveProperty("pr_title");
+    expect(first).not.toHaveProperty("pr_body");
+
+    await screen.findByRole("button", { name: "Edit" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(await screen.findByLabelText("Unified diff"), { target: { value: PASTED } });
+    fireEvent.change(screen.getByLabelText("PR title (optional)"), { target: { value: "New title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.sent("PATCH", "/eval-cases/c1")).toHaveLength(2));
+    expect(api.sent("PATCH", "/eval-cases/c1")[1]!.body).toMatchObject({ diff: PASTED, pr_title: "New title" });
+    expect(api.sent("PATCH", "/eval-cases/c1")[1]!.body).not.toHaveProperty("pr_body");
+    // The view shows the diff the server returned.
+    expect(await screen.findByRole("heading", { name: "src/b.ts" })).toBeInTheDocument();
+  });
+
+  it("AC-82: a diff the server cannot read is explained under the diff and every edit is kept", async () => {
+    mockApi({
+      [GET]: () => ({ body: CASE }),
+      [PATCH]: () => error(422, "validation_error", { reason: "too_many_files", max: 5 }),
+    });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    fireEvent.change(await openEdit(), { target: { value: "Edited name" } });
+    fireEvent.change(screen.getByLabelText("Unified diff"), { target: { value: "x\n@@ -1 +1 @@" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("The diff has more than 5 files. Keep at most 5.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Unified diff")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Name")).toHaveValue("Edited name");
+    expect(screen.getByLabelText("Unified diff")).toHaveValue("x\n@@ -1 +1 @@");
+    expect(screen.queryByText("server text")).toBeNull();
+  });
+
+  it("AC-83: after a diff edit, an expectation that lost its hunk is shown beside it and the edits stay", async () => {
+    mockApi({
+      [GET]: () => ({ body: CASE }),
+      [PATCH]: () => error(422, "validation_error", { expectation: 0, reason: "no_hunk_line" }),
+    });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    fireEvent.change(await openEdit(), { target: { value: "Edited name" } });
+    fireEvent.change(screen.getByLabelText("Unified diff"), { target: { value: NEW_DIFF } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const alert = await screen.findByText("No changed line lies in this range.");
+    expect(alert.closest("fieldset")).not.toBeNull();
+    expect(screen.getByLabelText("Name")).toHaveValue("Edited name");
+    expect(screen.getByLabelText("Unified diff")).toHaveValue(NEW_DIFF);
+  });
+
+  it("AC-82: the kind of a saved case is text in edit mode, not a control", async () => {
+    mockApi({ [GET]: () => ({ body: CASE }) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    await openEdit();
+    expect(screen.queryByLabelText("Kind")).toBeNull();
+    expect(screen.getByText("Must find")).toBeInTheDocument();
+  });
+
+  it("AC-81: a case written by hand has no provenance and no PR title: the dialog says so, never '#null' or a blank", async () => {
+    mockApi({ [GET]: () => ({ body: MANUAL }) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    expect(await screen.findByText("No PR title")).toBeInTheDocument();
+    expect(screen.getByText("Written by hand: no pull request or finding stands behind this case.")).toBeInTheDocument();
+    expect(screen.queryByText(/#null/)).toBeNull();
+    expect(screen.queryByText(/Made from/)).toBeNull();
+    cleanup();
+    mockApi({ [GET]: () => ({ body: { ...MANUAL, pr: { ...MANUAL.pr, number: 12 } } }) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    expect(await screen.findByText("PR #12")).toBeInTheDocument();
+  });
+
+  it("AC-93: the dialog exposes whether the open edit has unsaved changes", async () => {
+    mockApi({ [GET]: () => ({ body: CASE }) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    const name = await openEdit();
+    const marked = () => document.querySelector("[data-unsaved]") != null;
+    expect(marked()).toBe(false);
+    fireEvent.change(name, { target: { value: "Changed" } });
+    expect(marked()).toBe(true);
+    fireEvent.change(name, { target: { value: "My case" } });
+    expect(marked()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Unified diff"), { target: { value: CASE.diff + "\n" } });
+    expect(marked()).toBe(true);
+  });
+
+  it("AC-96: Run case of a saved confirmed case asks the caller to start a single run and shows the latest result", async () => {
+    mockApi({ [GET]: () => ({ body: CASE }), [RUNS]: () => runList("completed"), [CASES]: () => caseList(RESULT) });
+    const onRunCase = vi.fn();
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} onRunCase={onRunCase} />);
+    expect(await screen.findByText("Passed · expected 1, got 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open run" })).toHaveAttribute("href", "/eval/runs/r1");
+    const button = screen.getByRole("button", { name: "Run case" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(onRunCase).toHaveBeenCalledTimes(1);
+    expect(onRunCase.mock.calls[0]![0]).toMatchObject({ id: "c1", name: "My case" });
+  });
+
+  it("AC-96: a case that never ran says so, an error result says why, an edited one says it was edited", async () => {
+    mockApi({ [GET]: () => ({ body: CASE }), [RUNS]: () => runList("completed"), [CASES]: () => caseList(null) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} onRunCase={() => {}} />);
+    expect(await screen.findByText("never run")).toBeInTheDocument();
+    cleanup();
+    mockApi({
+      [GET]: () => ({ body: CASE }),
+      [RUNS]: () => runList("completed"),
+      [CASES]: () => caseList({ ...RESULT, status: "error", error_reason: "timeout", passed: null, expected: null, got: null, edited_since: true }),
+    });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} onRunCase={() => {}} />);
+    expect(await screen.findByText("Error · The model did not answer in time.")).toBeInTheDocument();
+    expect(screen.getByText("Edited since last result")).toBeInTheDocument();
+  });
+
+  it("AC-96: Run case is unavailable for a draft, and the dialog says why in text", async () => {
+    mockApi({ [GET]: () => ({ body: DRAFT }), [RUNS]: () => runList("completed"), [CASES]: () => caseList(null) });
+    const onRunCase = vi.fn();
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} onRunCase={onRunCase} />);
+    const button = await screen.findByRole("button", { name: "Run case" });
+    expect(button).toBeDisabled();
+    expect(screen.getByText("Confirm this case before it can run.")).toBeInTheDocument();
+    expect(button).toHaveAccessibleDescription("Confirm this case before it can run.");
+    fireEvent.click(button);
+    expect(onRunCase).not.toHaveBeenCalled();
+    // A draft has no latest result to show.
+    expect(screen.queryByText("Latest result")).toBeNull();
+  });
+
+  it("AC-96: Run case is unavailable while the edit has unsaved changes, and back once they are undone", async () => {
+    mockApi({ [GET]: () => ({ body: CASE }), [RUNS]: () => runList("completed"), [CASES]: () => caseList(null) });
+    const onRunCase = vi.fn();
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} onRunCase={onRunCase} />);
+    const name = await openEdit();
+    const button = screen.getByRole("button", { name: "Run case" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.change(name, { target: { value: "Changed" } });
+    expect(button).toBeDisabled();
+    expect(screen.getByText("Save or discard your edits first: a run uses the saved case.")).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(onRunCase).not.toHaveBeenCalled();
+    fireEvent.change(name, { target: { value: "My case" } });
+    expect(button).toBeEnabled();
+    expect(screen.queryByText(/Save or discard your edits first/)).toBeNull();
+  });
+
+  it("AC-96: while a run is in progress Run case is off and the dialog says so; the result shows after the run ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let status: "running" | "completed" = "running";
+    let latest: unknown = null;
+    mockApi({ [GET]: () => ({ body: CASE }), [RUNS]: () => runList(status), [CASES]: () => caseList(latest) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} onRunCase={() => {}} />);
+    expect(await screen.findByText("A run is in progress. The result appears here when it ends.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run case" })).toBeDisabled();
+    expect(screen.getByText("A run is in progress.")).toBeInTheDocument();
+    status = "completed";
+    latest = RESULT;
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(await screen.findByText("Passed · expected 1, got 1")).toBeInTheDocument();
+    expect(screen.queryByText("A run is in progress. The result appears here when it ends.")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run case" })).toBeEnabled());
+    vi.useRealTimers();
+  });
+
+  it("AC-96: without an opener for runs there is no Run case button", async () => {
+    mockApi({ [GET]: () => ({ body: CASE }), [RUNS]: () => runList("completed"), [CASES]: () => caseList(null) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} />);
+    await screen.findByText("Eval case · My case");
+    expect(screen.queryByRole("button", { name: "Run case" })).toBeNull();
+  });
+
+  it("AC-96: if the run state cannot be read, Run case stays off and says so", async () => {
+    mockApi({ [GET]: () => ({ body: CASE }), [RUNS]: () => error(500, "internal"), [CASES]: () => caseList(null) });
+    renderWithProviders(<CaseDialog caseId="c1" onClose={() => {}} onRunCase={() => {}} />);
+    expect(await screen.findByText("The state of the agent's runs could not be read, so this case cannot run.", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run case" })).toBeDisabled();
+  });
+});

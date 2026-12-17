@@ -8,9 +8,9 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, Icon, type IconName } from "@devdigest/ui";
+import { Button } from "@devdigest/ui";
 import type { AgentEvalCaseRow } from "@devdigest/shared";
-import { PendingButton } from "@/components/eval-case";
+import { LatestResult, PendingButton } from "@/components/eval-case";
 import { focusIsLost } from "@/lib/eval-focus";
 import { useConfirmEvalCase } from "@/lib/hooks/evals";
 import { evalErrorKey, evalErrorValues, evalMessageKey } from "@/lib/eval-format";
@@ -46,19 +46,6 @@ export function CaseList({
     }
   }, [cases]);
 
-  const latestText = (c: AgentEvalCaseRow): string => {
-    const latest = c.latest;
-    if (!latest) return t("tab.neverRun");
-    if (latest.status === "error") {
-      return latest.error_reason == null
-        ? t("tab.latestError")
-        : t("tab.latestErrorWith", { reason: t(evalMessageKey("caseErrors", latest.error_reason)) });
-    }
-    if (latest.passed == null) return t("tab.neverRun");
-    const verdict = latest.passed ? t("tab.latestPassed") : t("tab.latestFailed");
-    return `${verdict} · ${t("tab.expectedGot", { expected: latest.expected ?? 0, got: latest.got ?? 0 })}`;
-  };
-
   const confirmError = confirm.isError ? (
     <div role="alert" style={s.error}>
       {failed ? `${failed.name}: ` : ""}
@@ -79,7 +66,7 @@ export function CaseList({
                 <span style={s.name}>{c.name}</span>
                 <span style={s.meta}>
                   <span>{t(evalMessageKey("kinds", c.kind))}</span>
-                  <ResultLine row={c} text={latestText(c)} />
+                  <LatestResult latest={c.latest} />
                   {c.latest?.edited_since && <span>{t("tab.editedSince")}</span>}
                 </span>
               </div>
@@ -141,27 +128,5 @@ export function CaseList({
         })}
       </ul>
     </>
-  );
-}
-
-function ResultLine({ row, text }: { row: AgentEvalCaseRow; text: string }) {
-  const latest = row.latest;
-  let icon: IconName = "Clock";
-  let tone = "var(--text-secondary)";
-  if (latest?.status === "error") {
-    icon = "AlertTriangle";
-    tone = "var(--crit)";
-  } else if (latest?.passed != null) {
-    icon = latest.passed ? "CheckCircle" : "XCircle";
-    tone = latest.passed ? "var(--ok)" : "var(--crit)";
-  }
-  const I = Icon[icon];
-  return (
-    <span style={s.result}>
-      <span aria-hidden="true" style={{ display: "inline-flex", color: tone }}>
-        <I size={13} />
-      </span>
-      {text}
-    </span>
   );
 }

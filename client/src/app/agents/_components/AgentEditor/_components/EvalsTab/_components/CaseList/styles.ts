@@ -15,7 +15,6 @@ export const s = {
   main: { flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 } satisfies CSSProperties,
   name: { fontSize: 13, fontWeight: 600, overflowWrap: "anywhere" } satisfies CSSProperties,
   meta: { fontSize: 12, color: "var(--text-secondary)", display: "flex", flexWrap: "wrap", gap: 8 } satisfies CSSProperties,
-  result: { display: "inline-flex", alignItems: "center", gap: 5 } satisfies CSSProperties,
   badge: {
     fontSize: 11,
     fontWeight: 600,

@@ -8,6 +8,7 @@ import React from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   AgentEvalCase,
+  AgentEvalCaseCreate,
   AgentEvalCaseFromFinding,
   AgentEvalCaseList,
   AgentEvalCasePreview,
@@ -112,6 +113,16 @@ export function useCreateEvalCase(findingId: string | null) {
         void qc.invalidateQueries({ queryKey: evalKeys.prCasesAll });
       }
     },
+  });
+}
+
+/** Write a case by hand (Case Editor). 201 with the saved case; 422 names a bad diff or expectation, 422 `eval_diff_too_large`. */
+export function useCreateManualEvalCase(agentId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (body: AgentEvalCaseCreate) => api.post<AgentEvalCase>(`/agents/${agentId}/eval-cases`, body),
+    onSuccess: (saved) => afterCaseChange(qc, saved),
   });
 }
 

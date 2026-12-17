@@ -1,31 +1,34 @@
-/* CaseDialog — one saved eval case: view, edit, Confirm (a draft) and Delete (after a question).
-   The dialog is portalled to <body> (see DialogPortal). A refetch never replaces an open edit:
-   the draft lives in its own state from "Edit" until Save or Cancel. */
+/* CaseDialog — one saved eval case: view, edit (the Case Editor: name, note, PR text, diff,
+   expectations), Confirm (a draft), "Run case" (a confirmed case without unsaved edits, with its latest
+   result) and Delete (after a question). The dialog is portalled to <body> (see DialogPortal). A
+   refetch never replaces an open edit: the draft lives in its own state from "Edit" until Save or
+   Cancel. `hasUnsavedEdits` says whether that draft differs from the saved case. */
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, Modal } from "@devdigest/ui";
-import type { AgentEvalCase, AgentEvalExpectation } from "@devdigest/shared";
+import type { AgentEvalCase } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
 import {
+  useAgentEvalCases,
+  useAgentEvalRuns,
   useConfirmEvalCase,
   useDeleteEvalCase,
   useEvalCase,
   useUpdateEvalCase,
 } from "@/lib/hooks/evals";
 import { evalMessageKey, expectationError } from "@/lib/eval-format";
+import { formatDateTime } from "@/lib/format";
 import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
-import { EVAL_NAME_MAX, EVAL_NOTE_MAX } from "../helpers";
+import { CaseForm, diffErrorKey, formValueOf, hasUnsavedEdits as differs, updateBody, type CaseFormValue } from "../CaseForm";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
+import { LatestResult } from "../LatestResult";
 import { s } from "../styles";
 
-interface Draft {
-  name: string;
-  note: string;
-  expectations: AgentEvalExpectation[];
-}
+type Draft = CaseFormValue;
 
 const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
 
@@ -34,6 +37,7 @@ export function CaseDialog({
   onClose,
   onDeleted,
   initialEditing = false,
+  onRunCase,
 }: {
   caseId: string;
   /** Open straight in edit mode (the row's Edit); a deep link or a reload opens the read-only view. */
@@ -42,6 +46,11 @@ export function CaseDialog({
   onClose: () => void;
   /** The case was deleted; fires before `onClose`. */
   onDeleted?: () => void;
+  /**
+   * Offer "Run case": the caller opens the single-run start (with its cost question) for this case.
+   * Without it the dialog shows no run button.
+   */
+  onRunCase?: (c: AgentEvalCase) => void;
 }) {
   const t = useTranslations("eval");
   const [deleted, setDeleted] = React.useState(false);
@@ -70,8 +79,13 @@ export function CaseDialog({
   React.useEffect(() => {
     if (!openEditing.current || !loaded) return;
     openEditing.current = false;
-    setDraft({ name: loaded.name, note: loaded.note ?? "", expectations: loaded.expectations.map((e) => ({ ...e })) });
+    setDraft(formValueOf(loaded));
   }, [loaded]);
+
+  // The latest result and the run state belong to a confirmed case only (a draft never runs).
+  const resultAgentId = loaded?.state === "confirmed" ? loaded.agent_id : null;
+  const cases = useAgentEvalCases(resultAgentId);
+  const runs = useAgentEvalRuns(resultAgentId);
 
   if (deleted) return null;
 
@@ -106,19 +120,12 @@ export function CaseDialog({
 
   const startEdit = (c: AgentEvalCase) => {
     setActionError(null);
-    setDraft({ name: c.name, note: c.note ?? "", expectations: c.expectations.map((e) => ({ ...e })) });
+    setDraft(formValueOf(c));
   };
   const saveEdit = () => {
-    if (!draft || draft.name.trim() === "") return;
+    if (!data || !draft || draft.name.trim() === "" || draft.diff.trim() === "") return;
     setActionError(null);
-    update.mutate(
-      {
-        name: draft.name.trim(),
-        note: draft.note.trim() === "" ? null : draft.note,
-        expectations: draft.expectations,
-      },
-      { onSuccess: () => setDraft(null), onError: setActionError },
-    );
+    update.mutate(updateBody(formValueOf(data), draft), { onSuccess: () => setDraft(null), onError: setActionError });
   };
   const doConfirm = () => {
     setActionError(null);
@@ -140,7 +147,41 @@ export function CaseDialog({
   };
 
   const rejected = actionError ? expectationError(actionError) : null;
-  const editing = draft != null;
+  const diffKey = actionError ? diffErrorKey(actionError) : null;
+  // One value for "the user typed something that is not saved" (a later change asks before closing).
+  const hasUnsavedEdits = data != null && draft != null && differs(formValueOf(data), draft);
+
+  const latest = cases.data?.cases.find((c) => c.id === caseId)?.latest ?? null;
+  const running = runs.data?.runs.some((r) => r.status === "running") ?? false;
+  // Why "Run case" is not available now, in words; null when it is.
+  let runBlocker: string | null = null;
+  if (data) {
+    if (data.state === "draft") runBlocker = t("tab.runDraftHint");
+    else if (hasUnsavedEdits) runBlocker = t("caseDialog.runUnsaved");
+    else if (runs.isError) runBlocker = t("caseDialog.runStateFailed");
+    else if (!runs.data) runBlocker = t("common.loading");
+    else if (running) runBlocker = t("tab.runInProgress");
+  }
+  const runReasonId = `eval-case-run-reason-${caseId}`;
+  const runReason =
+    data && onRunCase && runBlocker ? (
+      <div id={runReasonId} data-role="run-reason" style={s.muted}>
+        {runBlocker}
+      </div>
+    ) : null;
+  const runButton =
+    data && onRunCase ? (
+      <Button
+        kind="secondary"
+        icon="Play"
+        data-role="run-case"
+        disabled={runBlocker != null || busy}
+        aria-describedby={runBlocker ? runReasonId : undefined}
+        onClick={() => onRunCase(data)}
+      >
+        {t("caseDialog.runCase")}
+      </Button>
+    ) : null;
 
   let footer: React.ReactNode = (
     <div style={s.buttons}>
@@ -152,7 +193,8 @@ export function CaseDialog({
   if (data && draft) {
     footer = (
       <div style={s.footer}>
-        {actionError != null && !rejected && <ErrorLine error={actionError} />}
+        {actionError != null && !rejected && !diffKey && <ErrorLine error={actionError} />}
+        {runReason}
         <div style={s.buttons}>
           <Button
             kind="ghost"
@@ -164,10 +206,11 @@ export function CaseDialog({
           >
             {t("common.cancel")}
           </Button>
+          {runButton}
           <PendingButton
             kind="primary"
             pending={update.isPending}
-            disabled={draft.name.trim() === ""}
+            disabled={draft.name.trim() === "" || draft.diff.trim() === ""}
             onClick={saveEdit}
           >
             {update.isPending ? t("common.saving") : t("common.save")}
@@ -179,6 +222,7 @@ export function CaseDialog({
     footer = (
       <div style={s.footer} ref={footerRef}>
         {actionError != null && <ErrorLine error={actionError} />}
+        {!asking && runReason}
         {asking && (
           <div
             role="group"
@@ -223,6 +267,7 @@ export function CaseDialog({
                 {confirm.isPending ? t("common.confirming") : t("common.confirm")}
               </PendingButton>
             )}
+            {runButton}
             <Button kind="primary" icon="Edit" data-focus-fallback disabled={busy} onClick={() => startEdit(data)}>
               {t("common.edit")}
             </Button>
@@ -240,7 +285,7 @@ export function CaseDialog({
         onClose={onClose}
         footer={footer}
       >
-        <div style={s.body}>
+        <div style={s.body} data-unsaved={hasUnsavedEdits || undefined}>
           {!data && query.isError && (
             <div style={s.field}>
               <ErrorLine error={query.error} />
@@ -263,74 +308,93 @@ export function CaseDialog({
                 <span style={s.chip}>{t(`states.${data.state}`)}</span>
               </div>
               {data.state === "draft" && <div style={s.note}>{t("caseDialog.draftNote")}</div>}
-              {editing ? (
-                <>
-                  <div style={s.field}>
-                    <label htmlFor="eval-case-name" style={s.label}>
-                      {t("caseDialog.nameLabel")}
-                    </label>
-                    <input
-                      id="eval-case-name"
-                      autoFocus
-                      style={s.input}
-                      value={draft.name}
-                      maxLength={EVAL_NAME_MAX}
-                      disabled={update.isPending}
-                      onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                    />
-                  </div>
-                  <div style={s.field}>
-                    <label htmlFor="eval-case-note" style={s.label}>
-                      {t("caseDialog.noteLabel")}
-                    </label>
-                    <textarea
-                      id="eval-case-note"
-                      rows={3}
-                      style={s.textarea}
-                      value={draft.note}
-                      maxLength={EVAL_NOTE_MAX}
-                      disabled={update.isPending}
-                      onChange={(e) => setDraft({ ...draft, note: e.target.value })}
-                    />
-                  </div>
-                </>
-              ) : (
-                data.note && (
-                  <div style={s.field}>
-                    <h3 style={s.heading}>{t("caseDialog.noteLabel")}</h3>
-                    <div style={s.prBody}>{data.note}</div>
-                  </div>
-                )
+              {data.state === "confirmed" && (
+                <section style={s.field} data-role="latest-result">
+                  <h3 style={s.heading}>{t("caseDialog.latestHeading")}</h3>
+                  {running && (
+                    <div role="status" style={s.note}>
+                      {t("caseDialog.latestRunning")}
+                    </div>
+                  )}
+                  {cases.isError ? (
+                    <div style={s.field}>
+                      <div role="alert" style={s.error}>
+                        {t("caseDialog.latestFailed")}
+                      </div>
+                      <div>
+                        <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => void cases.refetch()}>
+                          {t("common.retry")}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : !cases.data ? (
+                    <div role="status" style={s.muted}>
+                      {t("caseDialog.latestLoading")}
+                    </div>
+                  ) : (
+                    <div style={s.chips}>
+                      <LatestResult latest={latest} />
+                      {latest?.edited_since && <span style={s.muted}>{t("tab.editedSince")}</span>}
+                      {latest && <span style={s.muted}>{t("caseDialog.latestStarted", { time: formatDateTime(latest.started_at) })}</span>}
+                      {latest && (
+                        <Link href={`/eval/runs/${latest.run_id}`} style={s.link}>
+                          {t("caseDialog.latestOpenRun")}
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                </section>
               )}
-              <section style={s.field}>
-                <h3 style={s.heading}>{t("caseDialog.prHeading")}</h3>
-                <div>
-                  {data.pr.number != null
-                    ? t("caseDialog.prLabel", { number: data.pr.number, title: data.pr.title })
-                    : t("caseDialog.prNoNumber", { title: data.pr.title })}
-                </div>
-                {data.pr.author && <div style={s.muted}>{t("caseDialog.authorLabel", { author: data.pr.author })}</div>}
-                {data.pr.body && <div style={s.prBody}>{data.pr.body}</div>}
-                {data.provenance && (
-                  <div style={s.muted}>
-                    {t("caseDialog.provenanceLabel", { decision: data.provenance.decision, repo: data.provenance.repo })}
-                  </div>
-                )}
-              </section>
-              <section style={s.field}>
-                <h3 style={s.heading}>{t("caseDialog.expectationsHeading")}</h3>
-                <ExpectationFields
-                  value={draft ? draft.expectations : data.expectations}
-                  onChange={draft ? (next) => setDraft({ ...draft, expectations: next }) : undefined}
-                  error={rejected}
+              {draft ? (
+                <CaseForm
+                  mode="edit"
+                  value={draft}
+                  onChange={setDraft}
                   disabled={update.isPending}
-                  readOnly={!draft}
+                  expectationError={rejected}
+                  diffErrorKey={diffKey}
                 />
-              </section>
-              <section style={s.field}>
-                <h3 style={s.heading}>{t("caseDialog.diffHeading")}</h3>
-                <FrozenDiff diff={data.diff} expectations={draft ? draft.expectations : data.expectations} />
-              </section>
+              ) : (
+                <>
+                  {data.note && (
+                    <div style={s.field}>
+                      <h3 style={s.heading}>{t("caseDialog.noteLabel")}</h3>
+                      <div style={s.prBody}>{data.note}</div>
+                    </div>
+                  )}
+                  <section style={s.field}>
+                    <h3 style={s.heading}>{t("caseDialog.prHeading")}</h3>
+                    {data.pr.title.trim() !== "" ? (
+                      <div>
+                        {data.pr.number != null
+                          ? t("caseDialog.prLabel", { number: data.pr.number, title: data.pr.title })
+                          : t("caseDialog.prNoNumber", { title: data.pr.title })}
+                      </div>
+                    ) : (
+                      <div style={data.pr.number != null ? undefined : s.muted}>
+                        {data.pr.number != null ? t("caseDialog.prNumberOnly", { number: data.pr.number }) : t("caseDialog.prNone")}
+                      </div>
+                    )}
+                    {data.pr.author && <div style={s.muted}>{t("caseDialog.authorLabel", { author: data.pr.author })}</div>}
+                    {data.pr.body && <div style={s.prBody}>{data.pr.body}</div>}
+                    {data.provenance ? (
+                      <div style={s.muted}>
+                        {t("caseDialog.provenanceLabel", { decision: data.provenance.decision, repo: data.provenance.repo })}
+                      </div>
+                    ) : (
+                      <div style={s.muted}>{t("caseDialog.manualNote")}</div>
+                    )}
+                  </section>
+                  <section style={s.field}>
+                    <h3 style={s.heading}>{t("caseDialog.expectationsHeading")}</h3>
+                    <ExpectationFields value={data.expectations} readOnly />
+                  </section>
+                  <section style={s.field}>
+                    <h3 style={s.heading}>{t("caseDialog.diffHeading")}</h3>
+                    <FrozenDiff diff={data.diff} expectations={data.expectations} />
+                  </section>
+                </>
+              )}
             </>
           )}
         </div>

@@ -798,3 +798,104 @@ describe("EvalsTab: row actions", () => {
     expect(within(li).getByRole("button", { name: `Delete case ${LONG}` })).toBeInTheDocument();
   });
 });
+
+describe("EvalsTab: Case Editor", () => {
+  const DIFF = "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,3 @@\n a\n+b\n c";
+  const MADE = row({ id: "c9", name: "By hand", pr: { number: null, title: "", author: null } });
+
+  it("AC-81: New eval case opens the editor; Create saves the case, opens it in its own dialog with Run case, and the list is read again", async () => {
+    const world: World = { cases: [CONFIRMED], runs: [] };
+    const http = server(world, {
+      "GET /eval-cases/c9": () => ({ body: { ...full(MADE), diff: DIFF, provenance: null } }),
+      "POST /agents/ag1/eval-cases": () => {
+        world.cases = [...world.cases, MADE];
+        return { status: 201, body: { ...full(MADE), diff: DIFF, provenance: null } };
+      },
+    });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "New eval case" }));
+    const dialog = await screen.findByRole("dialog", { name: "New eval case" });
+    expect(within(dialog).getByLabelText("Name")).toHaveFocus();
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "By hand" } });
+    fireEvent.change(within(dialog).getByLabelText("Unified diff"), { target: { value: DIFF } });
+    fireEvent.change(within(dialog).getByLabelText("File"), { target: { value: "src/a.ts" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create case" }));
+    await waitFor(() => expect(http.sent("POST", "/agents/ag1/eval-cases")).toHaveLength(1));
+    // The editor closes and the saved case opens: the URL carries it, nothing else changes.
+    await screen.findByRole("dialog", { name: "Eval case · By hand" });
+    expect(screen.queryByRole("dialog", { name: "New eval case" })).toBeNull();
+    expect(nav.state.url).toBe("/agents/ag1?tab=evals&case=c9");
+    expect(screen.getByRole("button", { name: "Run case" })).toBeInTheDocument();
+    expect(await screen.findAllByText("By hand")).not.toHaveLength(0);
+    expect(http.sent("GET", "/agents/ag1/eval-cases").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("AC-81: Cancel closes the editor without sending anything and returns the focus to New eval case", async () => {
+    const http = server({ cases: [CONFIRMED], runs: [] });
+    mount();
+    const opener = await screen.findByRole("button", { name: "New eval case" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "New eval case" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(opener).toHaveFocus();
+    expect(http.sent("POST", "/agents/ag1/eval-cases")).toHaveLength(0);
+  });
+
+  it("AC-96: Run case in the dialog asks first, starts a single run of that case, and the dialog stays with the run in progress; the result shows when it ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    nav.state.url = "/agents/ag1?tab=evals&case=c1";
+    const world: World = { cases: [CONFIRMED], runs: [] };
+    const http = server(world);
+    mount();
+    await screen.findByRole("dialog", { name: "Eval case · Null check" });
+    const opener = await screen.findByRole("button", { name: "Run case" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    opener.focus();
+    fireEvent.click(opener);
+    const start = await screen.findByRole("dialog", { name: "Run one eval case" });
+    expect(start).toHaveTextContent('The case "Null check" (1 case) will be sent to openai / gpt-4.1.');
+    expect(start).toHaveTextContent("costs money");
+    await tick();
+    expect(http.sent("POST", "/agents/ag1/eval-runs")).toHaveLength(0);
+
+    // Escape answers the start question only; the case dialog stays.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Run one eval case" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "Eval case · Null check" })).toBeInTheDocument();
+    expect(nav.state.replaced).toEqual([]);
+
+    fireEvent.click(opener);
+    await screen.findByRole("dialog", { name: "Run one eval case" });
+    world.runs = [run("new", "2026-12-17T12:00:00.000Z", { scope: "single", status: "running", metrics: null, done: 0, case_count: 1, finished_at: null })];
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
+    await waitFor(() => expect(http.sent("POST", "/agents/ag1/eval-runs")).toHaveLength(1));
+    expect(http.sent("POST", "/agents/ag1/eval-runs")[0]!.body).toEqual({ case_id: "c1" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Run one eval case" })).toBeNull());
+    const caseDialog = screen.getByRole("dialog", { name: "Eval case · Null check" });
+    expect(await within(caseDialog).findByText("A run is in progress. The result appears here when it ends.")).toBeInTheDocument();
+    expect(within(caseDialog).getByRole("button", { name: "Run case" })).toBeDisabled();
+    // The focus stays inside the case dialog, not on <body> or the page behind.
+    await waitFor(() => expect(caseDialog).toContainElement(document.activeElement as HTMLElement));
+
+    world.runs = [run("new", "2026-12-17T12:00:00.000Z", { scope: "single" })];
+    world.cases = [row({ latest: { run_id: "new", status: "scored", error_reason: null, passed: false, expected: 1, got: 0, edited_since: false, started_at: "2026-12-17T12:00:00.000Z" } })];
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(await within(caseDialog).findByText("Not passed · expected 1, got 0")).toBeInTheDocument();
+    expect(within(caseDialog).queryByText("A run is in progress. The result appears here when it ends.")).toBeNull();
+    expect(nav.state.url).toBe("/agents/ag1?tab=evals&case=c1");
+  });
+
+  it("AC-96: a refused start of the case from the dialog shows our text in the start dialog, and the case dialog is untouched", async () => {
+    nav.state.url = "/agents/ag1?tab=evals&case=c1";
+    server({ cases: [CONFIRMED], runs: [] }, { "POST /agents/ag1/eval-runs": () => err(409, "eval_run_in_progress", { run_id: "other" }) });
+    mount();
+    const opener = await screen.findByRole("button", { name: "Run case" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    fireEvent.click(opener);
+    fireEvent.click(await screen.findByRole("button", { name: "Start run" }));
+    expect(await screen.findByText("An eval run of this agent is already running.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Eval case · Null check" })).toBeInTheDocument();
+  });
+});

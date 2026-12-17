@@ -11,7 +11,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { Agent, AgentEvalCaseRow } from "@devdigest/shared";
-import { CaseDialog } from "@/components/eval-case";
+import { CaseDialog, NewCaseDialog } from "@/components/eval-case";
 import { RunHistory } from "@/components/eval-compare";
 import { EvalState, StartRunDialog } from "@/components/eval-runs";
 import { focusIsLost, useFocusAfterRunStart } from "@/lib/eval-focus";
@@ -29,7 +29,8 @@ export function EvalsTab({ agent }: { agent: Agent }) {
   const cases = useAgentEvalCases(agent.id);
   const runs = useAgentEvalRuns(agent.id);
   const [starting, setStarting] = React.useState(false);
-  const [startingCase, setStartingCase] = React.useState<AgentEvalCaseRow | null>(null);
+  const [startingCase, setStartingCase] = React.useState<{ id: string; name: string } | null>(null);
+  const [creating, setCreating] = React.useState(false);
   const [deleting, setDeleting] = React.useState<AgentEvalCaseRow | null>(null);
 
   const runList = runs.data?.runs;
@@ -93,6 +94,9 @@ export function EvalsTab({ agent }: { agent: Agent }) {
           </h2>
           <span style={s.spacer} />
           {runBlocker && cases.data && runs.data && <span style={s.hint}>{runBlocker}</span>}
+          <Button kind="secondary" size="sm" icon="Plus" onClick={() => setCreating(true)}>
+            {t("tab.newCase")}
+          </Button>
           <Button
             kind="primary"
             size="sm"
@@ -151,7 +155,27 @@ export function EvalsTab({ agent }: { agent: Agent }) {
           onClose={() => setDeleting(null)}
         />
       )}
-      {caseId && <CaseDialog key={caseId} caseId={caseId} initialEditing={editFromRow === caseId} onDeleted={() => afterDelete(caseId)} onClose={closeCase} />}
+      {creating && (
+        <NewCaseDialog
+          agentId={agent.id}
+          onClose={() => setCreating(false)}
+          onCreated={(saved) => {
+            // The saved case opens in its own dialog, where "Run case" is.
+            setCreating(false);
+            replaceCase(saved.id);
+          }}
+        />
+      )}
+      {caseId && (
+        <CaseDialog
+          key={caseId}
+          caseId={caseId}
+          initialEditing={editFromRow === caseId}
+          onDeleted={() => afterDelete(caseId)}
+          onClose={closeCase}
+          onRunCase={(c) => setStartingCase({ id: c.id, name: c.name })}
+        />
+      )}
     </div>
   );
 }
