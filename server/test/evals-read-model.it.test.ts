@@ -542,7 +542,7 @@ d('DrizzleEvalReadModel', () => {
     const first = await execRun(agent, [a!, b!], [scored(a!.id, 'must_find', false), scored(b!.id, 'must_find', true)], { minute: 1, fingerprint: 'fp1' });
     const second = await execRun(agent, [a!, b!], [scored(a!.id, 'must_find', true), scored(b!.id, 'must_find', true)], { minute: 2, fingerprint: 'fp2' });
 
-    const cmp = await new CompareRuns({ reads }).execute(ws1, second, first);
+    const cmp = await new CompareRuns({ reads, snapshots: { read: async () => null } }).execute(ws1, second, first);
 
     // old is the earlier run; recall goes from 1/2 to 2/2 on the two shared cases; the configurations differ
     expect([cmp.old.id, cmp.new.id, cmp.sharedCases, cmp.shared.recall, cmp.sameConfiguration]).toEqual([first, second, 2, { old: 0.5, new: 1, delta: 0.5, reason: null }, false]);
