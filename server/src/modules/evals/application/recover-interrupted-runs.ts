@@ -1,0 +1,49 @@
+import type { Clock, EvalRunRepository, Logger } from './ports.js';
+
+export interface RecoverInterruptedRunsDeps {
+  runs: Pick<EvalRunRepository, 'closeInterrupted'>;
+  clock: Clock;
+  logger: Logger;
+}
+
+/**
+ * Boot-time recovery (AC-50): every `running` run becomes `failed` / `interrupted`, its unfinished
+ * results `error` / `interrupted`, finished results are kept. One log line per closed run. A failing
+ * recovery is logged without detail and never stops the server from starting.
+ */
+export class RecoverInterruptedRuns {
+  constructor(private readonly deps: RecoverInterruptedRunsDeps) {}
+
+  /** Number of runs closed. */
+  async execute(): Promise<number> {
+    const { runs, clock, logger } = this.deps;
+    let closed;
+    try {
+      closed = await runs.closeInterrupted(clock.now());
+    } catch {
+      logger.warn({}, 'eval run recovery failed');
+      return 0;
+    }
+    for (const r of closed) {
+      logger.info(
+        {
+          run_id: r.runId,
+          agent_id: r.agentId,
+          scope: r.scope,
+          status: 'failed',
+          fail_reason: 'interrupted',
+          cases_total: r.caseCount,
+          cases_scored: r.scored,
+          cases_error: r.errors,
+          duration_ms: r.durationMs,
+          tokens_in: r.tokensIn,
+          tokens_out: r.tokensOut,
+          cost_usd: r.costUsd,
+          cost_complete: r.costComplete,
+        },
+        'eval run finished',
+      );
+    }
+    return closed.length;
+  }
+}

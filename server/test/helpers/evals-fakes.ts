@@ -1,7 +1,17 @@
 /** In-memory ports of the evals module. Application tests run without Postgres, Fastify or a model. */
-import type { Clock } from '../../src/kernel/ports.js';
+import type { Clock, Logger } from '../../src/kernel/ports.js';
+import { aggregate, type CaseOutcome } from '../../src/modules/evals/domain/metrics.js';
+import { nullMetrics } from '../../src/modules/evals/domain/run-status.js';
 import type {
   AgentReader,
+  CaseResultWrite,
+  CaseReviewEngine,
+  CaseReviewResult,
+  ClosedRun,
+  EngineCase,
+  EngineConfig,
+  RunFinish,
+  WriteOutcome,
   EvalCaseChange,
   EvalCaseRepository,
   FindingSource,
@@ -19,6 +29,14 @@ import type {
   RunSnapshotRead,
   RunSnapshotReader,
 } from '../../src/modules/evals/application/ports.js';
+import { EvalRunner } from '../../src/modules/evals/application/eval-runner.js';
+import { RecoverInterruptedRuns } from '../../src/modules/evals/application/recover-interrupted-runs.js';
+import { StartEvalRun } from '../../src/modules/evals/application/start-eval-run.js';
+import { Sha256Hasher } from '../../src/modules/evals/infrastructure/sha256.hasher.js';
+import { ReviewerCoreCaseEngine } from '../../src/modules/evals/infrastructure/reviewer-core-case.engine.js';
+import { taskLine } from '../../src/modules/reviews/helpers.js';
+import { ManualTimer } from './manual-timer.js';
+import { FAKE_KEYS, type Transport } from './evals-transport.js';
 import { RunningRunConflict } from '../../src/modules/evals/application/ports.js';
 import { caseExists, providerKeyMissing } from '../../src/modules/evals/domain/errors.js';
 import type { CaseState, DiffSource, EvalCase } from '../../src/modules/evals/domain/case.js';
@@ -224,6 +242,20 @@ export class FakeModelKeys implements Pick<ModelKeys, 'ensureConfigured'> {
   }
 }
 
+export interface StoredResult {
+  status: 'pending' | 'scored' | 'error';
+  errorReason: string | null;
+  write: CaseResultWrite | null;
+}
+export interface StoredRun {
+  workspaceId: string;
+  run: NewEvalRun;
+  status: 'running' | 'completed' | 'completed_with_errors' | 'failed';
+  failReason: string | null;
+  finish: RunFinish | null;
+  results: Map<string, StoredResult>;
+}
+
 export class InMemoryRunRepository implements EvalRunRepository {
   created: { workspaceId: string; run: NewEvalRun; results: RunCaseSnapshot[] }[] = [];
   /** Running run per agent id. */
@@ -232,7 +264,16 @@ export class InMemoryRunRepository implements EvalRunRepository {
   script: ('conflict' | 'ok')[] = [];
   onConflict: (() => void) | null = null;
   findRunningCalls = 0;
+  /** Stored state per run id, with the status the repository keeps. */
+  runs = new Map<string, StoredRun>();
+  /** Every `saveResult` / `finish` call, including the ones that changed nothing. */
+  saveCalls: { runId: string; caseId: string; outcome: WriteOutcome }[] = [];
+  finishCalls: { runId: string; outcome: WriteOutcome | 'threw'; end: RunFinish }[] = [];
+  /** 1-based numbers of `saveResult` calls that throw (a store failure). */
+  failSaveAt = new Set<number>();
+  failFinish = false;
   private seq = 0;
+  private saves = 0;
 
   async create(workspaceId: string, run: NewEvalRun, results: RunCaseSnapshot[]) {
     const step = this.script.shift() ?? (this.running.has(run.agentId) ? 'conflict' : 'ok');
@@ -243,6 +284,14 @@ export class InMemoryRunRepository implements EvalRunRepository {
     const id = `run-${++this.seq}`;
     this.created.push({ workspaceId, run, results });
     this.running.set(run.agentId, id);
+    this.runs.set(id, {
+      workspaceId,
+      run,
+      status: 'running',
+      failReason: null,
+      finish: null,
+      results: new Map(results.map((r) => [r.caseId, { status: 'pending', errorReason: null, write: null }])),
+    });
     return id;
   }
 
@@ -250,6 +299,110 @@ export class InMemoryRunRepository implements EvalRunRepository {
     this.findRunningCalls++;
     const id = this.running.get(agentId);
     return id ? { id } : null;
+  }
+
+  async saveResult(_w: string, runId: string, result: CaseResultWrite): Promise<WriteOutcome> {
+    this.saves++;
+    if (this.failSaveAt.has(this.saves)) throw new Error('store down');
+    const run = this.runs.get(runId);
+    const outcome: WriteOutcome = run?.status === 'running' ? 'applied' : 'run_closed';
+    this.saveCalls.push({ runId, caseId: result.caseId, outcome });
+    if (run && outcome === 'applied') {
+      run.results.set(result.caseId, { status: result.status, errorReason: result.errorReason, write: result });
+    }
+    return outcome;
+  }
+
+  async finish(_w: string, runId: string, end: RunFinish): Promise<WriteOutcome> {
+    if (this.failFinish) {
+      this.finishCalls.push({ runId, outcome: 'threw', end });
+      throw new Error('store down');
+    }
+    const run = this.runs.get(runId);
+    const outcome: WriteOutcome = run?.status === 'running' ? 'applied' : 'run_closed';
+    this.finishCalls.push({ runId, outcome, end });
+    if (run && outcome === 'applied') {
+      run.status = end.status;
+      run.failReason = end.failReason;
+      run.finish = end;
+      for (const r of run.results.values()) if (r.status === 'pending') Object.assign(r, { status: 'error', errorReason: 'internal' });
+      this.running.delete(run.run.agentId);
+    }
+    return outcome;
+  }
+
+  async closeInterrupted(finishedAt: Date): Promise<ClosedRun[]> {
+    const closed: ClosedRun[] = [];
+    for (const [runId, run] of this.runs) {
+      if (run.status !== 'running') continue;
+      for (const r of run.results.values()) if (r.status === 'pending') Object.assign(r, { status: 'error', errorReason: 'interrupted' });
+      const outcomes: CaseOutcome[] = [...run.results.values()].map((r) => ({
+        kind: 'must_find',
+        status: r.status === 'scored' ? 'scored' : 'error',
+        score: r.write?.score ?? null,
+        tokensIn: r.write?.tokensIn ?? 0,
+        tokensOut: r.write?.tokensOut ?? 0,
+        costUsd: r.write ? r.write.costUsd : null,
+      }));
+      const agg = aggregate(outcomes);
+      const metrics = nullMetrics(outcomes);
+      run.status = 'failed';
+      run.failReason = 'interrupted';
+      this.running.delete(run.run.agentId);
+      closed.push({
+        runId,
+        workspaceId: run.workspaceId,
+        agentId: run.run.agentId,
+        scope: run.run.scope,
+        caseCount: metrics.total,
+        scored: metrics.scored,
+        errors: metrics.errors,
+        tokensIn: agg.tokensIn,
+        tokensOut: agg.tokensOut,
+        costUsd: agg.costUsd,
+        costComplete: agg.costComplete,
+        durationMs: Math.max(0, finishedAt.getTime() - run.run.startedAt.getTime()),
+      });
+    }
+    return closed;
+  }
+}
+
+export interface LogLine {
+  level: 'info' | 'warn' | 'error';
+  obj: Record<string, unknown>;
+  msg?: string;
+}
+
+export class RecordingLogger implements Logger {
+  lines: LogLine[] = [];
+  info(obj: object, msg?: string) {
+    this.lines.push({ level: 'info', obj: obj as Record<string, unknown>, msg });
+  }
+  warn(obj: object, msg?: string) {
+    this.lines.push({ level: 'warn', obj: obj as Record<string, unknown>, msg });
+  }
+  error(obj: object, msg?: string) {
+    this.lines.push({ level: 'error', obj: obj as Record<string, unknown>, msg });
+  }
+}
+
+/** A review engine double. `handler` decides per call; it sees the signal, so a held call can be aborted. */
+export class FakeCaseEngine implements CaseReviewEngine {
+  calls: { config: EngineConfig; evalCase: EngineCase; sessionId: string; signal: AbortSignal }[] = [];
+  open = 0;
+  maxOpen = 0;
+  constructor(public handler: (call: { index: number; sessionId: string; evalCase: EngineCase; signal: AbortSignal }) => Promise<CaseReviewResult> | CaseReviewResult) {}
+
+  async review(config: EngineConfig, evalCase: EngineCase, sessionId: string, signal: AbortSignal): Promise<CaseReviewResult> {
+    this.calls.push({ config, evalCase, sessionId, signal });
+    this.open++;
+    this.maxOpen = Math.max(this.maxOpen, this.open);
+    try {
+      return await this.handler({ index: this.calls.length - 1, sessionId, evalCase, signal });
+    } finally {
+      this.open--;
+    }
   }
 }
 
@@ -261,4 +414,67 @@ export class FakeRunLauncher implements RunLauncher {
     this.launched.push(snapshot);
     return this.behaviour();
   }
+}
+
+// ---- Runner harness (step 13) ----
+
+/** A model answer in the review schema, with the findings given. */
+export function reviewAnswer(findings: { file?: string; line?: number; title?: string }[] = []) {
+  return {
+    verdict: 'comment',
+    summary: 'S',
+    score: findings.length === 0 ? 95 : 70,
+    findings: findings.map((f, i) => ({
+      id: `f${i}`,
+      severity: 'WARNING',
+      category: 'bug',
+      title: f.title ?? 'T',
+      file: f.file ?? 'a.ts',
+      start_line: f.line ?? 2,
+      end_line: f.line ?? 2,
+      rationale: 'R',
+      suggestion: null,
+      confidence: 0.8,
+    })),
+  };
+}
+
+/** The real engine over a recording `fetch` and a manual timer: the requests it sends are the provider calls. */
+export function realEngine(transport: Transport, timer = new ManualTimer()) {
+  return new ReviewerCoreCaseEngine({
+    keys: { ensureConfigured: async () => undefined, keyFor: async (p) => FAKE_KEYS[p] },
+    timer,
+    fetch: transport.fetch,
+    estimateCost: () => null,
+    promptFormat: { taskLine },
+  });
+}
+
+/** `n` confirmed cases with their own diff text, so a request can be traced to its case. */
+export function numberedCases(n: number, patch: (i: number) => Partial<EvalCase> = () => ({})): EvalCase[] {
+  return Array.from({ length: n }, (_, i) =>
+    evalCase({ id: `case-${i + 1}`, name: `Case ${i + 1}`, contentHash: `h${i + 1}`, diff: section('a.ts', `ADDED-${i + 1}`), ...patch(i) }),
+  );
+}
+
+/** StartEvalRun, EvalRunner and the recovery over in-memory ports. `finished()` settles when the runner has returned. */
+export function runHarness(opts: { engine: CaseReviewEngine; read?: RunSnapshotRead }) {
+  const reader = new FakeRunSnapshotReader(opts.read ?? runRead({ cases: numberedCases(3) }));
+  const keys = new FakeModelKeys();
+  const runs = new InMemoryRunRepository();
+  const logger = new RecordingLogger();
+  const clock = fixedClock();
+  const runner = new EvalRunner({ engine: opts.engine, runs, clock, logger });
+  let done: Promise<void> = Promise.resolve();
+  let snapshot: EvalRunSnapshot | null = null;
+  const launcher: RunLauncher = {
+    launch: (s) => {
+      snapshot = s;
+      done = runner.execute(s);
+      return done;
+    },
+  };
+  const start = new StartEvalRun({ reader, keys, runs, launcher, hasher: new Sha256Hasher(), clock });
+  const recovery = new RecoverInterruptedRuns({ runs, clock, logger });
+  return { reader, keys, runs, logger, clock, runner, start, recovery, finished: () => done, snapshot: () => snapshot as EvalRunSnapshot };
 }

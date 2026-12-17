@@ -1,8 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { StartEvalRun } from '../src/modules/evals/application/start-eval-run.js';
 import { Sha256Hasher } from '../src/modules/evals/infrastructure/sha256.hasher.js';
 import { EVAL_MAX_CASES_PER_RUN } from '../src/modules/evals/domain/constants.js';
+import { Transport, gate, held, ok } from './helpers/evals-transport.js';
 import {
+  numberedCases,
+  realEngine,
+  reviewAnswer,
+  runHarness,
   FakeModelKeys,
   FakeRunLauncher,
   FakeRunSnapshotReader,
@@ -11,6 +16,7 @@ import {
   evalCase,
   fixedClock,
   runRead,
+  section,
 } from './helpers/evals-fakes.js';
 
 const WS = 'ws-1';
@@ -269,5 +275,75 @@ describe('StartEvalRun', () => {
       await t.start.execute(WS, 'agent-1').catch(() => undefined);
       expect(t.launcher.launched).toEqual([]);
     });
+  });
+});
+
+describe('EvalRunner: the snapshot is the only source of a run (AC-26, AC-27)', () => {
+  const WS_ = 'ws-1';
+
+  function held3(n: number) {
+    const g = gate();
+    const transport = new Transport(held(g, ok(reviewAnswer([{}]))));
+    const read = runRead({ cases: numberedCases(n) });
+    read.agent.provider = 'openrouter';
+    const h = runHarness({ engine: realEngine(transport), read });
+    return { g, transport, read, ...h };
+  }
+
+  it('AC-26: when the first provider request is sent, the whole snapshot is already stored and the request carries it', async () => {
+    const t = held3(3);
+    const { runId } = await t.start.execute(WS_, 'agent-1');
+    await vi.waitFor(() => expect(t.transport.seen.length).toBeGreaterThan(0));
+
+    const stored = t.runs.runs.get(runId)!;
+    expect(stored.status).toBe('running');
+    expect(stored.run).toMatchObject({
+      agentId: 'agent-1',
+      agentVersion: 3,
+      provider: 'openrouter',
+      model: 'gpt-x',
+      systemPrompt: 'You review.',
+      strategy: 'single-pass',
+      caseCount: 3,
+      skills: t.read.skills,
+    });
+    expect(stored.run.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored.run.datasetVersion).toMatch(/^[0-9a-f]{64}$/);
+    expect(t.runs.created[0]!.results.map((r) => [r.caseId, r.diff, r.expectations, r.contentHash])).toEqual(
+      t.read.cases.map((c) => [c.id, c.diff, c.expectations, c.contentHash]),
+    );
+    const body = JSON.stringify(t.transport.seen[0]!.body);
+    expect(body).toContain('You review.');
+    expect(body).toContain('Check auth.');
+    t.g.release();
+    await t.finished();
+  });
+
+  it('AC-27: editing and deleting a case, the agent and a skill during a held run changes nothing the run sends, stores or shows', async () => {
+    const t = held3(4);
+    const { runId } = await t.start.execute(WS_, 'agent-1');
+    await vi.waitFor(() => expect(t.transport.seen).toHaveLength(3));
+
+    // Everything is edited or deleted in the source of truth while the run is held.
+    t.reader.result = runRead({
+      agent: { ...t.read.agent, name: 'Renamed', version: 9, systemPrompt: 'EDITED PROMPT' },
+      skills: [],
+      cases: [evalCase({ id: 'case-4', diff: section('a.ts', 'EDITED-DIFF'), expectations: [{ file: 'b.ts', startLine: 1, endLine: 1 }] })],
+    });
+    t.g.release();
+    await t.finished();
+
+    expect(t.transport.seen).toHaveLength(4);
+    const bodies = t.transport.seen.map((r) => JSON.stringify(r.body));
+    expect(bodies.every((b) => b.includes('You review.') && b.includes('Check auth.'))).toBe(true);
+    expect(bodies.some((b) => b.includes('EDITED'))).toBe(false);
+    expect(bodies.filter((b) => b.includes('ADDED-4'))).toHaveLength(1);
+
+    const stored = t.runs.runs.get(runId)!;
+    expect(stored.status).toBe('completed');
+    expect(stored.run).toMatchObject({ agentName: 'Security agent', agentVersion: 3, systemPrompt: 'You review.' });
+    // The results are scored against the expectations of the snapshot (a.ts:2), not the edited ones.
+    expect([...stored.results.values()].map((r) => r.write!.score!.matched)).toEqual([1, 1, 1, 1]);
+    expect([...stored.results.keys()]).toEqual(['case-1', 'case-2', 'case-3', 'case-4']);
   });
 });

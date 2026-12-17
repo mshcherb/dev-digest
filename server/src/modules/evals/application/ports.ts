@@ -1,8 +1,10 @@
 /** Ports of the evals module. Each step adds the ports it defines; implementations live in `infrastructure/`. */
 
-import type { Clock } from '../../../kernel/ports.js';
+import type { Clock, Logger } from '../../../kernel/ports.js';
 import type { DiffSource, EvalCase, CaseState } from '../domain/case.js';
-import type { Expectation } from '../domain/types.js';
+import type { RunMetrics } from '../domain/metrics.js';
+import type { FailReason, RunStatus } from '../domain/run-status.js';
+import type { CaseScore, Expectation, FindingLabel } from '../domain/types.js';
 
 /** Reads a unified diff as text. */
 export interface DiffInspector {
@@ -102,7 +104,7 @@ export interface EvalCaseRepository {
   listByPull(workspaceId: string, repoFullName: string, prNumber: number): Promise<PrCaseLink[]>;
 }
 
-export type { Clock };
+export type { Clock, Logger };
 
 // ---- Model transport (step 10) ----
 
@@ -282,12 +284,87 @@ export class RunningRunConflict extends Error {
   }
 }
 
-/** Every method is scoped by workspace. */
+/** Why a case ended in `error`. `interrupted` is written by the recovery only. */
+export type CaseErrorReason = 'provider_error' | 'invalid_answer' | 'input_too_large' | 'timeout' | 'internal' | 'interrupted';
+
+/** A kept finding with the label the scoring gave it. */
+export interface LabelledReviewedFinding extends ReviewedFinding {
+  label: FindingLabel;
+  expectationIndex: number | null;
+}
+
+/** The end of one case, as the runner hands it to the repository. An `error` case has no score and no findings. */
+export interface CaseResultWrite {
+  caseId: string;
+  status: 'scored' | 'error';
+  errorReason: CaseErrorReason | null;
+  score: CaseScore | null;
+  kept: LabelledReviewedFinding[];
+  dropped: DroppedReviewedFinding[];
+  durationMs: number;
+  tokensIn: number;
+  tokensOut: number;
+  /** Null = unknown. */
+  costUsd: number | null;
+}
+
+/** The end of a run. Metrics are `nullMetrics` for a failed run. */
+export interface RunFinish {
+  status: Exclude<RunStatus, 'running'>;
+  failReason: FailReason | null;
+  metrics: RunMetrics;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
+  costComplete: boolean;
+  durationMs: number;
+  finishedAt: Date;
+}
+
+/**
+ * `applied`: the write was made. `run_closed`: the parent run is no longer `running` (somebody else
+ * closed it), nothing was changed. A real store failure throws instead.
+ */
+export type WriteOutcome = 'applied' | 'run_closed';
+
+/** A run the recovery closed, with what its log line needs. Counts only, no text. */
+export interface ClosedRun {
+  runId: string;
+  workspaceId: string;
+  agentId: string;
+  scope: RunScope;
+  caseCount: number;
+  scored: number;
+  errors: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
+  costComplete: boolean;
+  durationMs: number;
+}
+
+/** Every method is scoped by workspace, except `closeInterrupted`, which is the boot-time recovery over all workspaces. */
 export interface EvalRunRepository {
   /** Stores the run (`running`) and one `pending` result per case in one transaction; returns the run id. Throws `RunningRunConflict`. */
   create(workspaceId: string, run: NewEvalRun, results: RunCaseSnapshot[]): Promise<string>;
   /** The `running` run of the agent, or null. */
   findRunning(workspaceId: string, agentId: string): Promise<{ id: string } | null>;
+  /**
+   * Stores the end of one case. One transaction that locks the run row and changes nothing unless the
+   * run is `running` (then `run_closed`). Throws on a store failure.
+   */
+  saveResult(workspaceId: string, runId: string, result: CaseResultWrite): Promise<WriteOutcome>;
+  /**
+   * Ends the run: status, fail reason, metrics, tokens, cost, duration; every result still `pending`
+   * becomes `error` / `internal` in the same transaction. Changes nothing unless the run is `running`.
+   */
+  finish(workspaceId: string, runId: string, end: RunFinish): Promise<WriteOutcome>;
+  /**
+   * Recovery: each `running` run of any workspace, in its own locked transaction, becomes `failed` /
+   * `interrupted` with null metrics (counts real), its `pending` results `error` / `interrupted`, its
+   * scored results kept. Returns the runs it closed.
+   */
+  closeInterrupted(finishedAt: Date): Promise<ClosedRun[]>;
 }
 
 /** Starts the stored snapshot in the background. The returned promise is never awaited by the start use case. */
