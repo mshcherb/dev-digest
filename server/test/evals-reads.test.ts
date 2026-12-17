@@ -346,7 +346,8 @@ describe('CompareRuns (AC-56, AC-63)', () => {
     const reads = new FakeReads();
     reads.runList = runs;
     for (const r of runs) reads.sides.set(r.id, side(r));
-    return new CompareRuns({ reads });
+    // no agent is found: promote says agent_deleted; these tests are about the runs
+    return new CompareRuns({ reads, snapshots: { read: async () => null } });
   }
 
   it('AC-63: runs of different agents are not comparable', async () => {

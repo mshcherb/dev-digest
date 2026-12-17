@@ -353,6 +353,15 @@ export const AgentEvalPromptDiffLine = z.object({
 });
 export type AgentEvalPromptDiffLine = z.infer<typeof AgentEvalPromptDiffLine>;
 
+/** Whether a run's provider, model, system prompt and strategy can be saved as the agent's next version (AC-88). */
+export const AgentEvalPromote = z.object({
+  available: z.boolean(),
+  reason: z.enum(['already_current', 'agent_deleted']).nullable(),
+  /** Names of the skills that differ between the run and the agent now; never skill text. */
+  skills_not_restored: z.array(z.string()),
+});
+export type AgentEvalPromote = z.infer<typeof AgentEvalPromote>;
+
 export const AgentEvalComparison = z.object({
   old: AgentEvalRunSummary,
   new: AgentEvalRunSummary,
@@ -373,6 +382,7 @@ export const AgentEvalComparison = z.object({
     skills: z.array(AgentEvalSkillChange),
   }),
   prompt_diff: z.array(AgentEvalPromptDiffLine),
+  promote: z.object({ old: AgentEvalPromote, new: AgentEvalPromote }),
 });
 export type AgentEvalComparison = z.infer<typeof AgentEvalComparison>;
 

@@ -215,6 +215,10 @@ describe('evals DTOs equal their own schema parse', () => {
       },
       old: summary(),
       new: summary({ id: 'run-2', startedAt: T2 }),
+      promote: {
+        old: { available: true, reason: null, skillsNotRestored: ['Skill'] },
+        new: { available: false, reason: 'already_current', skillsNotRestored: [] },
+      },
     };
     const dto = toComparisonDto(comparison);
     // nothing is dropped or added
@@ -226,6 +230,11 @@ describe('evals DTOs equal their own schema parse', () => {
       prompt_diff: [{ kind: 'same', text: 'x' }, { kind: 'added', text: 'y' }, { kind: 'removed', text: 'z' }],
       config: { skills: [{ change: 'reordered_and_changed' }] },
       same_configuration: false,
+      // AC-88: the promote data keeps its names and snake_case keys
+      promote: {
+        old: { available: true, reason: null, skills_not_restored: ['Skill'] },
+        new: { available: false, reason: 'already_current', skills_not_restored: [] },
+      },
     });
   });
 

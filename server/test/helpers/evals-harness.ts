@@ -236,6 +236,7 @@ export interface EvalsHarness {
   llmCalls(): number;
   get(url: string): Promise<ApiResponse>;
   post(url: string, body?: unknown): Promise<ApiResponse>;
+  put(url: string, body?: unknown): Promise<ApiResponse>;
   patch(url: string, body?: unknown): Promise<ApiResponse>;
   del(url: string): Promise<ApiResponse>;
   /** Polls `GET /eval-runs/:id?view=progress` until the run is no longer `running`; returns the progress view. */
@@ -282,7 +283,7 @@ export async function buildEvalsApp(opts: EvalsAppOptions): Promise<EvalsHarness
   });
   await app.ready();
 
-  const call = async (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown): Promise<ApiResponse> => {
+  const call = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown): Promise<ApiResponse> => {
     const res = await app.inject({ method, url, ...(body === undefined ? {} : { payload: body as object }) });
     const text = res.body;
     return { status: res.statusCode, body: text ? JSON.parse(text) : null };
@@ -309,6 +310,7 @@ export async function buildEvalsApp(opts: EvalsAppOptions): Promise<EvalsHarness
     llmCalls: () => llm.openai.calls.length + llm.anthropic.calls.length + llm.openrouter.calls.length,
     get: (url) => call('GET', url),
     post: (url, body) => call('POST', url, body),
+    put: (url, body) => call('PUT', url, body),
     patch: (url, body) => call('PATCH', url, body),
     del: (url) => call('DELETE', url),
     waitForRun,

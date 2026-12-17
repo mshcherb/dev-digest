@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { compareRuns, orderByStart, type ComparedResult, type ComparedRun } from '../src/modules/evals/domain/comparison.js';
 import { diffConfig, type RunConfig } from '../src/modules/evals/domain/config-diff.js';
+import { promoteState } from '../src/modules/evals/domain/promote.js';
 import { diffLines, LINE_DIFF_MAX_CELLS } from '../src/modules/evals/domain/line-diff.js';
 import type { CaseScore } from '../src/modules/evals/domain/types.js';
 
@@ -335,5 +336,46 @@ describe('AC-62: same configuration', () => {
 
     // the fingerprint decides, not the individual fields
     expect([same.sameConfiguration, other.sameConfiguration]).toEqual([true, false]);
+  });
+});
+
+describe('AC-88: promote availability', () => {
+  const sk = (id: string, name: string, text = `text ${id}`) => ({ id, name, text });
+
+  it('AC-88: the four values of the agent now make Promote unavailable (already_current)', () => {
+    const state = promoteState(config({ skills: [sk('s1', 'one')] }), config({ skills: [sk('s2', 'two')] }));
+
+    // skills are not one of the four values: they differ, yet the run is already current
+    expect(state).toEqual({ available: false, reason: 'already_current', skillsNotRestored: [] });
+  });
+
+  it.each([
+    ['provider', { provider: 'anthropic' }],
+    ['model', { model: 'm2' }],
+    ['strategy', { strategy: 'map-reduce' }],
+    ['system prompt', { systemPrompt: 'line a\nline c' }],
+  ])('AC-88: a different %s keeps Promote available', (_label, over) => {
+    const state = promoteState(config(), config(over));
+
+    // each of the four values alone is enough to promote
+    expect(state).toEqual({ available: true, reason: null, skillsNotRestored: [] });
+  });
+
+  it('AC-88: a deleted agent makes Promote unavailable (agent_deleted) without failing', () => {
+    // no current configuration: the comparison itself must not throw
+    expect(promoteState(config(), null)).toEqual({ available: false, reason: 'agent_deleted', skillsNotRestored: [] });
+  });
+
+  it('AC-88: the skills that differ are named: added, removed, edited, disabled; no text', () => {
+    const run = config({ systemPrompt: 'old', skills: [sk('a', 'kept'), sk('b', 'edited'), sk('c', 'gone'), sk('d', 'disabled')] });
+    // now: `d` is disabled (so not in the enabled list), `c` is unlinked, `e` is new, `b` has other text
+    const now = config({ systemPrompt: 'new', skills: [sk('a', 'kept'), sk('b', 'edited', 'other'), sk('e', 'fresh')] });
+
+    const state = promoteState(run, now);
+
+    // names only, each differing skill once; the unchanged one is not named
+    expect(state.available).toBe(true);
+    expect([...state.skillsNotRestored].sort()).toEqual(['disabled', 'edited', 'fresh', 'gone']);
+    expect(JSON.stringify(state)).not.toContain('text ');
   });
 });

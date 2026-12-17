@@ -4,6 +4,7 @@ import type {
   AgentEvalCasePreview,
   AgentEvalCaseResult,
   AgentEvalComparison,
+  AgentEvalPromote,
   AgentEvalDashboard,
   AgentEvalDelta,
   AgentEvalExpectation,
@@ -31,6 +32,7 @@ import type {
 } from '../application/ports.js';
 import type { EvalCase } from '../domain/case.js';
 import type { Delta } from '../domain/comparison.js';
+import type { PromoteState } from '../domain/promote.js';
 import type { RunMetrics } from '../domain/metrics.js';
 import type { Expectation } from '../domain/types.js';
 
@@ -292,8 +294,15 @@ export function toComparisonDto(c: RunComparison): AgentEvalComparison {
       skills: c.config.skills.map((s) => ({ id: s.id, name: s.name, change: s.change })),
     },
     prompt_diff: c.config.promptDiff.map((l) => ({ kind: l.kind, text: l.text })),
+    promote: { old: toPromoteDto(c.promote.old), new: toPromoteDto(c.promote.new) },
   };
 }
+
+const toPromoteDto = (p: PromoteState): AgentEvalPromote => ({
+  available: p.available,
+  reason: p.reason,
+  skills_not_restored: [...p.skillsNotRestored],
+});
 
 export function toDashboardDto(d: Dashboard): AgentEvalDashboard {
   return {

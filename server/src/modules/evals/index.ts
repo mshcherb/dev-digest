@@ -67,6 +67,7 @@ export function createEvalsModule(deps: {
   const cases = new DrizzleEvalCaseRepository(deps.db);
   const runs = new DrizzleEvalRunRepository(deps.db);
   const reads = new DrizzleEvalReadModel(deps.db);
+  const snapshots = new DrizzleRunSnapshotReader(deps.db, deps.reviews.promptFormat.formatSkillBlock);
   const agents: AgentReader = {
     find: async (workspaceId, agentId) => {
       const agent = await deps.agents.getById(workspaceId, agentId);
@@ -98,7 +99,7 @@ export function createEvalsModule(deps: {
     confirmCase: new ConfirmCase({ cases, clock }),
     deleteCase: new DeleteCase({ cases }),
     startRun: new StartEvalRun({
-      reader: new DrizzleRunSnapshotReader(deps.db, deps.reviews.promptFormat.formatSkillBlock),
+      reader: snapshots,
       keys,
       runs,
       launcher: runner,
@@ -107,7 +108,7 @@ export function createEvalsModule(deps: {
     }),
     listAgentRuns: new ListAgentRuns({ reads, agents }),
     getRun: new GetRun({ reads }),
-    compareRuns: new CompareRuns({ reads }),
+    compareRuns: new CompareRuns({ reads, snapshots }),
     getDashboard: new GetDashboard({ reads }),
   };
   const recovery = new RecoverInterruptedRuns({ runs, clock, logger: deps.logger });
