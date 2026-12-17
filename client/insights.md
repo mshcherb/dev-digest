@@ -107,6 +107,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the test walks every `.ts`/`.tsx` under `src/` except itself; cross-folder imports must use the `@/` alias.
 **Do instead:** import `@/vendor/shared/...` from tests as well; a relative path is fine only for files outside `src/` (e.g. `messages/en/*.json`).
 
+### 2026-12-17 — `stopPropagation` in a dialog portalled to `<body>` also kills Escape and Tab of `Modal`
+**Where:** `client/src/components/eval-case/dialog.tsx:20` (`DialogPortal`), `client/src/vendor/ui/kit/useDialogFocus.ts:25` (`useDialogFocus`)
+**Symptom:** a dialog opened from a card must keep its events from the card, but stopping every `keydown` in the portal wrapper leaves Escape dead and the focus trap open.
+**Cause:** React listens on the portal container (`<body>`), so `e.stopPropagation()` there also stops the native event before it reaches `document`, where `useDialogFocus` listens.
+**Do instead:** open card dialogs through `DialogPortal`: it stops mouse and pointer events and all keys except Escape and Tab. A key pressed while focus is on `<body>` still reaches `window`, so page shortcuts must check for `[role="dialog"]` themselves, as `FindingsPanel` does.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
