@@ -93,6 +93,16 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.log.warn({ err: (err as Error).message }, 'stale-run reaping failed (non-fatal)');
   }
 
+  // Same reasoning for eval runs: a fresh process has none of its own, so every `running` eval run
+  // is orphaned and becomes `failed` / `interrupted` before the first request (AC-50). Its own try:
+  // a failure here must not skip the review reaper above or stop the server. The use case logs per
+  // run and never throws; the catch is a last guard that logs no detail.
+  try {
+    await composed.modules.evals.recoverInterruptedRuns();
+  } catch {
+    app.log.warn('eval run recovery failed (non-fatal)');
+  }
+
   // Security headers (X-Content-Type-Options, X-Frame-Options, …). The API
   // serves JSON only, so the default CSP is fine.
   // S2 — DNS-rebinding / cross-site guard for an unauthenticated local API.

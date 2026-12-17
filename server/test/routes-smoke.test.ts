@@ -106,4 +106,30 @@ describe('routes (no DB)', () => {
     expect(res.json().error.code).toBe('validation_error');
     await app.close();
   });
+  it('NFR-07: every eval route answers 422 for a malformed id before touching the database', async () => {
+    const app = await buildApp({ config });
+    const good = '00000000-0000-4000-8000-000000000001';
+    const routes: { method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; url: string; payload?: object }[] = [
+      { method: 'GET', url: '/findings/nope/eval-case' },
+      { method: 'POST', url: '/findings/nope/eval-case', payload: { name: 'n', expectations: [{ file: 'a', start_line: null, end_line: null, severity: null, category: null, title: null }] } },
+      { method: 'GET', url: '/pulls/nope/eval-cases' },
+      { method: 'GET', url: '/agents/nope/eval-cases' },
+      { method: 'GET', url: '/eval-cases/nope' },
+      { method: 'PATCH', url: '/eval-cases/nope', payload: {} },
+      { method: 'DELETE', url: '/eval-cases/nope' },
+      { method: 'POST', url: '/eval-cases/nope/confirm' },
+      { method: 'POST', url: '/agents/nope/eval-runs' },
+      { method: 'GET', url: '/agents/nope/eval-runs' },
+      { method: 'GET', url: '/eval-runs/nope' },
+      { method: 'GET', url: `/eval-runs/compare?old=nope&new=${good}` },
+      { method: 'GET', url: `/eval-runs/compare?old=${good}&new=nope` },
+      { method: 'GET', url: `/eval-runs/${good}?view=everything` },
+    ];
+    const statuses = await Promise.all(
+      routes.map(async (r) => (await app.inject({ method: r.method, url: r.url, ...(r.payload ? { payload: r.payload } : {}) })).statusCode),
+    );
+    // every route rejects the malformed id (or query) with 422, none reaches the database (that would be 500)
+    expect(statuses).toEqual(routes.map(() => 422));
+    await app.close();
+  });
 });
