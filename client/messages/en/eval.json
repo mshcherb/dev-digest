@@ -455,5 +455,37 @@
     "body": "You have edits that are not saved. If you discard them, they are lost.",
     "keep": "Keep editing",
     "discard": "Discard changes"
+  },
+  "trend": {
+    "heading": "Metric trend",
+    "empty": "No finished full runs yet, so there is nothing to chart.",
+    "chartLabel": "Recall, precision and grounding pass rate of the newest runs, oldest to newest, on a scale from 0 to 100 percent",
+    "legendLabel": "Lines in the chart",
+    "metric": {
+      "recall": "Recall",
+      "precision": "Precision",
+      "grounding": "Grounding pass rate"
+    },
+    "legend": {
+      "recall": "Recall: solid line, circles",
+      "precision": "Precision: dashed line, squares",
+      "grounding": "Grounding pass rate: dotted line, triangles"
+    },
+    "changeMark": "Dataset changed",
+    "datasetChanged": "Dataset version changed from {from} to {to}",
+    "mixedDatasets": "Warning: these runs used {count} different dataset versions. Points on different sides of a \"Dataset changed\" mark are not comparable.",
+    "tip": {
+      "head": "Run of {time}",
+      "model": "Model",
+      "promptVersion": "Prompt version",
+      "datasetVersion": "Dataset version",
+      "cost": "Cost",
+      "trials": "Trials"
+    },
+    "runLabel": "Run of {time}: recall {recall}, precision {precision}, grounding pass rate {grounding}"
+  },
+  "drop": {
+    "heading": "A metric dropped since the previous run",
+    "line": "{metric} fell by {points} percentage points ({from} to {to}) since the previous run on the same dataset."
   }
 }

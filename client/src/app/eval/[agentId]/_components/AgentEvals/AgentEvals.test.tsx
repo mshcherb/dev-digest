@@ -400,3 +400,30 @@ describe("AgentEvals: Run eval", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Runs" })).toHaveFocus());
   });
 });
+
+describe("AgentEvals: trend and drop banner", () => {
+  it("AC-84: the page charts the usable runs, in time order, under the tiles", async () => {
+    server({ runs: [LATEST, PREV], usable: [LATEST, PREV] });
+    mount();
+    await screen.findByRole("heading", { name: "Metric trend" });
+    const stops = screen.getAllByRole("button", { name: /^Run of .*: recall \d+%, precision/ });
+    expect(stops).toHaveLength(2);
+    // Oldest first: the previous run (recall 50%) comes before the latest (80%).
+    expect(stops[0]).toHaveAccessibleName(/recall 50%/);
+    expect(stops[1]).toHaveAccessibleName(/recall 80%/);
+  });
+
+  it("AC-87: a drop of two points or more shows the banner above the tiles; none shows no banner", async () => {
+    server({ runs: [LATEST, PREV], usable: [LATEST, PREV] });
+    const first = mount();
+    const banner = await screen.findByRole("region", { name: "A metric dropped since the previous run" });
+    expect(banner).toHaveTextContent("Precision fell by −10.0 percentage points (50% to 40%)");
+    expect(banner).not.toHaveTextContent("Recall fell");
+    first.unmount();
+    const calm = { ...LATEST, ...withMetrics({ recall: 0.8, precision: 0.5, grounding: 0.9 }) };
+    server({ runs: [calm, PREV], usable: [calm, PREV] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(screen.queryByRole("region", { name: "A metric dropped since the previous run" })).toBeNull();
+  });
+});

@@ -1,6 +1,6 @@
 /* eval-delta.ts — the change of a metric between the two latest usable runs of an agent (AC-73), or
    the reason why none is shown. Pure. The tiles of the agent's eval page use it, and so will the
-   regression banner. The reason names are those of the shared contract (`metric_null`) and of the
+   regression banner (`metricDrops`). The reason names are those of the shared contract (`metric_null`) and of the
    comparison warnings (`dataset_differs`, `old_has_errors`, `new_has_errors`); `no_previous_run` is
    the one case only a list of runs can have. An unknown value is never turned into 0: a real change
    of zero is a delta, a missing one is a reason. */
@@ -43,4 +43,36 @@ export function metricDelta(metric: DeltaMetric, usable: readonly RunForDelta[])
 function ratioOf(metrics: AgentEvalMetrics | null, metric: DeltaMetric): number | null {
   const v = metrics?.[metric];
   return v == null || !Number.isFinite(v) ? null : v;
+}
+
+/** AC-87: the drop that raises the banner, in tenths of a percentage point (2.0 pts). */
+export const DROP_THRESHOLD_TENTHS = 20;
+
+export interface MetricDrop {
+  metric: DeltaMetric;
+  /** Whole tenths of a percentage point, rounded down: 1.96 pts is 19, never 20. */
+  tenths: number;
+  from: number;
+  to: number;
+}
+
+/**
+ * Metrics of the latest usable run that are at least 2 percentage points below the previous one
+ * (AC-87). The conditions of `metricDelta` apply (same dataset version, no errors, no null). The
+ * comparison is on integer tenths of a point, rounded down, so float noise (0.8 − 0.781) cannot
+ * decide it and 1.96 points does not become 2.
+ */
+export function metricDrops(usable: readonly RunForDelta[]): MetricDrop[] {
+  const drops: MetricDrop[] = [];
+  for (const metric of ["recall", "precision", "grounding"] as const satisfies readonly DeltaMetric[]) {
+    const d = metricDelta(metric, usable);
+    if (d.kind !== "delta") continue;
+    // `d.value` is already rounded to 1e-9, so this is an exact integer count of 1e-9 units.
+    const tenths = Math.floor(Math.round(-d.value * 1e9) / 1e6);
+    if (tenths < DROP_THRESHOLD_TENTHS) continue;
+    const to = ratioOf(usable[0]!.metrics, metric)!;
+    const from = ratioOf(usable[1]!.metrics, metric)!;
+    drops.push({ metric, tenths, from, to });
+  }
+  return drops;
 }

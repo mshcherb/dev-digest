@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { metricDelta } from "./eval-delta";
+import { metricDelta, metricDrops } from "./eval-delta";
 import { METRICS, runSummary } from "@/test/eval-run-fixture";
 
 const run = (id: string, metrics: Partial<typeof METRICS> | null, over: Parameters<typeof runSummary>[0] = {}) =>
@@ -60,5 +60,51 @@ describe("metricDelta", () => {
   it("AC-73: only the two newest usable runs count", () => {
     const usable = [run("a", { recall: 0.6 }), run("b", { recall: 0.5 }), run("c", { recall: null })];
     expect(metricDelta("recall", usable)).toMatchObject({ kind: "delta", direction: "up" });
+  });
+});
+
+describe("metricDrops", () => {
+  const pair = (before: number, after: number, over: Parameters<typeof runSummary>[0] = {}, overOld: Parameters<typeof runSummary>[0] = {}) => [
+    run("new", { recall: after }, over),
+    run("old", { recall: before }, overOld),
+  ];
+
+  it("AC-87: 1.9 points is no drop, 2.0 points is one (integer tenths, not floats)", () => {
+    expect(metricDrops(pair(0.5, 0.481))).toEqual([]);
+    expect(metricDrops(pair(0.5, 0.48))).toEqual([{ metric: "recall", tenths: 20, from: 0.5, to: 0.48 }]);
+    // 0.7 − 0.68 is 0.01999999… as a float and must still be 2.0 points.
+    expect(metricDrops(pair(0.7, 0.68))).toMatchObject([{ tenths: 20 }]);
+    // 0.8 − 0.781 is 0.019000000000000017 as a float and must stay 1.9.
+    expect(metricDrops(pair(0.8, 0.781))).toEqual([]);
+  });
+
+  it("AC-87: 1.96 points is not rounded up to 2", () => {
+    expect(metricDrops(pair(0.5, 0.4804))).toEqual([]);
+    expect(metricDrops(pair(0.5, 0.4796))).toMatchObject([{ tenths: 20 }]);
+  });
+
+  it("AC-87: a rise, no change and a drop of an older pair are no drop", () => {
+    expect(metricDrops(pair(0.5, 0.7))).toEqual([]);
+    expect(metricDrops(pair(0.5, 0.5))).toEqual([]);
+    const usable = [run("a", { recall: 0.6 }), run("b", { recall: 0.6 }), run("c", { recall: 0.9 })];
+    expect(metricDrops(usable)).toEqual([]);
+  });
+
+  it("AC-87: different dataset versions, errors in either run and a null value give no drop", () => {
+    expect(metricDrops(pair(0.9, 0.5, { dataset_version: "other" }))).toEqual([]);
+    expect(metricDrops([run("a", { recall: 0.5, errors: 1 }), run("b", { recall: 0.9 })])).toEqual([]);
+    expect(metricDrops([run("a", { recall: 0.5 }), run("b", { recall: 0.9, errors: 1 })])).toEqual([]);
+    expect(metricDrops(pair(0.9, 0.5, { status: "completed_with_errors" }))).toEqual([]);
+    expect(metricDrops([run("a", { recall: null }), run("b", { recall: 0.9 })])).toEqual([]);
+    expect(metricDrops([run("a", { recall: 0.5 })])).toEqual([]);
+    expect(metricDrops([])).toEqual([]);
+  });
+
+  it("AC-87: every metric that dropped is named", () => {
+    const usable = [run("a", { recall: 0.5, precision: 0.2, grounding: 0.9 }), run("b", { recall: 0.8, precision: 0.5, grounding: 0.9 })];
+    expect(metricDrops(usable).map((d) => [d.metric, d.tenths])).toEqual([
+      ["recall", 300],
+      ["precision", 300],
+    ]);
   });
 });

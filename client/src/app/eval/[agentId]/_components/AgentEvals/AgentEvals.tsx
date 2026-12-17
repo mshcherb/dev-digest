@@ -1,5 +1,6 @@
 /* AgentEvals — the eval page of one agent (AC-73, AC-74, AC-53, AC-56): the three metric tiles of the
-   latest usable run, each with its change since the one before or the reason for none, and the run
+   latest usable run, each with its change since the one before or the reason for none, a banner when a
+   metric dropped (AC-87), the trend of the newest usable runs (AC-84), and the run
    history with Compare. "Run eval" goes through the same start dialog and has the same blockers as the
    Evals tab. A running run updates the page without a reload and refreshes it at its end. An unknown
    or deleted agent gets our own text and a link back to all agents. */
@@ -19,6 +20,8 @@ import { formatDeltaPoints, isMissingId } from "@/lib/eval-format";
 import { formatDateTimeShort } from "@/lib/format";
 import { useAgent } from "@/lib/hooks/agents";
 import { useAgentEvalCases, useAgentEvalRuns } from "@/lib/hooks/evals";
+import { DropBanner } from "../DropBanner";
+import { TrendChart } from "../TrendChart";
 import { s } from "./styles";
 
 const DELTA_METRICS = ["recall", "precision", "grounding"] as const satisfies readonly DeltaMetric[];
@@ -107,6 +110,7 @@ export function AgentEvals({ agentId }: { agentId: string }) {
       >
         <div style={s.page}>
           {back}
+          {list && <DropBanner runs={list.usable} />}
           {list && (
             <section style={s.section} aria-label={t("tab.tilesHeading")}>
               <h2 style={s.h2}>{t("tab.tilesHeading")}</h2>
@@ -119,6 +123,12 @@ export function AgentEvals({ agentId }: { agentId: string }) {
                   <p style={s.muted}>{t("tab.tilesFromRun", { time: formatDateTimeShort(latest.started_at) })}</p>
                 </>
               )}
+            </section>
+          )}
+          {list && (
+            <section style={s.section} aria-label={t("trend.heading")}>
+              <h2 style={s.h2}>{t("trend.heading")}</h2>
+              <TrendChart runs={list.usable} />
             </section>
           )}
           <RunHistory runs={runs} headingRef={headingRef} />
