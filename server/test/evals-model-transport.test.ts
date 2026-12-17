@@ -22,6 +22,7 @@ import {
   gate,
   json,
   never,
+  untilAbort,
   noChoices,
   ok,
   status,
@@ -134,6 +135,22 @@ describe.each(PROVIDERS)('eval model transport (%s)', (provider) => {
       const t = setup(provider, [ok(INVALID), status(500)]);
       const s = await settle(t.ask(), t.timer);
       // 1 invalid + 4 failures
+      expect(t.transport.seen).toHaveLength(5);
+      expect(reasonOf(s)).toBe('provider_error');
+    });
+
+    it('NFR-01: four 500s then invalid answers stop at 5 requests and end as invalid_answer', async () => {
+      const t = setup(provider, [status(500), status(500), status(500), status(500), ok(INVALID)]);
+      const s = await settle(t.ask(), t.timer);
+      // the 5th request is the first answer; it is invalid, and the ceiling of 5 is reached, so no re-ask
+      expect(t.transport.seen).toHaveLength(5);
+      expect(reasonOf(s)).toBe('invalid_answer');
+    });
+
+    it('NFR-01: two 500s, an invalid answer, two more 500s and an invalid one stop at 5 as provider_error', async () => {
+      const t = setup(provider, [status(500), status(500), ok(INVALID), status(500), status(500), ok(INVALID)]);
+      const s = await settle(t.ask(), t.timer);
+      // the ceiling is reached by a failed request, as before
       expect(t.transport.seen).toHaveLength(5);
       expect(reasonOf(s)).toBe('provider_error');
     });
@@ -274,17 +291,31 @@ describe.each(PROVIDERS)('eval model transport (%s)', (provider) => {
       expect(reasonOf(s)).toBe('aborted');
     });
 
-    it('NFR-03: the SDK timeout stays above the 180 s case deadline', async () => {
-      // the case deadline is the only one that ends a call; a slow request is not cut earlier by the SDK
-      const g = gate();
-      const t = setup(provider, [held(g, ok(VALID))]);
-      const p = t.ask();
-      await vi.waitFor(() => expect(t.transport.seen).toHaveLength(1));
-      await t.timer.advance(179_000);
-      g.release();
-      const s = await settle(p, t.timer);
-      // still answered
-      expect(s.value?.data).toEqual(VALID);
+    it('NFR-03: the SDK timeout is 200 s: not before the 180 s case deadline, and it does fire', async () => {
+      // The SDK arms a real setTimeout for its own limit. Fake only that clock and read the request's signal.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        let seenSignal: AbortSignal | undefined;
+        const t = setup(provider, [
+          (_req, signal) => {
+            seenSignal = signal;
+            return untilAbort(signal, new Promise<Response>(() => undefined));
+          },
+        ]);
+        const p = t.ask().catch(() => undefined);
+        for (let i = 0; i < 50 && !seenSignal; i++) await Promise.resolve();
+        expect(seenSignal).toBeDefined();
+        // past the case deadline of 180 s the SDK has not cut the request
+        await vi.advanceTimersByTimeAsync(199_999);
+        expect(seenSignal!.aborted).toBe(false);
+        // at 200 s it has
+        await vi.advanceTimersByTimeAsync(1);
+        expect(seenSignal!.aborted).toBe(true);
+        t.abort.abort();
+        await p;
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

@@ -168,6 +168,24 @@ describe('AC-82: a pasted diff that cannot be a case', () => {
     });
   });
 
+  it('AC-82: a forged hunk header (huge start, huge count, no new-side line) is refused at once', async () => {
+    // Expected: the existing invalid-diff answer, quickly. Before the fix these headers made the line walk
+    // endless (start 2^53) or fill memory (count 999999999).
+    const forged = (header: string) => `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n${header}\n-gone\n`;
+    for (const header of ['@@ -1 +9007199254740992,5 @@', '@@ -1 +1,999999999 @@']) {
+      const t0 = performance.now();
+      expect(await refused(forged(header))).toEqual({
+        code: 'validation_error', details: { reason: 'no_readable_file' }, inserts: 0,
+      });
+      expect(performance.now() - t0).toBeLessThan(1000);
+    }
+  });
+
+  it('AC-82: a forged hunk next to a readable file refuses the whole diff', async () => {
+    const forged = 'diff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +9007199254740992,5 @@\n-gone\n';
+    expect((await refused(gitSection('a.ts') + forged)).details).toEqual({ reason: 'no_readable_file' });
+  });
+
   it('AC-82: a file header without a hunk is refused', async () => {
     // `--- / +++` names a file but gives no line to cite.
     expect((await refused('--- a/a.ts\n+++ b/a.ts')).details).toEqual({ reason: 'no_readable_file' });
@@ -210,6 +228,28 @@ describe('AC-82: a pasted diff that cannot be a case', () => {
     const saved = await s.create.execute(WS, AGENT, base({ diff: raw }));
     // The rule counts files with a hunk (plan step 30).
     expect(saved.diff).toBe(raw);
+  });
+});
+
+describe('AC-18: two edits of one case that overlap', () => {
+  it('AC-18: an edit of the name and an edit of the note, both read before either write, both land', async () => {
+    const s = setup();
+    const c = await s.create.execute(WS, AGENT, base());
+    // Both edits read the case before one of them writes: a real overlap. The pause is bounded, so the
+    // test cannot hang when the use case reads the case inside the repository's own lock instead.
+    const realGet = s.cases.get.bind(s.cases);
+    let readers = 0;
+    s.cases.get = async (w: string, id: string) => {
+      const row = await realGet(w, id);
+      readers++;
+      for (let i = 0; i < 20 && readers < 2; i++) await new Promise((r) => setTimeout(r, 1));
+      return row;
+    };
+
+    await Promise.all([s.update.execute(WS, c.id, { name: 'Renamed' }), s.update.execute(WS, c.id, { note: 'A note' })]);
+
+    // Expected: neither edit overwrote the other.
+    expect(s.cases.cases.get(c.id)).toMatchObject({ name: 'Renamed', note: 'A note' });
   });
 });
 

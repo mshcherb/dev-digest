@@ -243,6 +243,11 @@ export interface EvalsHarness {
   waitForRun(runId: string, timeoutMs?: number): Promise<any>;
   /** The full run detail. */
   runDetail(runId: string): Promise<any>;
+  /**
+   * Starts listening on a free loopback port: the point after which the app recovers the runs a dead
+   * process left (AC-50). The hook is not awaited by `listen`, so wait for its effect (`vi.waitFor`).
+   */
+  listen(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -315,6 +320,9 @@ export async function buildEvalsApp(opts: EvalsAppOptions): Promise<EvalsHarness
     del: (url) => call('DELETE', url),
     waitForRun,
     runDetail: async (runId) => (await call('GET', `/eval-runs/${runId}`)).body,
+    listen: async () => {
+      await app.listen({ port: 0, host: '127.0.0.1' });
+    },
     close: () => app.close(),
   };
 }

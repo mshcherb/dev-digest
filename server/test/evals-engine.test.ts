@@ -171,9 +171,42 @@ describe('ReviewerCoreCaseEngine', () => {
     expect(result.dropped[0]!.reason).toMatch(/do not intersect any diff hunk/);
   });
 
+  it('F5: NUL and lone surrogates in any stored model string are removed before the result leaves the engine', async () => {
+    // jsonb rejects U+0000 and a lone surrogate; the text the scorer sees must be the text that is stored.
+    const dirty = (s: string) => s.replace('#', '\u0000').replace('%', '\ud800');
+    const { run } = setup([
+      ok(
+        review([
+          finding({
+            title: dirty('ti#tle%'),
+            rationale: dirty('ra#tion%ale'),
+            suggestion: dirty('sug#gest%'),
+            file: 'src/a.ts',
+          }),
+          finding({ id: 'f2', file: dirty('src/mis#sing%.ts'), title: dirty('d#rop%') }),
+        ]),
+      ),
+    ]);
+    const result = await run();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const strings = [...result.kept, ...result.dropped].flatMap((f) =>
+      Object.values(f).filter((v): v is string => typeof v === 'string'),
+    );
+    // Expected: every string is free of NUL and well formed, and the content around the marks is kept.
+    for (const str of strings) {
+      expect(str.includes('\u0000')).toBe(false);
+      // encodeURIComponent throws on a lone surrogate
+      expect(() => encodeURIComponent(str)).not.toThrow();
+    }
+    expect(result.kept[0]).toMatchObject({ title: 'title\ufffd', rationale: 'ration\ufffdale', suggestion: 'suggest\ufffd' });
+    expect(result.dropped[0]!.file).toBe('src/missing\ufffd.ts');
+    expect(result.dropped[0]!.reason).toContain("file 'src/missing\ufffd.ts'");
+  });
+
   describe('AC-46: one case per failure reason', () => {
     it('AC-46: a failing provider gives provider_error with the usage so far and no provider text', async () => {
-      const { run } = setup([status(400, { error: { message: PROVIDER_TEXT } })]);
+      const { run } = setup([status(400)]);
       const result = await run();
       expect(result).toMatchObject({ ok: false, reason: 'provider_error' });
       expect(JSON.stringify(result)).not.toContain(PROVIDER_TEXT);

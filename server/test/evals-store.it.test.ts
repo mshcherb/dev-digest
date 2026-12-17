@@ -478,13 +478,47 @@ d('eval stores and the reviews read side', () => {
       const c = await cases.insert(ws1, newCase(agent.id, null, { state: 'draft', kind: 'must_not_flag' }));
       expect(await cases.get(ws2, c.id)).toBeNull();
       expect(await cases.setState(ws2, c.id, 'confirmed', NOW)).toBeNull();
-      expect(await cases.update(ws2, c.id, { name: 'x', note: null, expectations: [], contentHash: 'h', updatedAt: NOW })).toBeNull();
+      expect(await cases.edit(ws2, c.id, (cur) => ({ ...cur, name: 'x', note: null, expectations: [], contentHash: 'h', updatedAt: NOW }))).toBeNull();
       const later = new Date('2026-12-18T00:00:00.000Z');
       const confirmed = await cases.setState(ws1, c.id, 'confirmed', later);
       expect(confirmed).toMatchObject({ state: 'confirmed', updatedAt: later });
-      const edited = await cases.update(ws1, c.id, { name: 'renamed', note: 'n', expectations: [expectation('src/b.ts')], contentHash: 'h2', updatedAt: later });
+      const edited = await cases.edit(ws1, c.id, (cur) => ({ ...cur, name: 'renamed', note: 'n', expectations: [expectation('src/b.ts')], contentHash: 'h2', updatedAt: later }));
       expect(edited).toMatchObject({ name: 'renamed', note: 'n', contentHash: 'h2', expectations: [expectation('src/b.ts')] });
       expect(await cases.setState(ws1, crypto.randomUUID(), 'confirmed', later)).toBeNull();
+    });
+  });
+
+  describe('DrizzleEvalCaseRepository.edit', () => {
+    it('AC-18: two edits queued behind the row lock are applied one after the other, each from what the other left', async () => {
+      const agent = await mkAgent();
+      const c = await cases.insert(ws1, newCase(agent.id, null, { state: 'draft', kind: 'must_not_flag' }));
+      let a!: ReturnType<typeof cases.edit>;
+      let b!: ReturnType<typeof cases.edit>;
+      await sqlc.begin(async (tx) => {
+        await tx`SELECT id FROM eval_cases WHERE id = ${c.id} FOR UPDATE`;
+        a = cases.edit(ws1, c.id, (cur) => ({ ...cur, name: 'from A', updatedAt: NOW }));
+        b = cases.edit(ws1, c.id, (cur) => ({ ...cur, note: 'from B', updatedAt: NOW }));
+        for (let i = 0; i < 200; i++) {
+          const [row] = await sqlc`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND state = 'active'`;
+          if ((row!.n as number) >= 2) break;
+          await new Promise((r) => setTimeout(r, 25));
+        }
+      });
+      await Promise.all([a, b]);
+      // Expected: both changes are in the row, whichever went first.
+      expect(await cases.get(ws1, c.id)).toMatchObject({ name: 'from A', note: 'from B' });
+    });
+
+    it('AC-18: what the plan throws reaches the caller unchanged and the row stays as it was', async () => {
+      const agent = await mkAgent();
+      const c = await cases.insert(ws1, newCase(agent.id, null, { state: 'draft', kind: 'must_not_flag' }));
+      const rule = new Error('a rule of the case');
+      await expect(
+        cases.edit(ws1, c.id, () => {
+          throw rule;
+        }),
+      ).rejects.toBe(rule);
+      expect(await cases.get(ws1, c.id)).toEqual(c);
     });
   });
 
@@ -721,6 +755,21 @@ d('eval stores and the reviews read side', () => {
       expect(await runs.closeInterrupted(NOW)).toEqual({ closed: [], failedRunIds: [] });
       expect(await runs.findRunning(ws1, agent.id)).toBeNull();
       await runs.create(ws1, newRun(agent.id), [snap(crypto.randomUUID(), 0)]);
+    });
+
+    it('F6: with startedBefore only runs that started earlier are closed, a run of the recovering process stays running', async () => {
+      await runs.closeInterrupted(NOW);
+      const agentOld = await mkAgent(ws1);
+      const agentNew = await mkAgent(ws1);
+      const old = await runs.create(ws1, newRun(agentOld.id, { startedAt: new Date('2026-12-17T09:00:00.000Z') }), [snap(crypto.randomUUID(), 0)]);
+      const fresh = await runs.create(ws1, newRun(agentNew.id, { startedAt: new Date('2026-12-17T11:00:00.000Z') }), [snap(crypto.randomUUID(), 0)]);
+
+      const { closed } = await runs.closeInterrupted(new Date('2026-12-17T12:00:00.000Z'), NOW);
+
+      // Expected: NOW is 10:00, so the run of 09:00 is closed and the one of 11:00 is not.
+      expect(closed.map((c) => c.runId)).toEqual([old]);
+      expect((await runRow(old)).status).toBe('failed');
+      expect((await runRow(fresh)).status).toBe('running');
     });
 
     it('AC-50: a run whose own recovery transaction fails stays running and is reported, the other runs are still closed', async () => {

@@ -79,7 +79,7 @@ d('eval runs (integration)', () => {
   });
 
   /** An agent with `n` confirmed cases, each a copy of the default case (distinct hash by name). */
-  async function agentWithCases(n: number, agentOver: { provider?: string; model?: string } = {}) {
+  async function agentWithCases(n: number, agentOver: { provider?: 'openai' | 'anthropic' | 'openrouter'; model?: string } = {}) {
     const agent = await fx.agent();
     if (agentOver.provider || agentOver.model) {
       await pg.handle.db
@@ -308,6 +308,8 @@ d('eval runs (integration)', () => {
     expect((await h.get(`/eval-runs/${runId}?view=progress`)).body.status).toBe('running');
 
     const booted = await app();
+    await booted.listen();
+    await vi.waitFor(async () => expect((await booted.runDetail(runId)).status).toBe('failed'));
 
     const run = await booted.runDetail(runId);
     expect(run).toMatchObject({ id: runId, status: 'failed', fail_reason: 'interrupted', case_count: 3 });
@@ -327,6 +329,30 @@ d('eval runs (integration)', () => {
     expect((await booted.waitForRun(next.body.run_id)).status).toBe('completed');
   });
 
+  it('F6: an app that never listens (a second start that dies on EADDRINUSE) leaves a live run running', async () => {
+    const { agent, cases } = await agentWithCases(2);
+    const runId = await fx.run(ws1, agent.id, cases.map((c) => c.id));
+
+    // Built and ready, but no listen: the port was taken, so this process never serves.
+    const dying = await app();
+    await new Promise((r) => setTimeout(r, 300));
+
+    // Expected: the run of the live process is untouched.
+    expect((await dying.runDetail(runId)).status).toBe('running');
+    expect(runLinesFor(runId, dying)).toHaveLength(0);
+  });
+
+  it('F6: a run created after this process was built is not recovered when it starts to listen', async () => {
+    const { agent, cases } = await agentWithCases(2);
+    const booted = await app();
+    // Started after the build (one second ahead keeps the order sure whatever the clocks do): a run of this process.
+    const runId = await fx.run(ws1, agent.id, cases.map((c) => c.id), { startedAt: new Date(Date.now() + 1_000) });
+    await booted.listen();
+    await new Promise((r) => setTimeout(r, 300));
+
+    expect((await booted.runDetail(runId)).status).toBe('running');
+  });
+
   it('AC-50: a second app on the same database closes a held run of 5 cases; releasing one request stores nothing, aborts the others and sends no further case; one log line', async () => {
     const { agent } = await agentWithCases(5);
     h.transport.holdAll();
@@ -336,6 +362,8 @@ d('eval runs (integration)', () => {
     await h.transport.waitForHeld(3);
 
     const second = await app();
+    await second.listen();
+    await vi.waitFor(async () => expect((await second.runDetail(runId)).status).toBe('failed'));
 
     const closed = await second.runDetail(runId);
     expect(closed).toMatchObject({ status: 'failed', fail_reason: 'interrupted', case_count: 5 });
@@ -517,7 +545,9 @@ d('eval runs (integration)', () => {
         } else {
           // The closing write failed too: the run stays `running` until the next boot closes it (AC-52).
           expect((await h.runDetail(runId)).status).toBe('running');
-          expect((await (await app()).runDetail(runId)).fail_reason).toBe('interrupted');
+          const restarted = await app();
+          await restarted.listen();
+          await vi.waitFor(async () => expect((await restarted.runDetail(runId)).fail_reason).toBe('interrupted'));
         }
         expect(sentinelsIn(apps.map((a) => a.logger.text).join(''))).toEqual([]);
       });

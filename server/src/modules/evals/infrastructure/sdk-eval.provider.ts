@@ -164,6 +164,9 @@ export class SdkEvalProvider implements LLMProvider {
           attempts: ask,
         };
       }
+      // The ceiling counts every request of the answer, transport retries included: an invalid answer that
+      // arrives as the last permitted request is not re-asked.
+      if (transport.requests >= EVAL_MAX_HTTP_REQUESTS) break;
       turn.next(parsed.repromptMessage);
     }
     throw new EvalModelError('invalid_answer');

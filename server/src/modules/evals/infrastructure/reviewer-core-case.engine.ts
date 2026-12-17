@@ -139,7 +139,9 @@ export class ReviewerCoreCaseEngine implements CaseReviewEngine {
       return {
         ok: true,
         kept: outcome.review.findings.map(toReviewed),
-        dropped: outcome.dropped.map((d): DroppedReviewedFinding => ({ ...toReviewed(d.finding), reason: d.reason })),
+        dropped: outcome.dropped.map(
+          (d): DroppedReviewedFinding => ({ ...toReviewed(d.finding), reason: clean(d.reason) }),
+        ),
         usage: provider.usage,
       };
     } catch {
@@ -150,6 +152,15 @@ export class ReviewerCoreCaseEngine implements CaseReviewEngine {
       inner.abort();
     }
   }
+}
+
+/**
+ * Model text as it may be scored and stored: no NUL and no lone surrogate (jsonb rejects both and the whole
+ * run would fail). Applied here, before the scorer sees a finding, so scoring and storage read the same text.
+ */
+function clean(text: string): string {
+  // `toWellFormed` is Node 22 (ES2024); the server `lib` is ES2022, so the type is added here.
+  return (text.replaceAll('\u0000', '') as string & { toWellFormed(): string }).toWellFormed();
 }
 
 function toReviewed(f: {
@@ -164,14 +175,14 @@ function toReviewed(f: {
   confidence: number;
 }): ReviewedFinding {
   return {
-    file: f.file,
+    file: clean(f.file),
     startLine: f.start_line,
     endLine: f.end_line,
-    severity: f.severity,
-    category: f.category,
-    title: f.title,
-    rationale: f.rationale,
-    suggestion: f.suggestion ?? null,
+    severity: clean(f.severity),
+    category: clean(f.category),
+    title: clean(f.title),
+    rationale: clean(f.rationale),
+    suggestion: f.suggestion == null ? null : clean(f.suggestion),
     confidence: f.confidence,
   };
 }

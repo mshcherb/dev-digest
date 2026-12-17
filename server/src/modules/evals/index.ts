@@ -36,10 +36,13 @@ export interface EvalsAgents {
   getById(workspaceId: string, id: string): Promise<{ id: string; name: string } | undefined>;
 }
 
-/** What the app needs from evals: the boot-time recovery of runs a dead process left `running`. */
+/** What the app needs from evals: the recovery of runs a dead process left `running`, once the server listens. */
 export interface EvalsFacade {
-  /** Closes every `running` run as `failed` / `interrupted`; the number closed. Never throws. */
-  recoverInterruptedRuns(): Promise<number>;
+  /**
+   * Closes every `running` run that started before `startedBefore` (when this process was built) as
+   * `failed` / `interrupted`; the number closed. Never throws.
+   */
+  recoverInterruptedRuns(startedBefore: Date): Promise<number>;
 }
 
 export interface EvalsModule {
@@ -115,6 +118,6 @@ export function createEvalsModule(deps: {
 
   return {
     routes: async (app: FastifyInstance) => evalsRoutes(app, useCases),
-    facade: { recoverInterruptedRuns: () => recovery.execute() },
+    facade: { recoverInterruptedRuns: (startedBefore) => recovery.execute(startedBefore) },
   };
 }

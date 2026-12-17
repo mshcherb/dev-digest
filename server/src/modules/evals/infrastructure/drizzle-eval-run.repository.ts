@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, lt } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import { aggregate, type CaseOutcome } from '../domain/metrics.js';
@@ -151,10 +151,17 @@ export class DrizzleEvalRunRepository implements EvalRunRepository {
     }
   }
 
-  async closeInterrupted(finishedAt: Date): Promise<CloseInterruptedResult> {
+  async closeInterrupted(finishedAt: Date, startedBefore?: Date): Promise<CloseInterruptedResult> {
     let ids: { id: string }[];
     try {
-      ids = await this.db.select({ id: t.evalRuns.id }).from(t.evalRuns).where(eq(t.evalRuns.status, 'running'));
+      ids = await this.db
+        .select({ id: t.evalRuns.id })
+        .from(t.evalRuns)
+        .where(
+          startedBefore
+            ? and(eq(t.evalRuns.status, 'running'), lt(t.evalRuns.startedAt, startedBefore))
+            : eq(t.evalRuns.status, 'running'),
+        );
     } catch (err) {
       throw new EvalStoreError(err);
     }

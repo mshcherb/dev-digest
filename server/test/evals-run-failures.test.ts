@@ -4,7 +4,7 @@
  * `fetch` where a test speaks of a "provider call".
  */
 import { describe, it, expect, vi } from 'vitest';
-import type { CaseReviewResult, EngineCase } from '../src/modules/evals/application/ports.js';
+import type { CaseReviewResult, EngineCase, ModelUsage } from '../src/modules/evals/application/ports.js';
 import { aggregate } from '../src/modules/evals/domain/metrics.js';
 import { Transport, gate, held, never, ok, FAKE_KEYS, type Handler } from './helpers/evals-transport.js';
 import {
@@ -19,7 +19,7 @@ import {
 } from './helpers/evals-fakes.js';
 
 const WS = 'ws-1';
-const USAGE = { tokensIn: 100, tokensOut: 20, costUsd: 0.01 };
+const USAGE: ModelUsage = { tokensIn: 100, tokensOut: 20, costUsd: 0.01 };
 
 const scored = (findings: { file: string; startLine: number; endLine: number }[] = [], usage = USAGE): CaseReviewResult => ({
   ok: true,

@@ -7,20 +7,20 @@ export interface RecoverInterruptedRunsDeps {
 }
 
 /**
- * Boot-time recovery (AC-50): every `running` run becomes `failed` / `interrupted`, its unfinished
+ * Recovery after the server listens (AC-50): every `running` run (started before `startedBefore`, when given) becomes `failed` / `interrupted`, its unfinished
  * results `error` / `interrupted`, finished results are kept. One log line per closed run. A failing
  * recovery is logged without detail and never stops the server from starting.
  */
 export class RecoverInterruptedRuns {
   constructor(private readonly deps: RecoverInterruptedRunsDeps) {}
 
-  /** Number of runs closed. */
-  async execute(): Promise<number> {
+  /** Number of runs closed. `startedBefore`: when this process was built; later runs are its own. */
+  async execute(startedBefore?: Date): Promise<number> {
     const { runs, clock, logger } = this.deps;
     let closed;
     let failedRunIds: string[];
     try {
-      ({ closed, failedRunIds } = await runs.closeInterrupted(clock.now()));
+      ({ closed, failedRunIds } = await runs.closeInterrupted(clock.now(), startedBefore));
     } catch {
       logger.warn({}, 'eval run recovery failed');
       return 0;

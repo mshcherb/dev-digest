@@ -1,4 +1,4 @@
-import { buildLineIndex } from '@devdigest/reviewer-core/grounding.js';
+import { buildLineIndex } from '@devdigest/reviewer-core';
 import { parseUnifiedDiff } from '../../../adapters/git/diff-parser.js';
 import type { DiffInspector } from '../application/ports.js';
 
@@ -18,6 +18,18 @@ const EXTENDED_HEADERS = [
   'copy from',
   'copy to',
 ];
+
+/** Highest new-side line a hunk header may start at; a real file has far fewer lines, and beyond 2^53 `n++` stops. */
+const MAX_HUNK_START = 1_000_000_000;
+
+/**
+ * A hunk whose header does not fit its body: it starts where no file has lines, or it announces more than
+ * one new-side line and has none (a pure deletion announces 0 or 1).
+ */
+function forgedHunk(h: { newStart: number; newLines: number; newLineNumbers?: number[] }): boolean {
+  if (!(h.newStart <= MAX_HUNK_START)) return true;
+  return (h.newLineNumbers?.length ?? 0) === 0 && h.newLines > 1;
+}
 
 /** Path of a `---` / `+++` line: the text after the marker, cut at a tab (timestamp), without `a/` or `b/`. */
 function headerPath(line: string, prefix: 'a/' | 'b/'): string {
@@ -122,11 +134,13 @@ export class ParsedDiffInspector implements DiffInspector {
     return normalizePastedDiff(raw);
   }
 
-  files(raw: string): { path: string; lines: Set<number> }[] {
+  files(raw: string): { path: string; lines: Set<number>; malformed?: boolean }[] {
     // The parser counts the empty text after a final newline as one more context line. A frozen
     // section has no final newline, so drop it here: both ways then give the same lines.
     const text = raw.endsWith('\n') ? raw.slice(0, -1) : raw;
-    const index = buildLineIndex(parseUnifiedDiff(text));
-    return [...index].map(([path, lines]) => ({ path, lines }));
+    const parsed = parseUnifiedDiff(text);
+    const bad = new Set(parsed.files.filter((f) => f.hunks.some(forgedHunk)).map((f) => f.path));
+    const index = buildLineIndex(parsed);
+    return [...index].map(([path, lines]) => (bad.has(path) ? { path, lines, malformed: true } : { path, lines }));
   }
 }

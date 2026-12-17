@@ -6,7 +6,7 @@ import { caseContentHash } from '../domain/versions.js';
 import type { Expectation } from '../domain/types.js';
 import { assertExpectationCount } from './case-from-finding.js';
 import { readPastedDiff } from './manual-case.js';
-import type { DiffInspector, EvalCaseRepository, FindingSource, Hasher, PrCaseLink } from './ports.js';
+import type { DiffInspector, EvalCaseChange, EvalCaseRepository, FindingSource, Hasher, PrCaseLink } from './ports.js';
 
 const caseNotFound = () => new NotFoundError('Eval case not found');
 
@@ -53,9 +53,13 @@ export class UpdateCase {
    * A new diff replaces the frozen one and then ALL expectations, the old ones too, are checked against it (AC-83).
    */
   async execute(workspaceId: string, caseId: string, edit: CaseEdit): Promise<EvalCase> {
-    const current = await this.deps.cases.get(workspaceId, caseId);
-    if (!current) throw caseNotFound();
+    // The whole change is worked out from the case as the repository holds it under its lock (AC-18).
+    const updated = await this.deps.cases.edit(workspaceId, caseId, (current) => this.plan(current, edit));
+    if (!updated) throw caseNotFound();
+    return updated;
+  }
 
+  private plan(current: EvalCase, edit: CaseEdit): EvalCaseChange {
     const expectations = edit.expectations ?? current.expectations;
     if (edit.expectations) assertExpectationCount(edit.expectations);
     let diff = current.diff;
@@ -82,7 +86,7 @@ export class UpdateCase {
       },
       (text) => this.deps.hasher.sha256(text),
     );
-    const updated = await this.deps.cases.update(workspaceId, caseId, {
+    return {
       name: edit.name === undefined ? current.name : edit.name.trim(),
       note: edit.note === undefined ? current.note : edit.note,
       expectations,
@@ -91,9 +95,7 @@ export class UpdateCase {
       prBody,
       contentHash,
       updatedAt: this.deps.clock.now(),
-    });
-    if (!updated) throw caseNotFound();
-    return updated;
+    };
   }
 }
 

@@ -157,10 +157,10 @@ export class InMemoryCaseRepository implements EvalCaseRepository {
     return this.cases.get(id) ?? null;
   }
 
-  async update(_w: string, id: string, change: EvalCaseChange) {
+  async edit(_w: string, id: string, plan: (current: EvalCase) => EvalCaseChange) {
     const c = this.cases.get(id);
     if (!c) return null;
-    const next = { ...c, ...change };
+    const next = { ...c, ...plan(c) };
     this.cases.set(id, next);
     return next;
   }
@@ -335,11 +335,12 @@ export class InMemoryRunRepository implements EvalRunRepository {
   /** Run ids whose recovery fails (their own transaction); they stay `running`. */
   failRecoveryOf = new Set<string>();
 
-  async closeInterrupted(finishedAt: Date): Promise<CloseInterruptedResult> {
+  async closeInterrupted(finishedAt: Date, startedBefore?: Date): Promise<CloseInterruptedResult> {
     const closed: ClosedRun[] = [];
     const failedRunIds: string[] = [];
     for (const [runId, run] of this.runs) {
       if (run.status !== 'running') continue;
+      if (startedBefore && !(run.run.startedAt < startedBefore)) continue;
       if (this.failRecoveryOf.has(runId)) {
         failedRunIds.push(runId);
         continue;

@@ -94,18 +94,23 @@ State diagram of an eval case.
 - **By hand.** A pasted diff is normalised (LF, and a `diff --git` line added when the paste has none),
   must have 1 to 5 files with a hunk and at most 100 000 characters. A manual case has no PR number or
   author, no provenance, and the PR title is empty unless given:
-  `server/src/modules/evals/application/manual-case.ts:17` (`readPastedDiff`), `:62` (`CreateManualCase.execute`),
-  `server/src/modules/evals/infrastructure/parsed-diff.inspector.ts:36` (`normalizePastedDiff`).
+  A hunk header that announces more than one new-side line but has none, or starts beyond line 1 000 000 000
+  (`@@ -1 +9007199254740992,5 @@`), makes the paste unreadable: the same `no_readable_file` answer, so a forged
+  header cannot make the line index endless or huge; reviewer-core caps the same fallback at 10 000 lines.
+  `server/src/modules/evals/application/manual-case.ts:17` (`readPastedDiff`), `:67` (`CreateManualCase.execute`),
+  `server/src/modules/evals/infrastructure/parsed-diff.inspector.ts:48` (`normalizePastedDiff`), `:29` (`forgedHunk`).
 - **Expectations.** 1 to 10 per case. Each names a file of the frozen diff; lines are both set or both null
   (whole file), integers, at least 1, start not after end, and touch a hunk line; no duplicates. The first bad
   one is named by index and reason, never by text:
   `server/src/modules/evals/domain/expectations.ts:35` (`validateExpectations`),
   `server/src/modules/evals/application/case-from-finding.ts:49` (`assertExpectationCount`).
 - **Edit.** Kind and state stay. New expectations are checked against the frozen diff; a new diff replaces it
-  and then **all** expectations are checked against it:
-  `server/src/modules/evals/application/manage-cases.ts:55` (`UpdateCase.execute`).
+  and then **all** expectations are checked against it. The change is worked out from the case as the
+  repository holds it under a row lock (`edit`), so two overlapping edits both land (AC-18):
+  `server/src/modules/evals/application/manage-cases.ts:55` (`UpdateCase.execute`, `:62` `plan`),
+  `drizzle-eval-case.repository.ts:42` (`edit`).
 - **Delete** removes the case only; past runs and results stay
-  (`server/src/modules/evals/application/manage-cases.ts:110`, `DeleteCase`).
+  (`server/src/modules/evals/application/manage-cases.ts:112`, `DeleteCase`).
 
 ## Versions
 
@@ -223,7 +228,7 @@ All in `server/src/modules/evals/domain/constants.ts:2-18`.
 Values are proposals of the spec, not figures from the assignment
 (`constants.ts:1`). The start limit is route config, `START_RATE_LIMIT`
 (`server/src/modules/evals/http/routes.ts:59`, applied at `:143`);
-the rate-limit plugin is off under `NODE_ENV=test` (`server/src/app.ts:127`). Starting a run costs real model
+the rate-limit plugin is off under `NODE_ENV=test` (`server/src/app.ts:132`). Starting a run costs real model
 calls, and beyond this limit only "one running run per agent", 50 cases and 5 requests per answer bound the spend.
 
 ### The model transport (a third one)
@@ -232,22 +237,31 @@ Evals does not use `container.llm(id)`. Like the brief
 ([llm-providers-and-cost.md](llm-providers-and-cost.md#the-eval-call)), it needs a count of HTTP requests and
 a hard deadline, which the shared adapters cannot give. `SdkEvalProvider` is built per case
 (`server/src/modules/evals/infrastructure/sdk-eval.provider.ts:97`), with a fresh SDK client per answer,
-`maxRetries: 0` and a counting `fetch`. Details and the cost rules are on the provider page.
+`maxRetries: 0` and a counting `fetch`. The ceiling of 5 requests counts every request of one answer, first ask,
+re-asks and transport retries together; an invalid answer that is the 5th request is not re-asked and ends as
+`invalid_answer` (`sdk-eval.provider.ts:169`). Model text that is stored (title, rationale, suggestion, file, the
+dropped reason) loses NUL and lone surrogates first, so scoring and storage read the same text
+(`reviewer-core-case.engine.ts`, `clean`). Details and the cost rules are on the provider page.
 
 ## One instance per database, and recovery
 
-Each server start (`buildApp`) closes every `running` eval run as `failed` with `fail_reason = interrupted`:
-its unfinished results become `error` / `interrupted`, finished results are kept, the cost of an unfinished
-case is unknown. It runs in its own `try` before the server accepts requests and never stops the start
-(`server/src/app.ts:96-104`; `server/src/modules/evals/application/recover-interrupted-runs.ts:14`,
-`RecoverInterruptedRuns`; `drizzle-eval-run.repository.ts:154`, `closeInterrupted`).
+Each server start closes every `running` eval run that started before this process was built as `failed` with
+`fail_reason = interrupted`: its unfinished results become `error` / `interrupted`, finished results are kept,
+the cost of an unfinished case is unknown. It runs in Fastify's `onListen` hook, so only after the port is
+taken: a second start that dies on `EADDRINUSE` never recovers anything, and a run started right after listen
+is not touched (its `started_at` is later than the build time). It is not awaited by `listen`, has its own
+`try` and never stops the start (`server/src/app.ts:103`, `bootedAt` at `:46`;
+`server/src/modules/evals/application/recover-interrupted-runs.ts:14`, `RecoverInterruptedRuns`;
+`drizzle-eval-run.repository.ts:154`, `closeInterrupted`). Tests that need the recovery call
+`app.listen({ port: 0 })` and wait for its effect (`buildEvalsApp().listen()`).
 
 Consequences:
 
-- **One API instance per database.** A second server started on the same database closes the first one's live
-  run. The first runner then stops spending (its next write finds the run closed), but that run is lost.
-- **Any process start counts.** `pnpm dev` restarts on a file change under `server/`, and every `buildApp` in a
-  test that is pointed at this database does the same. Run server tests with an unreachable `DATABASE_URL`
+- **One API instance per database.** A second server that gets to listen on the same database closes the first
+  one's live run. The first runner then stops spending (its next write finds the run closed), but that run is
+  lost. (A second server that cannot bind the port closes nothing.)
+- **Any process that listens counts.** `pnpm dev` restarts on a file change under `server/`, and a test that
+  calls `listen` on an app pointed at this database does the same (`buildApp` and `inject` alone do not). Run server tests with an unreachable `DATABASE_URL`
   (`postgres://devdigest:devdigest@127.0.0.1:1/devdigest`) while a paid run is going.
 - A failing recovery logs `eval run recovery failed` without detail and the run stays `running` until the next
   start (`recover-interrupted-runs.ts:25`, `:31`).
@@ -340,14 +354,14 @@ strategy and prompt, not for skills).
 
 - **Editing the diff of a case made from a finding keeps its provenance.** The case still says it came from
   that finding and PR head, although its text no longer matches
-  (`server/src/modules/evals/application/manage-cases.ts:85-94` writes no provenance;
-  `drizzle-eval-case.repository.ts:42`, `update`, has no provenance change).
+  (`server/src/modules/evals/application/manage-cases.ts:89-98` writes no provenance;
+  `drizzle-eval-case.repository.ts:42`, `edit`, has no provenance change).
 - **A manual case without a PR title sends an empty title to the model.** The task line then reads PR number 0
-  and author "unknown" (`manual-case.ts:69`; `reviewer-core-case.engine.ts:116-120`).
+  and author "unknown" (`manual-case.ts:74`; `reviewer-core-case.engine.ts:116-120`).
 - **`parseUnifiedDiff` reads an added line `++ y` inside a hunk as a path header.** Printed in a diff it is
   `+++ y`, which the parser takes as the new file's path (`server/src/adapters/git/diff-parser.ts:39-44`;
   the second marker, a removed line `-- x`, is skipped by line 45). The paste normaliser avoids the problem
-  by counting lines from the `@@` header (`parsed-diff.inspector.ts:36`), but `parseUnifiedDiff` does not: it
+  by counting lines from the `@@` header (`parsed-diff.inspector.ts:48`), but `parseUnifiedDiff` does not: it
   sets the current file's path to `y`, so the file is indexed under `y` instead of its real path.
 - One trial per case, no cancelling or deleting a run, no "run all agents" (the spec leaves them out).
 - Cases are limited to one agent; a run needs a key for that agent's provider.

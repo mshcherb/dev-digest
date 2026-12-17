@@ -20,6 +20,12 @@ export interface GroundingResult {
   dropped: { finding: Finding; reason: string }[];
 }
 
+/**
+ * Most lines the declared-range fallback adds for one hunk. A real hunk without new-side lines is a pure
+ * deletion (one line); the cap only stops a forged header such as `+1,999999999` from filling memory.
+ */
+export const MAX_FALLBACK_HUNK_LINES = 10_000;
+
 /** Build a quick lookup of file → set of new-side line numbers covered by hunks. */
 export function buildLineIndex(diff: UnifiedDiff): Map<string, Set<number>> {
   const idx = new Map<string, Set<number>>();
@@ -29,8 +35,10 @@ export function buildLineIndex(diff: UnifiedDiff): Map<string, Set<number>> {
       if (h.newLineNumbers && h.newLineNumbers.length > 0) {
         for (const n of h.newLineNumbers) set.add(n);
       } else {
-        // fall back to the hunk's declared new range
-        for (let n = h.newStart; n < h.newStart + Math.max(h.newLines, 1); n++) set.add(n);
+        // fall back to the hunk's declared new range, bounded; a start where `n++` cannot advance adds nothing
+        const count = Math.min(Math.max(h.newLines, 1), MAX_FALLBACK_HUNK_LINES);
+        if (!Number.isSafeInteger(h.newStart) || !Number.isSafeInteger(h.newStart + count)) continue;
+        for (let n = h.newStart; n < h.newStart + count; n++) set.add(n);
       }
     }
     idx.set(f.path, set);
@@ -41,7 +49,14 @@ export function buildLineIndex(diff: UnifiedDiff): Map<string, Set<number>> {
 function rangeIntersects(lines: Set<number>, start: number, end: number): boolean {
   const lo = Math.min(start, end);
   const hi = Math.max(start, end);
-  for (let n = lo; n <= hi; n++) if (lines.has(n)) return true;
+  // A range that starts between two whole lines never meets one when walked from `lo` in steps of one.
+  if (!Number.isInteger(lo)) return false;
+  // Walk the smaller side: the range for a short one, the hunk lines for a range the model made huge.
+  if (hi - lo < lines.size) {
+    for (let n = lo; n <= hi; n++) if (lines.has(n)) return true;
+    return false;
+  }
+  for (const n of lines) if (n >= lo && n <= hi) return true;
   return false;
 }
 

@@ -16,8 +16,12 @@ export interface DiffInspector {
    * hunks for that path. One trailing newline is dropped. Never falls back to the whole diff.
    */
   sectionFor(raw: string, path: string): string | null;
-  /** Files with hunks and the new-side lines their hunks cover (the lines the grounding gate accepts). */
-  files(raw: string): { path: string; lines: Set<number> }[];
+  /**
+   * Files with hunks and the new-side lines their hunks cover (the lines the grounding gate accepts).
+   * `malformed` is set when a hunk header announces new-side lines the hunk does not have, or a start no
+   * real file reaches: a forged header, not a diff.
+   */
+  files(raw: string): { path: string; lines: Set<number>; malformed?: boolean }[];
   /**
    * A pasted diff as the parser reads it: LF line ends, no trailing newline, and a `diff --git` line before
    * each file of a diff that has none. A diff that already has `diff --git` lines is only cleaned of CRLF.
@@ -107,7 +111,12 @@ export interface EvalCaseRepository {
   /** A second case for the same finding throws `eval_case_exists` with the existing id (AC-12). */
   insert(workspaceId: string, newCase: NewEvalCase): Promise<EvalCase>;
   get(workspaceId: string, caseId: string): Promise<EvalCase | null>;
-  update(workspaceId: string, caseId: string, change: EvalCaseChange): Promise<EvalCase | null>;
+  /**
+   * Changes a case from its current state. The row is locked while `plan` runs and the change is written,
+   * so two overlapping edits are applied one after the other, each from what the other left (AC-18).
+   * `plan` is synchronous; what it throws leaves the case as it was. Null when there is no such case.
+   */
+  edit(workspaceId: string, caseId: string, plan: (current: EvalCase) => EvalCaseChange): Promise<EvalCase | null>;
   setState(workspaceId: string, caseId: string, state: CaseState, updatedAt: Date): Promise<EvalCase | null>;
   /** True when a case was removed. Runs and results stay. */
   delete(workspaceId: string, caseId: string): Promise<boolean>;
@@ -381,8 +390,10 @@ export interface EvalRunRepository {
    * `interrupted` with null metrics (counts real), its `pending` results `error` / `interrupted`, its
    * scored results kept. Returns the runs it closed; a run whose own transaction failed stays `running`
    * and is listed in `failedRunIds` (the others are still closed). Throws only when the runs cannot be listed.
+   * With `startedBefore` only runs that started before it are closed: a run of the process that is recovering
+   * (started after it was built) is never taken for an orphan.
    */
-  closeInterrupted(finishedAt: Date): Promise<CloseInterruptedResult>;
+  closeInterrupted(finishedAt: Date, startedBefore?: Date): Promise<CloseInterruptedResult>;
 }
 
 /** Starts the stored snapshot in the background. The returned promise is never awaited by the start use case. */

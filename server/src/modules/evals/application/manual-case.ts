@@ -21,7 +21,12 @@ export function readPastedDiff(
   const diff = inspector.normalize(raw);
   if (diff.length > EVAL_MAX_DIFF_CHARS) throw diffTooLarge(EVAL_MAX_DIFF_CHARS);
   // A file without a hunk has an empty line set: it holds nothing an expectation or the model could use.
-  const files = inspector.files(diff).filter((f) => f.lines.size > 0);
+  const all = inspector.files(diff);
+  // A forged hunk header is as unreadable as no hunk (the same answer; the details never echo the text).
+  if (all.some((f) => f.malformed)) {
+    throw new ValidationError('The diff has no file with a hunk.', { reason: 'no_readable_file' });
+  }
+  const files = all.filter((f) => f.lines.size > 0);
   if (files.length === 0) {
     throw new ValidationError('The diff has no file with a hunk.', { reason: 'no_readable_file' });
   }

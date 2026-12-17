@@ -39,24 +39,43 @@ export class DrizzleEvalCaseRepository implements EvalCaseRepository {
     return this.one(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, caseId)));
   }
 
-  async update(workspaceId: string, caseId: string, change: EvalCaseChange): Promise<EvalCase | null> {
+  async edit(
+    workspaceId: string,
+    caseId: string,
+    plan: (current: EvalCase) => EvalCaseChange,
+  ): Promise<EvalCase | null> {
+    const where = and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, caseId));
+    // What `plan` throws is a rule of the case, not a store failure: it must reach the caller as it is.
+    let planError: { error: unknown } | null = null;
     try {
-      const [row] = await this.db
-        .update(t.evalCases)
-        .set({
-          name: change.name,
-          note: change.note,
-          expectations: change.expectations,
-          diff: change.diff,
-          prTitle: change.prTitle,
-          prBody: change.prBody,
-          contentHash: change.contentHash,
-          updatedAt: change.updatedAt,
-        })
-        .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, caseId)))
-        .returning();
-      return row ? toDomainCase(row) : null;
+      return await this.db.transaction(async (tx) => {
+        const [current] = await tx.select().from(t.evalCases).where(where).for('update');
+        if (!current) return null;
+        let change: EvalCaseChange;
+        try {
+          change = plan(toDomainCase(current));
+        } catch (error) {
+          planError = { error };
+          throw error; // leaving the callback with an error rolls the transaction back
+        }
+        const [row] = await tx
+          .update(t.evalCases)
+          .set({
+            name: change.name,
+            note: change.note,
+            expectations: change.expectations,
+            diff: change.diff,
+            prTitle: change.prTitle,
+            prBody: change.prBody,
+            contentHash: change.contentHash,
+            updatedAt: change.updatedAt,
+          })
+          .where(where)
+          .returning();
+        return row ? toDomainCase(row) : null;
+      });
     } catch (err) {
+      if (planError) throw (planError as { error: unknown }).error;
       throw new EvalStoreError(err);
     }
   }
