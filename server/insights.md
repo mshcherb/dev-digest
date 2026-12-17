@@ -129,6 +129,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the `diff --git` line is tested with `includes()`, and the fallback for a missing file is `diff.raw`.
 **Do instead:** when exactly one file is needed (a frozen eval case), pick the section by exact parsed path and refuse when it is missing.
 
+### 2026-12-17 — `parseUnifiedDiff` adds a phantom line when the diff ends with a newline
+**Where:** `server/src/adapters/git/diff-parser.ts:72` (`parseUnifiedDiff`)
+**Symptom:** the same last hunk covers lines `[1,2]` without a final newline and `[1,2,3]` with one, so grounding accepts a line that is not in the diff.
+**Cause:** the empty string after the last `\n` falls into the context-line branch.
+**Do instead:** drop one trailing newline before parsing when line sets are compared or stored (`ParsedDiffInspector.files` in `modules/evals` does it).
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
