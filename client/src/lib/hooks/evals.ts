@@ -22,16 +22,16 @@ import type {
   AgentEvalRunStarted,
 } from "@devdigest/shared";
 import { api, ApiError } from "../api";
-import { useUpdateAgent } from "./agents";
-import { evalClosedMessage } from "../eval-toast";
+import { EVAL_COMPARE_KEY, useUpdateAgent } from "./agents";
+import { evalClosedMessage, type EvalClosedAction } from "../eval-toast";
 
 export const EVAL_POLL_INTERVAL_MS = 2000;
 
 /**
  * Meta of a mutation whose error a dialog or list shows itself. If the screen is closed before the
- * request fails, one toast with our text tells the user instead (see `createQueryClient`).
+ * request fails, one toast with our own text, naming the action, tells the user instead (see `createQueryClient`).
  */
-const SHOWN_BY_SCREEN = { silent: true, closedMessage: evalClosedMessage } as const;
+const shownByScreen = (action: EvalClosedAction) => ({ silent: true, closedMessage: evalClosedMessage(action) }) as const;
 
 export const evalKeys = {
   all: ["agent-evals"] as const,
@@ -45,7 +45,7 @@ export const evalKeys = {
   runs: (agentId: string | null) => ["agent-evals", "runs", agentId] as const,
   runProgress: (runId: string | null) => ["agent-evals", "run", runId, "progress"] as const,
   runDetail: (runId: string | null) => ["agent-evals", "run", runId, "detail"] as const,
-  compare: (oldId: string | null, newId: string | null) => ["agent-evals", "compare", oldId, newId] as const,
+  compare: (oldId: string | null, newId: string | null) => [...EVAL_COMPARE_KEY, oldId, newId] as const,
   dashboard: ["agent-evals", "dashboard"] as const,
 };
 
@@ -109,7 +109,7 @@ function afterCaseChange(qc: QueryClient, saved: AgentEvalCase) {
 export function useCreateEvalCase(findingId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    meta: SHOWN_BY_SCREEN,
+    meta: shownByScreen("createFromFinding"),
     mutationFn: (body: AgentEvalCaseFromFinding) =>
       api.post<AgentEvalCase>(`/findings/${findingId}/eval-case`, body),
     onSuccess: (saved) => {
@@ -129,7 +129,7 @@ export function useCreateEvalCase(findingId: string | null) {
 export function useCreateManualEvalCase(agentId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    meta: SHOWN_BY_SCREEN,
+    meta: shownByScreen("createManual"),
     mutationFn: (body: AgentEvalCaseCreate) => api.post<AgentEvalCase>(`/agents/${agentId}/eval-cases`, body),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
@@ -138,7 +138,7 @@ export function useCreateManualEvalCase(agentId: string | null) {
 export function useUpdateEvalCase(caseId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    meta: SHOWN_BY_SCREEN,
+    meta: shownByScreen("update"),
     mutationFn: (body: AgentEvalCaseUpdate) => api.patch<AgentEvalCase>(`/eval-cases/${caseId}`, body),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
@@ -147,7 +147,7 @@ export function useUpdateEvalCase(caseId: string | null) {
 export function useConfirmEvalCase() {
   const qc = useQueryClient();
   return useMutation({
-    meta: SHOWN_BY_SCREEN,
+    meta: shownByScreen("confirm"),
     mutationFn: (caseId: string) => api.post<AgentEvalCase>(`/eval-cases/${caseId}/confirm`),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
@@ -156,7 +156,7 @@ export function useConfirmEvalCase() {
 export function useDeleteEvalCase() {
   const qc = useQueryClient();
   return useMutation({
-    meta: SHOWN_BY_SCREEN,
+    meta: shownByScreen("delete"),
     mutationFn: (caseId: string) => api.del<{ ok: true }>(`/eval-cases/${caseId}`),
     onSuccess: (_ok, caseId) => {
       qc.removeQueries({ queryKey: evalKeys.case(caseId), exact: true });
@@ -176,7 +176,7 @@ export function useDeleteEvalCase() {
 export function useStartEvalRun(agentId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    meta: SHOWN_BY_SCREEN,
+    meta: shownByScreen("start"),
     mutationFn: (caseId?: string) =>
       api.post<AgentEvalRunStarted>(`/agents/${agentId}/eval-runs`, caseId ? { case_id: caseId } : undefined),
     onSuccess: () => {
@@ -286,9 +286,16 @@ export function useEvalRun(runId: string | null) {
   };
 }
 
-/** Two usable runs of one agent; the server orders them by start time. */
+/**
+ * Two usable runs of one agent; the server orders them by start time. Its `promote` part depends on
+ * the agent's current configuration, which changes outside this query, so it is never trusted from the
+ * cache: it is read again on every open (`staleTime: 0`, `refetchOnMount: "always"`), and the screen
+ * offers no Promote while `isFetching`.
+ */
 export function useEvalComparison(oldId: string | null, newId: string | null) {
   return useQuery({
+    staleTime: 0,
+    refetchOnMount: "always",
     queryKey: evalKeys.compare(oldId, newId),
     queryFn: () =>
       api.get<AgentEvalComparison>(
@@ -320,9 +327,10 @@ export function useEvalRunDetail(runId: string | null) {
 export function usePromoteEvalRun() {
   const qc = useQueryClient();
   return useUpdateAgent({
-    meta: SHOWN_BY_SCREEN,
+    meta: shownByScreen("promote"),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: evalKeys.all });
+      // The comparisons are already invalidated by `useUpdateAgent`; a second pass would restart their read.
+      void qc.invalidateQueries({ queryKey: evalKeys.all, predicate: (q) => q.queryKey[1] !== EVAL_COMPARE_KEY[1] });
     },
   });
 }

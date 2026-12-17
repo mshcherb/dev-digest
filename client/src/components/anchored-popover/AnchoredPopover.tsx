@@ -1,7 +1,7 @@
 /* AnchoredPopover — a tooltip/popover rendered in a portal on document.body with
    position: fixed, so ancestors with overflow: hidden (e.g. the PR list's
    tableCard) cannot clip it. Positioned from the anchor's bounding rect; flips
-   above when there is no room below, and scrolls inside when it fits nowhere. Repositions on scroll and resize while open.
+   above when there is no room below (or opens beside a `besideRef` element first), and scrolls inside when it fits nowhere. Repositions on scroll and resize while open.
    React events still bubble through the portal to the anchor's React parents, so
    callers keep onClick={e => e.stopPropagation()} when the anchor sits in a link row. */
 "use client";
@@ -12,12 +12,18 @@ import { computePlacement, type Align, type Placement } from "./placement";
 
 type Props = Omit<React.HTMLAttributes<HTMLSpanElement>, "style"> & {
   anchorRef: React.RefObject<HTMLElement | null>;
+  /**
+   * Optional element the popover must not cover (e.g. the full-height column of a chart). When there
+   * is no room below the anchor, the popover opens to the right of it, else to the left, before it
+   * flips above. Without it nothing changes.
+   */
+  besideRef?: React.RefObject<HTMLElement | null>;
   align?: Align;
   gap?: number;
   style?: React.CSSProperties;
 };
 
-export function AnchoredPopover({ anchorRef, align = "start", gap = 6, style, children, ...rest }: Props) {
+export function AnchoredPopover({ anchorRef, besideRef, align = "start", gap = 6, style, children, ...rest }: Props) {
   const popRef = React.useRef<HTMLSpanElement>(null);
   const [placement, setPlacement] = React.useState<Placement | null>(null);
 
@@ -33,9 +39,10 @@ export function AnchoredPopover({ anchorRef, align = "start", gap = 6, style, ch
         { width: window.innerWidth, height: window.innerHeight },
         align,
         gap,
+        besideRef?.current?.getBoundingClientRect(),
       ),
     );
-  }, [anchorRef, align, gap]);
+  }, [anchorRef, besideRef, align, gap]);
 
   React.useLayoutEffect(() => {
     update();

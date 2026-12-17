@@ -238,9 +238,11 @@ describe("closing while a save is being sent", () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await screen.findByText("closed");
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(toast).toHaveBeenCalledWith("Something went wrong. Try again.");
-    await screen.findByText("Something went wrong. Try again.");
-    expect(screen.getAllByText("Something went wrong. Try again.")).toHaveLength(1);
+    // The toast names the action that failed, in our words: not "Something went wrong", not the server's text.
+    expect(toast).toHaveBeenCalledWith("Could not save the eval case.");
+    await screen.findByText("Could not save the eval case.");
+    expect(screen.getAllByText("Could not save the eval case.")).toHaveLength(1);
+    expect(screen.queryByText(/server text/)).toBeNull();
   });
 
   it("AC-93: still open when the save fails → shown inline only, no toast", async () => {

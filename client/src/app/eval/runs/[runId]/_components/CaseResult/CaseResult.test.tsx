@@ -21,6 +21,23 @@ describe("CaseResult", () => {
     expect(card.getByText("PR #7 · PR title")).toBeInTheDocument();
   });
 
+  it("AC-53: a case without a PR title reads like the case dialog, never a dangling 'PR ·'", () => {
+    // Title empty: the number alone, or "No PR title"; title without number: the title alone.
+    const base = caseResult();
+    const pr = (number: number | null, title: string) => ({ ...base.pr!, number, title });
+    const show = (number: number | null, title: string) => {
+      cleanup();
+      renderWithProviders(<CaseResult result={caseResult({ pr: pr(number, title) })} />);
+    };
+    show(null, "");
+    expect(screen.getByText("No PR title")).toBeInTheDocument();
+    show(7, "");
+    expect(screen.getByText("PR #7")).toBeInTheDocument();
+    show(null, "Only title");
+    expect(screen.getByText("Only title")).toBeInTheDocument();
+    expect(screen.queryByText(/^PR ·/)).toBeNull();
+  });
+
   it("AC-47: a valid empty answer reads 'got 0' and is not an error", () => {
     // Scored with zero findings: expected 1, got 0, a missed expectation, no error text.
     const r = caseResult({

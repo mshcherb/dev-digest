@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 export const s = {
   wrap: { position: "relative", width: "100%", minWidth: 0 } satisfies CSSProperties,
-  svg: { display: "block", width: "100%", height: "auto" } satisfies CSSProperties,
+  svg: { display: "block", width: "100%", height: "auto", overflow: "visible" } satisfies CSSProperties,
   axisText: { fontSize: 11, fill: "var(--text-muted)" } satisfies CSSProperties,
   grid: { stroke: "var(--border)", strokeWidth: 1 } satisfies CSSProperties,
   change: { stroke: "var(--text-secondary)", strokeWidth: 1.5, strokeDasharray: "2 5" } satisfies CSSProperties,
@@ -18,6 +18,8 @@ export const s = {
     borderRadius: 0,
     cursor: "pointer",
   } satisfies CSSProperties,
+  /** The strip of the active run over the whole chart height: the tooltip stays out of it when it goes beside. */
+  strip: { position: "absolute", top: 0, height: "100%", pointerEvents: "none" } satisfies CSSProperties,
   anchor: { position: "absolute", width: 1, height: 1, pointerEvents: "none" } satisfies CSSProperties,
   guide: { stroke: "var(--text-secondary)", strokeWidth: 1 } satisfies CSSProperties,
   legend: { display: "flex", flexWrap: "wrap", gap: "6px 18px", margin: 0, padding: 0, listStyle: "none", fontSize: 12.5 } satisfies CSSProperties,
@@ -55,6 +57,8 @@ export const s = {
   } satisfies CSSProperties,
   tipHead: { fontWeight: 700 } satisfies CSSProperties,
   tipRow: { display: "flex", justifyContent: "space-between", gap: 10 } satisfies CSSProperties,
-  tipLabel: { color: "var(--text-muted)" } satisfies CSSProperties,
+  // The label keeps its width; a long value (a model name) wraps in its own column, right aligned.
+  tipLabel: { color: "var(--text-muted)", flex: "none" } satisfies CSSProperties,
+  tipValue: { minWidth: 0, textAlign: "right", overflowWrap: "anywhere" } satisfies CSSProperties,
   muted: { fontSize: 12.5, color: "var(--text-muted)", margin: 0 } satisfies CSSProperties,
 };

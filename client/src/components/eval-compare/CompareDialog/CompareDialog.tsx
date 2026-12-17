@@ -37,23 +37,49 @@ export interface CompareDialogProps {
 
 type T = ReturnType<typeof useTranslations>;
 type Side = "old" | "new";
+/** Why Promote is off although the answer may say yes: the answer is being re-read, or the re-read failed. */
+type Unsure = "checking" | "check_failed" | null;
 
-/* Promote of one run. Unavailable stays in the tab order (`aria-disabled`, not `disabled`) and its
-   reason is text next to it, tied to the button by `aria-describedby`. */
-function PromoteAction({ which, run, promote, onOpen, t }: { which: Side; run: AgentEvalRunSummary; promote: AgentEvalPromote; onOpen: () => void; t: T }) {
+/* Promote of one run. Unavailable stays in the tab order (`aria-disabled`, not `disabled`), looks like
+   a disabled button, and its reason is text next to it, tied to the button by `aria-describedby`. A
+   cached answer is not offered while the comparison is being read again (`unsure`). The "Saved as
+   version N" line sits here, where the user clicked, in a status region that exists before the text. */
+function PromoteAction({
+  which,
+  run,
+  promote,
+  unsure,
+  done,
+  onOpen,
+  t,
+}: {
+  which: Side;
+  run: AgentEvalRunSummary;
+  promote: AgentEvalPromote;
+  unsure: Unsure;
+  done: string | null;
+  onOpen: () => void;
+  t: T;
+}) {
   const reasonId = React.useId();
   const version = `v${run.agent_version}`;
-  const reason = !promote.available && promote.reason ? t(`promote.unavailable.${promote.reason}`) : null;
+  const available = promote.available && unsure == null;
+  const why = unsure ?? (!promote.available ? promote.reason : null);
+  const reason = why ? t(`promote.unavailable.${why}`) : null;
   return (
     <div style={s.promote}>
+      <div role="status" style={done ? s.done : undefined}>
+        {done}
+      </div>
       <Button
         kind="secondary"
         data-role={`promote-${which}`}
+        style={available ? undefined : s.promoteOff}
         aria-label={t("promote.buttonLabel", { version, which: t(`promote.which.${which}`) })}
-        aria-disabled={!promote.available || undefined}
+        aria-disabled={!available || undefined}
         aria-describedby={reason ? reasonId : undefined}
         onClick={() => {
-          if (promote.available) onOpen();
+          if (available) onOpen();
         }}
       >
         {t("promote.button", { version })}
@@ -176,11 +202,13 @@ function Body({
   cmp,
   t,
   promoted,
+  unsure,
   onPromote,
 }: {
   cmp: AgentEvalComparison;
   t: T;
   promoted: { which: Side; agent: Agent } | null;
+  unsure: Unsure;
   onPromote: (which: Side) => void;
 }) {
   const noShared = cmp.shared_cases === 0 || cmp.warnings.includes("no_shared_cases");
@@ -192,13 +220,18 @@ function Body({
   const promoteOf = (which: Side): AgentEvalPromote =>
     promoted?.which === which ? { available: false, reason: "already_current", skills_not_restored: [] } : cmp.promote[which];
   const action = (which: Side, run: AgentEvalRunSummary) => (
-    <PromoteAction which={which} run={run} promote={promoteOf(which)} onOpen={() => onPromote(which)} t={t} />
+    <PromoteAction
+      which={which}
+      run={run}
+      promote={promoteOf(which)}
+      unsure={unsure}
+      done={promoted?.which === which ? t("promote.done", { version: promoted.agent.version, agent: promoted.agent.name }) : null}
+      onOpen={() => onPromote(which)}
+      t={t}
+    />
   );
   return (
     <div style={s.body}>
-      <div role="status" style={promoted ? s.done : undefined}>
-        {promoted && t("promote.done", { version: promoted.agent.version, agent: promoted.agent.name })}
-      </div>
       {warnings.length > 0 && (
         <ul style={s.warnings} aria-label={t("compare.warningsHeading")}>
           {warnings.map((w) => (
@@ -245,6 +278,8 @@ export function CompareDialog({ oldId, newId, onClose }: CompareDialogProps) {
   const t = useTranslations("eval");
   const q = useEvalComparison(oldId, newId);
   const cmp = q.data;
+  // Cached data is shown at once, but its `promote` part is not trusted while it is read again.
+  const unsure: Unsure = q.isFetching ? "checking" : q.isError ? "check_failed" : null;
   const [promoting, setPromoting] = React.useState<Side | null>(null);
   const [promoted, setPromoted] = React.useState<{ which: Side; agent: Agent } | null>(null);
   const subtitle = cmp
@@ -266,7 +301,7 @@ export function CompareDialog({ oldId, newId, onClose }: CompareDialogProps) {
         }
       >
         {cmp ? (
-          <Body cmp={cmp} t={t} promoted={promoted} onPromote={setPromoting} />
+          <Body cmp={cmp} t={t} promoted={promoted} unsure={unsure} onPromote={setPromoting} />
         ) : (
           <div style={s.body}>
             {q.isError ? (
@@ -287,6 +322,11 @@ export function CompareDialog({ oldId, newId, onClose }: CompareDialogProps) {
           which={promoting}
           promote={cmp.promote[promoting]}
           onClose={() => setPromoting(null)}
+          recheck={async () => {
+            // The agent may have changed since this comparison was read: ask again before saving.
+            const again = await q.refetch();
+            return again.isError || !again.data ? null : again.data.promote[promoting];
+          }}
           onPromoted={(agent) => {
             setPromoted({ which: promoting, agent });
             setPromoting(null);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { AXIS_TICKS, buildTrend, CHART, yOfRatio, type TrendRun } from "./trend-geometry";
+import { AXIS_TICKS, buildTrend, CHART, planChangeLabels, yOfRatio, type TrendRun } from "./trend-geometry";
 
 const run = (id: string, minute: number, v: number | null, dataset = "d1", over: Partial<NonNullable<TrendRun["metrics"]>> = {}): TrendRun => ({
   id,
@@ -75,5 +75,53 @@ describe("trend geometry", () => {
         if (i > 0) expect(a.from).toBeCloseTo(t.hitAreas[i - 1]!.to, 9);
       });
     }
+  });
+});
+
+describe("trend geometry: coinciding markers and change labels", () => {
+  it("AC-84: equal values of one run get different marker x, true y, and the lines keep the run's x", () => {
+    // 50 / 50 / 50: three markers on one spot would hide two of them.
+    const t = buildTrend([run("a", 1, 0.5)]);
+    const xs = t.points.map((p) => p.markerX);
+    expect(new Set(xs).size).toBe(3);
+    expect(t.points.every((p) => p.y === yOfRatio(0.5))).toBe(true);
+    expect(t.points.every((p) => p.x === t.columns[0])).toBe(true);
+    // Centred on the run, in the order recall, precision, grounding.
+    expect(xs[0]! < xs[1]! && xs[1]! < xs[2]!).toBe(true);
+    expect((xs[0]! + xs[2]!) / 2).toBeCloseTo(t.columns[0]!, 9);
+  });
+
+  it("AC-84: markers that do not overlap stay on the run's x; two that do are moved apart", () => {
+    const apart = buildTrend([run("a", 1, 0.9, "d1", { precision: 0.5, grounding: 0.1 })]);
+    expect(apart.points.every((p) => p.markerX === p.x)).toBe(true);
+    const two = buildTrend([run("a", 1, 0.5, "d1", { precision: 0.5, grounding: 0.1 })]);
+    const [recall, precision, grounding] = two.points;
+    expect(recall!.markerX).not.toBe(precision!.markerX);
+    expect(grounding!.markerX).toBe(grounding!.x);
+  });
+
+  it("AC-86: close dataset changes never print over each other; every change keeps its mark", () => {
+    // 30 runs, a change every second run: the 15 marks are 2 columns apart.
+    const runs = Array.from({ length: 30 }, (_, i) => run(`r${i}`, 30 - i, 0.5, `ds${Math.floor((29 - i) / 2)}xxxxxxxx`));
+    const t = buildTrend(runs);
+    expect(t.datasetChanges).toHaveLength(14);
+    const plan = planChangeLabels(t.datasetChanges, { full: "Dataset changed", short: (c) => `ds ${c.to.slice(0, 4)}` }, 6.6);
+    expect(plan).toHaveLength(14);
+    const printed = plan.filter((l) => l.text);
+    expect(printed.length).toBeGreaterThan(0);
+    for (let i = 1; i < printed.length; i++) {
+      const a = printed[i - 1]!;
+      const b = printed[i]!;
+      const right = a.change.x + (a.text!.length * 6.6) / 2;
+      const left = b.change.x - (b.text!.length * 6.6) / 2;
+      expect(left).toBeGreaterThanOrEqual(right);
+    }
+  });
+
+  it("AC-86: a lone change keeps the full text; a text that does not fit gives way to the short one", () => {
+    const change = (x: number) => ({ index: 1, x, from: "aaaa1111", to: "bbbb2222" });
+    expect(planChangeLabels([change(400)], { full: "Dataset changed", short: () => "ds bbbb" }, 6.6)[0]!.text).toBe("Dataset changed");
+    const two = planChangeLabels([change(300), { ...change(350), index: 2 }], { full: "Dataset changed", short: () => "ds bbbb" }, 6.6);
+    expect(two.map((l) => l.text)).toEqual(["Dataset changed", null]);
   });
 });

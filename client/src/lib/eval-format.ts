@@ -56,10 +56,19 @@ function signed(n: number, unit: string): string {
   return `${n > 0 ? "+" : MINUS}${Math.abs(n)}${unit}`;
 }
 
+/**
+ * A ratio change as whole percentage points, halves away from zero (−5.5 is −6, 5.5 is 6), so a drop
+ * and a rise of the same size read alike. `Math.round` alone rounds −5.5 up to −5.
+ */
+export function roundPoints(delta: number): number {
+  const points = Math.round(Math.abs(delta) * 100);
+  return delta < 0 && points !== 0 ? -points : points;
+}
+
 /** Change of a ratio in percentage points: `+5 pts`, `−3 pts`, `0 pts`; null (no delta) → "n/a". */
 export function formatDeltaPoints(delta: number | null | undefined): string {
   if (delta == null || !Number.isFinite(delta)) return NOT_AVAILABLE;
-  return signed(Math.round(delta * 100), " pts");
+  return signed(roundPoints(delta), " pts");
 }
 
 /** Change of a count (passed cases): `+2`, `−1`, `0`; null → "n/a". */
@@ -112,7 +121,9 @@ export type EvalExpectationReason =
   | "line_below_1"
   | "start_after_end"
   | "no_hunk_line"
-  | "duplicate";
+  | "duplicate"
+  /** Only the client sends it: an expectation without a file is stopped before the request. */
+  | "empty_file";
 
 /** Every value the server can send per group; the `satisfies` lines fail to compile if a contract enum grows. */
 export const EVAL_REASONS = {
@@ -134,6 +145,7 @@ export const EVAL_REASONS = {
     "start_after_end",
     "no_hunk_line",
     "duplicate",
+    "empty_file",
   ] satisfies readonly EvalExpectationReason[],
   runStatus: ["running", "completed", "completed_with_errors", "failed"] satisfies readonly AgentEvalRunStatus[],
   caseStatus: ["pending", "scored", "error"] satisfies readonly AgentEvalCaseStatus[],

@@ -23,9 +23,15 @@ export interface PromoteConfirmProps {
   promote: AgentEvalPromote;
   onClose: () => void;
   onPromoted: (agent: Agent) => void;
+  /**
+   * Read the comparison again; resolves to the run's current `promote` state, or null when it could not
+   * be read. Called on confirm, before anything is sent: the agent may have changed since the comparison
+   * was opened. Without it the state shown is trusted.
+   */
+  recheck?: () => Promise<AgentEvalPromote | null>;
 }
 
-export function PromoteConfirm({ run, which, promote, onClose, onPromoted }: PromoteConfirmProps) {
+export function PromoteConfirm({ run, which, promote, onClose, onPromoted, recheck }: PromoteConfirmProps) {
   const t = useTranslations("eval");
   const detail = useEvalRunDetail(run.id);
   const save = usePromoteEvalRun();
@@ -33,9 +39,34 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted }: Pro
   const prompt = data?.snapshot?.system_prompt ?? null;
   const ready = data != null && prompt != null;
   const version = `v${run.agent_version}`;
+  const [checking, setChecking] = React.useState(false);
+  const [problem, setProblem] = React.useState<"changed" | "unread" | null>(null);
+  const alive = React.useRef(true);
+  React.useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
-  const confirm = () => {
-    if (!data || prompt == null || save.isPending) return;
+  const confirm = async () => {
+    if (!data || prompt == null || save.isPending || checking) return;
+    setProblem(null);
+    if (recheck) {
+      setChecking(true);
+      let now: AgentEvalPromote | null = null;
+      try {
+        now = await recheck();
+      } catch {
+        now = null;
+      }
+      if (!alive.current) return;
+      setChecking(false);
+      if (!now || !now.available) {
+        setProblem(now ? "changed" : "unread");
+        return;
+      }
+    }
     // Exactly the four values; never a partial body.
     save.mutate(
       {
@@ -126,6 +157,11 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted }: Pro
         onClose={onClose}
         footer={
           <div style={s.footer}>
+            {problem && (
+              <p role="alert" style={s.text}>
+                {t(problem === "changed" ? "promote.changedSince" : "promote.recheckFailed")}
+              </p>
+            )}
             {save.isError && (
               <div>
                 <ErrorLine error={save.error} />
@@ -140,11 +176,11 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted }: Pro
               <Button
                 kind="primary"
                 data-role="confirm-promote"
-                aria-disabled={!ready || save.isPending || undefined}
-                aria-busy={save.isPending || undefined}
-                onClick={confirm}
+                aria-disabled={!ready || save.isPending || checking || undefined}
+                aria-busy={save.isPending || checking || undefined}
+                onClick={() => void confirm()}
               >
-                {save.isPending ? t("promote.saving") : t("promote.confirm")}
+                {save.isPending || checking ? t("promote.saving") : t("promote.confirm")}
               </Button>
             </div>
           </div>

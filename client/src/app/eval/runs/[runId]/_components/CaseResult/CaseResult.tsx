@@ -77,9 +77,13 @@ export function CaseResult({ result }: { result: AgentEvalCaseResult }) {
 
       {result.pr && (
         <div style={s.muted}>
-          {result.pr.number != null
-            ? t("runDetail.prLine", { number: result.pr.number, title: result.pr.title })
-            : t("runDetail.prLineNoNumber", { title: result.pr.title })}
+          {result.pr.title.trim() !== ""
+            ? result.pr.number != null
+              ? t("runDetail.prLine", { number: result.pr.number, title: result.pr.title })
+              : t("caseDialog.prNoNumber", { title: result.pr.title })
+            : result.pr.number != null
+              ? t("caseDialog.prNumberOnly", { number: result.pr.number })
+              : t("caseDialog.prNone")}
         </div>
       )}
 

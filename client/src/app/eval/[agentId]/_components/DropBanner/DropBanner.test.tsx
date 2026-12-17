@@ -18,7 +18,14 @@ describe("DropBanner", () => {
   it("AC-87: a drop of 2.0 points names the metric, the signed drop and both values", () => {
     mount([run("new", { precision: 0.48 }), run("old", { precision: 0.5 })]);
     const banner = screen.getByRole("region", { name: HEADING });
-    expect(banner).toHaveTextContent("Precision fell by −2.0 percentage points (50% to 48%) since the previous run on the same dataset.");
+    expect(banner).toHaveTextContent("Precision fell by 2.0 percentage points (50% to 48%) since the previous run on the same dataset.");
+  });
+
+  it("AC-86: a drop reads 'fell by 5.5 percentage points', with no minus sign (no double negative)", () => {
+    mount([run("new", { precision: 0.445 }), run("old", { precision: 0.5 })]);
+    const text = screen.getByRole("region", { name: HEADING }).textContent ?? "";
+    expect(text).toContain("fell by 5.5 percentage points");
+    expect(text).not.toMatch(/fell by [−-]/);
   });
 
   it("AC-87: a drop of 1.9 points shows no banner", () => {
@@ -40,7 +47,7 @@ describe("DropBanner", () => {
   it("AC-87: two metrics that dropped are both named", () => {
     mount([run("new", { recall: 0.5, grounding: 0.4 }), run("old", { recall: 0.8, grounding: 0.9 })]);
     const banner = screen.getByRole("region", { name: HEADING });
-    expect(banner).toHaveTextContent("Recall fell by −30.0 percentage points (80% to 50%)");
-    expect(banner).toHaveTextContent("Grounding pass rate fell by −50.0 percentage points (90% to 40%)");
+    expect(banner).toHaveTextContent("Recall fell by 30.0 percentage points (80% to 50%)");
+    expect(banner).toHaveTextContent("Grounding pass rate fell by 50.0 percentage points (90% to 40%)");
   });
 });

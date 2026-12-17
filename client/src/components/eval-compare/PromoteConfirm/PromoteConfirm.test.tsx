@@ -203,7 +203,8 @@ describe("PromoteConfirm", () => {
     const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
     expect(keys).toContain(JSON.stringify(["agents"]));
     expect(keys).toContain(JSON.stringify(["agent-evals"]));
-    await waitFor(() => expect(compareCalls()).toBe(2));
+    // initial read, the re-read at confirm, and the read after the save
+    await waitFor(() => expect(compareCalls()).toBe(3));
     const after = await promoteBtn("old");
     expect(after).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText(/^Already current:/)).toBeInTheDocument();
@@ -231,5 +232,107 @@ describe("PromoteConfirm", () => {
     open();
     expect(await promoteBtn("old")).toBeInTheDocument();
     expect(await promoteBtn("new")).toBeInTheDocument();
+  });
+});
+
+describe("PromoteConfirm: state that is never stale", () => {
+  const unavailable = (): AgentEvalComparison["promote"] => ({
+    old: { available: false, reason: "already_current", skills_not_restored: [] },
+    new: { available: false, reason: "already_current", skills_not_restored: [] },
+  });
+
+  it("AC-88: reopening a comparison reads it again and offers no Promote on the cached answer meanwhile", async () => {
+    // First open: Promote is available. The agent then changes; the second open shows the cached
+    // answer at once, but Promote is off ("Checking") until the new answer arrives.
+    const client = createQueryClient();
+    client.setDefaultOptions({ queries: { retry: false } });
+    let answer = comparison({ old: avail(), new: avail() });
+    let release: () => void = () => undefined;
+    let hold: Promise<void> | null = null;
+    mockApi({
+      "GET /eval-runs/compare": async () => {
+        if (hold) await hold;
+        return { body: answer };
+      },
+    });
+    const first = renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={() => undefined} />, { client });
+    expect(await promoteBtn("old")).not.toHaveAttribute("aria-disabled");
+    first.unmount();
+    answer = comparison(unavailable());
+    hold = new Promise<void>((r) => (release = r));
+    renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={() => undefined} />, { client });
+    const btn = await promoteBtn("old");
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getAllByText(/^Checking whether this run can still be promoted/)).toHaveLength(2);
+    fireEvent.click(btn);
+    expect(screen.queryByRole("dialog", { name: /Promote v6\?/ })).toBeNull();
+    release();
+    await waitFor(() => expect(screen.getAllByText(/^Already current:/)).toHaveLength(2));
+    expect(screen.queryByText(/^Checking whether/)).toBeNull();
+  });
+
+  it("AC-88: the state changed between opening and confirm: nothing is saved and the user is told", async () => {
+    // The question is open on an available run; the next read says "already current".
+    let answer = comparison({ old: avail(), new: avail() });
+    const api = mockApi({
+      "GET /eval-runs/compare": () => ({ body: answer }),
+      "GET /eval-runs/old1": () => ({ body: OLD_DETAIL }),
+      "PUT /agents/ag1": () => ({ body: { id: "ag1", name: "General Reviewer", version: 8 } }),
+    });
+    renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={() => undefined} />);
+    fireEvent.click(await promoteBtn("old"));
+    const dlg = await screen.findByRole("dialog", { name: "Promote v6?" });
+    await within(dlg).findByText("Provider: anthropic");
+    answer = comparison(unavailable());
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    expect(await within(dlg).findByText(/The agent changed since this comparison was opened/)).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(0);
+  });
+
+  it("AC-88: when the state cannot be read at confirm, nothing is saved", async () => {
+    // The re-read fails: no PUT, a message that says so.
+    const client = createQueryClient();
+    client.setDefaultOptions({ queries: { retry: false } });
+    let fail = false;
+    const api = mockApi({
+      "GET /eval-runs/compare": () =>
+        fail ? { status: 500, body: { error: { code: "internal", message: "x" } } } : { body: comparison({ old: avail(), new: avail() }) },
+      "GET /eval-runs/old1": () => ({ body: OLD_DETAIL }),
+      "PUT /agents/ag1": () => ({ body: { id: "ag1", name: "General Reviewer", version: 8 } }),
+    });
+    renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={() => undefined} />, { client });
+    fireEvent.click(await promoteBtn("old"));
+    const dlg = await screen.findByRole("dialog", { name: "Promote v6?" });
+    await within(dlg).findByText("Provider: anthropic");
+    fail = true;
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    expect(await within(dlg).findByText(/could not be read, so nothing was saved/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(0);
+  });
+
+  it("AC-88: an unavailable Promote looks disabled, an available one does not; the reason keeps full strength", async () => {
+    // Same look as a disabled Button (opacity .6, not-allowed); the reason text is not dimmed.
+    open({ promote: { old: avail(), new: { available: false, reason: "already_current", skills_not_restored: [] } } });
+    const on = await promoteBtn("old");
+    const off = await promoteBtn("new");
+    expect(on.style.opacity).not.toBe("0.6");
+    expect(off.style.opacity).toBe("0.6");
+    expect(off.style.cursor).toBe("not-allowed");
+    expect(off).not.toBeDisabled();
+    expect(screen.getByText(/^Already current:/).style.opacity).toBe("");
+  });
+
+  it("AC-88: 'Saved as version N' appears in the block of the promoted run, next to its Promote button", async () => {
+    // Not at the top of the dialog body, which may be scrolled out of sight.
+    open();
+    fireEvent.click(await promoteBtn("old"));
+    const dlg = await screen.findByRole("dialog", { name: "Promote v6?" });
+    await within(dlg).findByText("Provider: anthropic");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    const line = await screen.findByText("Saved as version 8 of General Reviewer. Skills were not restored.");
+    const block = line.closest("section")!;
+    expect(block).toHaveAttribute("aria-label", "Old run");
+    expect(within(block).getByRole("button", { name: "Promote v6, old run" })).toBeInTheDocument();
+    expect(line).toHaveAttribute("role", "status");
   });
 });

@@ -6,6 +6,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
+import { focusRejected } from "@/lib/eval-focus";
 import type { AgentEvalExpectation } from "@devdigest/shared";
 import {
   EVAL_MAX_EXPECTATIONS,
@@ -24,7 +25,15 @@ export interface ExpectationFieldsProps {
   /** Hide add and remove (the preview has exactly the one expectation of the finding). */
   fixedCount?: boolean;
   readOnly?: boolean;
+  /**
+   * Changes each time a save is rejected. While `error` is set, the field it belongs to takes the
+   * focus and the message is scrolled into view in the dialog body. A first value is not acted on.
+   */
+  focusSignal?: number;
 }
+
+/** The field of an expectation a reason is about: a line reason to the start line, the rest to the file. */
+const LINE_REASONS = ["one_null_line", "line_not_integer", "line_below_1", "start_after_end", "no_hunk_line"];
 
 function Descriptive({ e }: { e: AgentEvalExpectation }) {
   const t = useTranslations("eval");
@@ -54,9 +63,20 @@ export function ExpectationFields({
   disabled = false,
   fixedCount = false,
   readOnly = false,
+  focusSignal,
 }: ExpectationFieldsProps) {
   const t = useTranslations("eval");
   const base = React.useId();
+  const handled = React.useRef(focusSignal);
+  React.useEffect(() => {
+    if (focusSignal === handled.current || !error || disabled) return;
+    handled.current = focusSignal;
+    const id = `${base}-${error.index}`;
+    const line = LINE_REASONS.some((r) => error.reasonKey.endsWith(`.${r}`));
+    const start = document.getElementById(`${id}-start`) as HTMLInputElement | null;
+    const field = line && start && !start.disabled ? start : document.getElementById(`${id}-file`);
+    focusRejected(field, document.getElementById(`${id}-error`));
+  }, [focusSignal, error, disabled, base]);
 
   const patch = (index: number, change: Partial<AgentEvalExpectation>) =>
     onChange?.(value.map((e, i) => (i === index ? { ...e, ...change } : e)));
@@ -96,6 +116,8 @@ export function ExpectationFields({
                     value={e.file}
                     disabled={disabled}
                     maxLength={1024}
+                    aria-invalid={failed || undefined}
+                    aria-describedby={failed ? `${id}-error` : undefined}
                     onChange={(ev) => patch(i, { file: ev.target.value })}
                   />
                 </div>
@@ -110,6 +132,8 @@ export function ExpectationFields({
                     style={s.input}
                     value={e.start_line ?? ""}
                     disabled={disabled || wholeFile}
+                    aria-invalid={failed || undefined}
+                    aria-describedby={failed ? `${id}-error` : undefined}
                     onChange={(ev) => patch(i, { start_line: parseLineInput(ev.target.value) })}
                   />
                 </div>
@@ -124,6 +148,8 @@ export function ExpectationFields({
                     style={s.input}
                     value={e.end_line ?? ""}
                     disabled={disabled || wholeFile}
+                    aria-invalid={failed || undefined}
+                    aria-describedby={failed ? `${id}-error` : undefined}
                     onChange={(ev) => patch(i, { end_line: parseLineInput(ev.target.value) })}
                   />
                 </div>
@@ -142,7 +168,7 @@ export function ExpectationFields({
             )}
             <Descriptive e={e} />
             {failed && error && (
-              <div role="alert" style={s.error}>
+              <div id={`${id}-error`} role="alert" style={s.error}>
                 {t(error.reasonKey)}
               </div>
             )}

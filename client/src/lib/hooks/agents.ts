@@ -11,6 +11,13 @@ export const agentKeys = {
   detail: (id: string | null | undefined) => ["agent", id] as const,
 };
 
+/**
+ * Key prefix of the eval comparisons (`evalKeys.compare` in `hooks/evals.ts` builds on it). A comparison
+ * says whether each run can be promoted, which depends on the agent's current configuration, so every
+ * change or removal of an agent invalidates it. It lives here because `evals.ts` imports this file.
+ */
+export const EVAL_COMPARE_KEY = ["agent-evals", "compare"] as const;
+
 export function useAgents() {
   return useQuery({
     queryKey: agentKeys.list,
@@ -79,6 +86,7 @@ export function useUpdateAgent(options?: UpdateAgentOptions) {
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: agentKeys.list });
       qc.setQueryData(agentKeys.detail(data.id), data);
+      qc.invalidateQueries({ queryKey: EVAL_COMPARE_KEY });
       options?.onSuccess?.(data);
     },
   });
@@ -93,6 +101,7 @@ export function useDeleteAgent() {
       qc.setQueryData<Agent[]>(agentKeys.list, (list) => list?.filter((a) => a.id !== id));
       qc.invalidateQueries({ queryKey: agentKeys.list });
       qc.removeQueries({ queryKey: agentKeys.detail(id) });
+      qc.invalidateQueries({ queryKey: EVAL_COMPARE_KEY });
     },
   });
 }

@@ -52,6 +52,11 @@ describe("AC-43: a metric with a zero denominator is shown as n/a", () => {
     expect(formatDeltaPoints(0.05)).toBe("+5 pts");
     expect(formatDeltaPoints(-0.034)).toBe("−3 pts");
     expect(formatDeltaPoints(0.001)).toBe("0 pts");
+    // halves round away from zero, a drop like a rise: −5.5 is −6 (Math.round alone gives −5)
+    expect(formatDeltaPoints(-0.055)).toBe("−6 pts");
+    expect(formatDeltaPoints(0.055)).toBe("+6 pts");
+    expect(formatDeltaPoints(-0.005)).toBe("−1 pts");
+    expect(formatDeltaPoints(-0.004)).toBe("0 pts");
     expect(formatDeltaCount(2)).toBe("+2");
     expect(formatDeltaCount(-1)).toBe("−1");
   });

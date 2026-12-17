@@ -5,6 +5,7 @@
    the one case only a list of runs can have. An unknown value is never turned into 0: a real change
    of zero is a delta, a missing one is a reason. */
 import type { AgentEvalMetrics, AgentEvalRunSummary } from "@devdigest/shared";
+import { roundPoints } from "./eval-format";
 
 export type DeltaMetric = "recall" | "precision" | "grounding";
 
@@ -36,7 +37,7 @@ export function metricDelta(metric: DeltaMetric, usable: readonly RunForDelta[])
   if (now === null || before === null) return { kind: "none", reason: "metric_null" };
   // Same rounding as the server's comparison: no float noise like 0.20000000000000007.
   const value = Math.round((now - before) * 1e9) / 1e9;
-  const points = Math.round(value * 100);
+  const points = roundPoints(value);
   return { kind: "delta", value, direction: points > 0 ? "up" : points < 0 ? "down" : "same" };
 }
 

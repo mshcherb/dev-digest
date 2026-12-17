@@ -8,6 +8,7 @@ import type {
   AgentEvalKind,
 } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
+import { evalMessageKey, expectationError } from "@/lib/eval-format";
 import { emptyExpectation } from "../helpers";
 
 export const EVAL_PR_TITLE_MAX = 500;
@@ -123,4 +124,54 @@ export function diffErrorKey(error: unknown): string | null {
   const d = error.details;
   const reason = d !== null && typeof d === "object" ? (d as Record<string, unknown>).reason : null;
   return reason === "no_readable_file" || reason === "too_many_files" ? `caseForm.diffErrors.${reason}` : null;
+}
+
+/** What the editor checks itself before it sends: the expectation at `index` names no file. */
+export class ExpectationInputError extends Error {
+  constructor(readonly index: number) {
+    super("expectation without a file");
+  }
+}
+
+/** Index of the first expectation whose file is empty, or null. The server would only say "not valid". */
+export function emptyFileIndex(expectations: readonly AgentEvalExpectation[]): number | null {
+  const i = expectations.findIndex((e) => e.file.trim() === "");
+  return i === -1 ? null : i;
+}
+
+/** The part of a form the rejection of a save refers to: the diff and the expectations. */
+export interface RejectionBasis {
+  diff?: string;
+  expectations: readonly AgentEvalExpectation[];
+}
+
+export interface ShownRejection {
+  /** The expectation that was rejected, while it has not been edited since. */
+  expectation: { index: number; reasonKey: string } | null;
+  /** The message key of a rejected diff, while the diff has not been edited since. */
+  diffKey: string | null;
+  /** Any other error: it belongs to the whole save, so it stays until the next try. */
+  other: unknown | null;
+}
+
+/**
+ * What a rejected save still says about the form now. A rejection of the diff is true of that text:
+ * once the diff changes it is gone. A rejection of an expectation goes when that expectation changes
+ * (or the diff, which it was checked against). `at` is the form as it was sent.
+ */
+export function shownRejection(error: unknown, at: RejectionBasis, now: RejectionBasis): ShownRejection {
+  const none: ShownRejection = { expectation: null, diffKey: null, other: null };
+  if (error == null) return none;
+  const sameDiff = at.diff === now.diff;
+  const diffKey = diffErrorKey(error);
+  if (diffKey) return sameDiff ? { ...none, diffKey } : none;
+  const found =
+    error instanceof ExpectationInputError
+      ? { index: error.index, reasonKey: evalMessageKey("expectationReasons", "empty_file") }
+      : expectationError(error);
+  if (!found) return { ...none, other: error };
+  const before = at.expectations[found.index];
+  const after = now.expectations[found.index];
+  const unchanged = sameDiff && before != null && after != null && sameExpectations([before], [after]);
+  return unchanged ? { ...none, expectation: found } : none;
 }

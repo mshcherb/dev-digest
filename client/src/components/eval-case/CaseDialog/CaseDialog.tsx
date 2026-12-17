@@ -19,11 +19,20 @@ import {
   useEvalCase,
   useUpdateEvalCase,
 } from "@/lib/hooks/evals";
-import { evalMessageKey, expectationError } from "@/lib/eval-format";
+import { evalMessageKey } from "@/lib/eval-format";
 import { formatDateTime } from "@/lib/format";
 import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
 import { useDiscardGuard } from "../DiscardGuard";
-import { CaseForm, diffErrorKey, formValueOf, hasUnsavedEdits as differs, updateBody, type CaseFormValue } from "../CaseForm";
+import {
+  CaseForm,
+  emptyFileIndex,
+  ExpectationInputError,
+  formValueOf,
+  hasUnsavedEdits as differs,
+  shownRejection,
+  updateBody,
+  type CaseFormValue,
+} from "../CaseForm";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
 import { LatestResult } from "../LatestResult";
@@ -61,7 +70,15 @@ export function CaseDialog({
   const remove = useDeleteEvalCase();
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const [asking, setAsking] = React.useState(false);
-  const [actionError, setActionError] = React.useState<unknown>(null);
+  // The last failed action: its error, and the draft as it was sent (a rejection of the diff or of an
+  // expectation is shown only while that part is unchanged). The signal moves the focus to the error.
+  const [fail, setFail] = React.useState<{ error: unknown; at: Draft | null } | null>(null);
+  const [failSignal, setFailSignal] = React.useState(0);
+  const actionError = fail?.error ?? null;
+  const setActionError = (error: unknown) => {
+    setFail(error == null ? null : { error, at: draft });
+    if (error != null) setFailSignal((n) => n + 1);
+  };
   const footerRef = React.useRef<HTMLDivElement>(null);
   const wasAsking = React.useRef(false);
 
@@ -129,7 +146,13 @@ export function CaseDialog({
     setDraft(formValueOf(c));
   };
   const saveEdit = () => {
-    if (!data || !draft || draft.name.trim() === "" || draft.diff.trim() === "") return;
+    if (!data || !draft || draft.name.trim() === "" || draft.diff.trim() === "" || update.isPending) return;
+    const empty = emptyFileIndex(draft.expectations);
+    if (empty != null) {
+      // Checked here: the server would only answer "some values are not valid".
+      setActionError(new ExpectationInputError(empty));
+      return;
+    }
     setActionError(null);
     update.mutate(updateBody(formValueOf(data), draft), { onSuccess: () => setDraft(null), onError: setActionError });
   };
@@ -152,8 +175,7 @@ export function CaseDialog({
     });
   };
 
-  const rejected = actionError ? expectationError(actionError) : null;
-  const diffKey = actionError ? diffErrorKey(actionError) : null;
+  const shown = fail && draft ? shownRejection(fail.error, fail.at ?? draft, draft) : null;
 
   const latest = cases.data?.cases.find((c) => c.id === caseId)?.latest ?? null;
   const running = runs.data?.runs.some((r) => r.status === "running") ?? false;
@@ -197,7 +219,7 @@ export function CaseDialog({
   if (data && draft) {
     footer = (
       <div style={s.footer}>
-        {actionError != null && !rejected && !diffKey && <ErrorLine error={actionError} />}
+        {shown?.other != null && <ErrorLine error={shown.other} focusSignal={failSignal} />}
         {runReason}
         <div style={s.buttons}>
           <Button
@@ -227,7 +249,7 @@ export function CaseDialog({
   } else if (data) {
     footer = (
       <div style={s.footer} ref={footerRef}>
-        {actionError != null && <ErrorLine error={actionError} />}
+        {actionError != null && <ErrorLine error={actionError} focusSignal={failSignal} />}
         {!asking && runReason}
         {asking && (
           <div
@@ -358,8 +380,9 @@ export function CaseDialog({
                   value={draft}
                   onChange={setDraft}
                   disabled={update.isPending}
-                  expectationError={rejected}
-                  diffErrorKey={diffKey}
+                  expectationError={shown?.expectation ?? null}
+                  diffErrorKey={shown?.diffKey ?? null}
+                  focusSignal={failSignal}
                 />
               ) : (
                 <>

@@ -230,7 +230,6 @@
     "hideDiff": "Hide diff",
     "diffPending": "The diff appears when the run ends.",
     "prLine": "PR #{number} · {title}",
-    "prLineNoNumber": "PR · {title}",
     "empty": "This run has no case results.",
     "emptyNext": "Start a new run from the Evals tab of the agent.",
     "loading": "Loading the run…",
@@ -287,8 +286,12 @@
     "which": { "old": "old", "new": "new" },
     "unavailable": {
       "already_current": "Already current: this run's provider, model, strategy and system prompt are the agent's current ones.",
-      "agent_deleted": "The agent was deleted, so this run cannot be promoted."
+      "agent_deleted": "The agent was deleted, so this run cannot be promoted.",
+      "checking": "Checking whether this run can still be promoted…",
+      "check_failed": "The current state could not be read, so Promote is off. Close and reopen the comparison to try again."
     },
+    "changedSince": "The agent changed since this comparison was opened. Nothing was saved; the comparison now shows the current state.",
+    "recheckFailed": "The current state of the agent could not be read, so nothing was saved. Try again.",
     "title": "Promote {version}?",
     "intro": "This saves the configuration of the {which} run ({version}, started {time}) as the next version of {agent}.",
     "saved": "These values will be saved:",
@@ -356,6 +359,7 @@
     "start_after_end": "The start line is after the end line.",
     "no_hunk_line": "No changed line lies in this range.",
     "duplicate": "Another expectation covers the same file and lines.",
+    "empty_file": "Enter the path of the file this expectation is about.",
     "unknown": "This expectation is not valid."
   },
   "failReasons": {
@@ -498,6 +502,7 @@
       "grounding": "Grounding pass rate: dotted line, triangles"
     },
     "changeMark": "Dataset changed",
+    "changeShort": "ds {version}",
     "datasetChanged": "Dataset version changed from {from} to {to}",
     "mixedDatasets": "Warning: these runs used {count} different dataset versions. Points on different sides of a \"Dataset changed\" mark are not comparable.",
     "tip": {
@@ -509,6 +514,15 @@
       "trials": "Trials"
     },
     "runLabel": "Run of {time}: recall {recall}, precision {precision}, grounding pass rate {grounding}"
+  },
+  "closedToast": {
+    "createFromFinding": "Could not save the eval case.",
+    "createManual": "Could not save the eval case.",
+    "update": "Could not save the eval case.",
+    "confirm": "Could not confirm the eval case.",
+    "delete": "Could not delete the eval case.",
+    "start": "Could not start the eval run.",
+    "promote": "Could not save the agent as a new version."
   },
   "drop": {
     "heading": "A metric dropped since the previous run",

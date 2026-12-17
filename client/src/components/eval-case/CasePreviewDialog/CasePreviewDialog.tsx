@@ -8,10 +8,10 @@ import { useTranslations } from "next-intl";
 import { Button, Modal } from "@devdigest/ui";
 import type { AgentEvalCase, AgentEvalExpectation } from "@devdigest/shared";
 import { useCreateEvalCase, useEvalCasePreview } from "@/lib/hooks/evals";
-import { evalMessageKey, existingCaseId, expectationError } from "@/lib/eval-format";
+import { evalMessageKey, existingCaseId } from "@/lib/eval-format";
 import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
 import { useDiscardGuard } from "../DiscardGuard";
-import { sameExpectations } from "../CaseForm";
+import { emptyFileIndex, ExpectationInputError, sameExpectations, shownRejection } from "../CaseForm";
 import { EVAL_NAME_MAX } from "../helpers";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
@@ -48,10 +48,25 @@ export function CasePreviewDialog({
     (edits.name !== data.name || !sameExpectations(edits.expectations, [data.expectation]));
   const guard = useDiscardGuard(hasUnsavedEdits && !create.isPending);
 
+  // The last failed save and the expectations as they were sent; the signal moves the focus to the error.
+  const [fail, setFail] = React.useState<{ error: unknown; at: AgentEvalExpectation[] } | null>(null);
+  const [failSignal, setFailSignal] = React.useState(0);
+
   const trimmed = current?.name.trim() ?? "";
   const canSave = current != null && trimmed !== "";
   const save = () => {
     if (!current || !canSave || create.isPending) return;
+    const reject = (error: unknown) => {
+      setFail({ error, at: current.expectations });
+      setFailSignal((n) => n + 1);
+    };
+    const empty = emptyFileIndex(current.expectations);
+    if (empty != null) {
+      // Checked here: the server would only answer "some values are not valid".
+      reject(new ExpectationInputError(empty));
+      return;
+    }
+    setFail(null);
     create.mutate(
       { name: trimmed, expectations: current.expectations },
       {
@@ -59,12 +74,13 @@ export function CasePreviewDialog({
           onCreated?.(created);
           onClose();
         },
+        onError: reject,
       },
     );
   };
 
-  const saveError = create.error;
-  const rejected = saveError ? expectationError(saveError) : null;
+  const saveError = fail?.error ?? null;
+  const shown = fail && current ? shownRejection(fail.error, { expectations: fail.at }, { expectations: current.expectations }) : null;
   const existing = saveError ? existingCaseId(saveError) : null;
 
   return (
@@ -77,7 +93,7 @@ export function CasePreviewDialog({
         onClose={() => guard.run(onClose)}
         footer={
           <div style={s.footer}>
-            {saveError && !rejected && <ErrorLine error={saveError} />}
+            {shown?.other != null && <ErrorLine error={shown.other} focusSignal={failSignal} />}
             {existing && data && (
               <Link href={`/agents/${data.agent.id}?tab=evals&case=${existing}`} style={s.link}>{t("preview.openExisting")}</Link>
             )}
@@ -151,7 +167,8 @@ export function CasePreviewDialog({
                 <ExpectationFields
                   value={current.expectations}
                   onChange={(next) => setEdits({ ...current, expectations: next })}
-                  error={rejected}
+                  error={shown?.expectation ?? null}
+                  focusSignal={failSignal}
                   disabled={create.isPending}
                   fixedCount
                 />

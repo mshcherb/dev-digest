@@ -27,6 +27,8 @@ export const s = {
   def: { margin: 0, color: "var(--text-primary)", fontVariantNumeric: "tabular-nums" } satisfies CSSProperties,
   changes: { margin: 0, paddingLeft: 18, fontSize: 13, color: "var(--text-primary)", lineHeight: 1.5 } satisfies CSSProperties,
   promote: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4, marginTop: 6 } satisfies CSSProperties,
+  /* The look of a disabled `Button` (opacity .6, not-allowed), for a button that stays focusable. */
+  promoteOff: { opacity: 0.6, cursor: "not-allowed" } satisfies CSSProperties,
   done: { padding: "8px 12px", fontSize: 13, color: "var(--text-primary)", border: "1px solid var(--ok, var(--border-strong))", borderRadius: 8, background: "var(--bg-surface)" } satisfies CSSProperties,
   footer: { display: "flex", justifyContent: "flex-end" } satisfies CSSProperties,
 };

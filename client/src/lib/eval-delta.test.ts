@@ -25,6 +25,12 @@ describe("metricDelta", () => {
     });
   });
 
+  it("AC-73: a half point rounds away from zero, so the direction matches the tile text", () => {
+    // −0.5 points shows as "−1 pts" (not "0 pts"), so its direction is down
+    const d = metricDelta("recall", [run("a", { recall: 0.495 }), run("b", { recall: 0.5 })]);
+    expect(d).toMatchObject({ kind: "delta", direction: "down" });
+  });
+
   it("AC-73: float noise does not leave a delta behind", () => {
     const d = metricDelta("grounding", [run("a", { grounding: 0.3 }), run("b", { grounding: 0.1 })]);
     expect(d).toMatchObject({ kind: "delta", value: 0.2, direction: "up" });

@@ -29,3 +29,31 @@ export function useFocusAfterRunStart(running: boolean, startOpen: boolean) {
   }, []);
   return { headingRef, onStarted };
 }
+
+/**
+ * Scroll the nearest scrollable ancestor (the body of the dialog) just enough to show `el`. Only that
+ * box moves: `scrollIntoView` also scrolls ancestors with `overflow: hidden`, up to the app shell.
+ */
+export function revealInScrollParent(el: HTMLElement, margin = 12): void {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const overflow = getComputedStyle(p).overflowY;
+    if ((overflow !== "auto" && overflow !== "scroll") || p.scrollHeight <= p.clientHeight) continue;
+    const box = p.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    if (rect.top < box.top) p.scrollTop -= box.top - rect.top + margin;
+    else if (rect.bottom > box.bottom) p.scrollTop += rect.bottom - box.bottom + margin;
+    return;
+  }
+}
+
+/**
+ * After a rejected save: put the focus on the field the error belongs to (or on the error line itself)
+ * and bring the error text into view inside the dialog. The focus call does not scroll by itself.
+ */
+export function focusRejected(field: HTMLElement | null, message: HTMLElement | null): void {
+  const target = field ?? message;
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  if (field) revealInScrollParent(field);
+  if (message) revealInScrollParent(message);
+}

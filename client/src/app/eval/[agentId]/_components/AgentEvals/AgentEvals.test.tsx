@@ -418,7 +418,7 @@ describe("AgentEvals: trend and drop banner", () => {
     server({ runs: [LATEST, PREV], usable: [LATEST, PREV] });
     const first = mount();
     const banner = await screen.findByRole("region", { name: "A metric dropped since the previous run" });
-    expect(banner).toHaveTextContent("Precision fell by −10.0 percentage points (50% to 40%)");
+    expect(banner).toHaveTextContent("Precision fell by 10.0 percentage points (50% to 40%)");
     expect(banner).not.toHaveTextContent("Recall fell");
     first.unmount();
     const calm = { ...LATEST, ...withMetrics({ recall: 0.8, precision: 0.5, grounding: 0.9 }) };

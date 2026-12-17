@@ -9,10 +9,18 @@ import { useTranslations } from "next-intl";
 import { Button, Modal } from "@devdigest/ui";
 import type { AgentEvalCase } from "@devdigest/shared";
 import { useCreateManualEvalCase } from "@/lib/hooks/evals";
-import { expectationError } from "@/lib/eval-format";
 import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
 import { useDiscardGuard } from "../DiscardGuard";
-import { CaseForm, createBody, diffErrorKey, emptyCaseForm, hasUnsavedEdits as differs } from "../CaseForm";
+import {
+  CaseForm,
+  createBody,
+  emptyCaseForm,
+  emptyFileIndex,
+  ExpectationInputError,
+  hasUnsavedEdits as differs,
+  shownRejection,
+  type CaseFormValue,
+} from "../CaseForm";
 import { s } from "../styles";
 
 export function NewCaseDialog({
@@ -29,20 +37,32 @@ export function NewCaseDialog({
   const t = useTranslations("eval");
   const create = useCreateManualEvalCase(agentId);
   const [value, setValue] = React.useState(emptyCaseForm);
-  const [error, setError] = React.useState<unknown>(null);
+  // The last failed save and the form as it was sent: a rejection of the diff or of an expectation is
+  // shown only while that part is unchanged. The signal moves the focus to the error.
+  const [fail, setFail] = React.useState<{ error: unknown; at: CaseFormValue } | null>(null);
+  const [failSignal, setFailSignal] = React.useState(0);
   const empty = React.useRef(emptyCaseForm()).current;
   const hasUnsavedEdits = differs(empty, value);
   // Edits that are being sent are not unsaved; if the save fails after the dialog closed, a toast says so.
   const guard = useDiscardGuard(hasUnsavedEdits && !create.isPending);
 
-  const rejected = error ? expectationError(error) : null;
-  const diffKey = error ? diffErrorKey(error) : null;
+  const shown = fail ? shownRejection(fail.error, fail.at, value) : null;
   const canSave = value.name.trim() !== "" && value.diff.trim() !== "";
 
   const submit = () => {
     if (!canSave || create.isPending) return;
-    setError(null);
-    create.mutate(createBody(value), { onSuccess: (saved) => onCreated(saved), onError: setError });
+    const reject = (error: unknown) => {
+      setFail({ error, at: value });
+      setFailSignal((n) => n + 1);
+    };
+    const empty = emptyFileIndex(value.expectations);
+    if (empty != null) {
+      // Checked here: the server would only answer "some values are not valid".
+      reject(new ExpectationInputError(empty));
+      return;
+    }
+    setFail(null);
+    create.mutate(createBody(value), { onSuccess: (saved) => onCreated(saved), onError: reject });
   };
 
   return (
@@ -54,7 +74,7 @@ export function NewCaseDialog({
         onClose={() => guard.run(onClose)}
         footer={
           <div style={s.footer}>
-            {error != null && !rejected && !diffKey && <ErrorLine error={error} />}
+            {shown?.other != null && <ErrorLine error={shown.other} focusSignal={failSignal} />}
             <div style={s.buttons}>
               <Button kind="ghost" disabled={create.isPending} onClick={() => guard.run(onClose)}>
                 {t("common.cancel")}
@@ -72,8 +92,9 @@ export function NewCaseDialog({
             value={value}
             onChange={setValue}
             disabled={create.isPending}
-            expectationError={rejected}
-            diffErrorKey={diffKey}
+            expectationError={shown?.expectation ?? null}
+            diffErrorKey={shown?.diffKey ?? null}
+            focusSignal={failSignal}
           />
         </div>
       </Modal>

@@ -8,6 +8,7 @@ import {
   useCreateManualEvalCase,
   useDeleteEvalCase,
   useStartEvalRun,
+  usePromoteEvalRun,
   useUpdateEvalCase,
 } from "./hooks/evals";
 import { createQueryClient } from "./providers";
@@ -75,12 +76,13 @@ describe("eval mutations whose screen closed before the request failed", () => {
     );
   const ok = () => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, run_id: "r" }), { status: 200 })));
   const hooks = [
-    ["create from a finding", () => useCreateEvalCase("f1")],
-    ["update", () => useUpdateEvalCase("c1")],
-    ["confirm", () => useConfirmEvalCase()],
-    ["delete", () => useDeleteEvalCase()],
-    ["start run", () => useStartEvalRun("a1")],
-    ["create by hand", () => useCreateManualEvalCase("a1")],
+    ["create from a finding", () => useCreateEvalCase("f1"), "Could not save the eval case."],
+    ["update", () => useUpdateEvalCase("c1"), "Could not save the eval case."],
+    ["confirm", () => useConfirmEvalCase(), "Could not confirm the eval case."],
+    ["delete", () => useDeleteEvalCase(), "Could not delete the eval case."],
+    ["start run", () => useStartEvalRun("a1"), "Could not start the eval run."],
+    ["create by hand", () => useCreateManualEvalCase("a1"), "Could not save the eval case."],
+    ["promote", () => usePromoteEvalRun(), "Could not save the agent as a new version."],
   ] as const;
 
   // Settle the request after the hook was unmounted.
@@ -91,12 +93,12 @@ describe("eval mutations whose screen closed before the request failed", () => {
     await new Promise((r) => setTimeout(r, 30));
   }
 
-  it.each(hooks)("AC-93: %s: closed, then failed → exactly one toast, with our text", async (_n, hook) => {
+  it.each(hooks)("AC-93: %s: closed, then failed → exactly one toast, naming the action in our text", async (_n, hook, text) => {
     failing();
     const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
     await failAfterUnmount(hook, "c1");
-    // Our own text, never the server's.
-    expect(toast.mock.calls.map((c) => c[0])).toEqual(["Something went wrong. Try again."]);
+    // Our own text for the action that failed, never the server's.
+    expect(toast.mock.calls.map((c) => c[0])).toEqual([text]);
   });
 
   it.each(hooks)("AC-93: %s: still open when it fails → no toast (the screen shows it inline)", async (_n, hook) => {

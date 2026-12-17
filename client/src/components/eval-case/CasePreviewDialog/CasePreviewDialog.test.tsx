@@ -152,8 +152,9 @@ describe("CasePreviewDialog", () => {
     release();
   });
 
-  it("AC-93: Create case keeps the focus while it saves and after a failed save", async () => {
-    // The button the user pressed stays focused (not disabled) and is still there when the error shows.
+  it("AC-93: Create case keeps the focus while it saves; after a failed save the focus is on the error line, never <body>", async () => {
+    // The button the user pressed stays focused (not disabled) while it saves; a rejected save then
+    // moves the focus to the error line (an error with no field of its own).
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     mockApi({ [GET]: () => ({ body: PREVIEW }), [POST]: async () => (await gate, error(500, "internal")) });
@@ -165,9 +166,9 @@ describe("CasePreviewDialog", () => {
     expect(createButton()).not.toBeDisabled();
     expect(createButton()).toHaveFocus();
     release();
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
     expect(createButton()).toHaveAccessibleName("Create case");
-    expect(createButton()).toHaveFocus();
+    expect(alert).toHaveFocus();
   });
 
   it("AC-16: a refetch of the preview does not overwrite what the user edited", async () => {

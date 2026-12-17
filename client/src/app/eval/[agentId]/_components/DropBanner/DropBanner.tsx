@@ -1,6 +1,6 @@
 /* DropBanner — says which metric of the latest usable run fell 2 percentage points or more below the
    previous usable run (AC-87). The decision is `metricDrops` (same dataset version, no errors, no
-   null value); this component only words it. The drop is written with its sign and its unit, so it
+   null value); this component only words it. The drop is written in words ("fell by 5.5 percentage points"), so it
    does not rest on colour (AC-94). Nothing is rendered without a drop. */
 "use client";
 
@@ -23,7 +23,7 @@ export function DropBanner({ runs }: { runs: readonly AgentEvalRunSummary[] }) {
           <li key={d.metric}>
             {t("drop.line", {
               metric: t(`trend.metric.${d.metric}`),
-              points: `−${(d.tenths / 10).toFixed(1)}`,
+              points: (d.tenths / 10).toFixed(1),
               from: formatMetric(d.from),
               to: formatMetric(d.to),
             })}

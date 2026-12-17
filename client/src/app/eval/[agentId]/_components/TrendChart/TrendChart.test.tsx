@@ -1,13 +1,17 @@
 import React from "react";
 import { readFileSync } from "node:fs";
-import { describe, it, expect, afterEach } from "vitest";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import type { AgentEvalRunSummary } from "@devdigest/shared";
 import { renderWithProviders } from "@/test/render";
 import { METRICS, runSummary } from "@/test/eval-run-fixture";
 import { TrendChart } from "./TrendChart";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const at = (n: number) => new Date(Date.UTC(2026, 11, 17, 8, n)).toISOString();
 const run = (id: string, n: number, m: Partial<typeof METRICS> = {}, over: Partial<AgentEvalRunSummary> = {}) =>
@@ -161,5 +165,84 @@ describe("TrendChart: dataset changes and cues beyond colour", () => {
       const defined = css.split(`${name}:`).length - 1;
       expect(defined, name).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe("TrendChart: readable and unambiguous", () => {
+  it("AC-86: 30 runs with a dataset change every second run: every change has its mark and the printed texts do not overlap", () => {
+    const runs = Array.from({ length: 30 }, (_, i) => run(`r${i}`, 30 - i, {}, { dataset_version: `ds${Math.floor((29 - i) / 2)}xxxxxxxx` }));
+    const { container } = mount(runs);
+    expect(screen.getAllByRole("img", { name: /^Dataset version changed from / })).toHaveLength(14);
+    const texts = [...container.querySelectorAll("text")].filter((t) => /^(Dataset changed|ds )/.test(t.textContent ?? ""));
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.length).toBeLessThanOrEqual(14);
+    const boxes = texts.map((t) => ({ x: Number(t.getAttribute("x")), w: (t.textContent ?? "").length * 11 * 0.6 }));
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.x - boxes[i]!.w / 2).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.w / 2);
+  });
+
+  it("AC-84: a lone run with equal values draws all three markers side by side, each at its true height", () => {
+    const { container } = mount([run("a", 1, { recall: 0.5, precision: 0.5, grounding: 0.5 })]);
+    const at = (m: string) => /translate\(([-\d.]+) ([-\d.]+)\)/.exec(container.querySelector(`[data-marker="${m}"]`)!.getAttribute("transform")!)!;
+    const [r, p, g] = ["recall", "precision", "grounding"].map(at);
+    expect(new Set([r![1], p![1], g![1]]).size).toBe(3);
+    expect(r![2]).toBe(p![2]);
+    expect(p![2]).toBe(g![2]);
+  });
+
+  it("AC-84: equal values in several runs also stay visible, in every run", () => {
+    const { container } = mount([run("b", 2, { recall: 0.7, precision: 0.7 }), run("a", 1, { recall: 0.5, precision: 0.5 })]);
+    const xs = (m: string) => [...container.querySelectorAll(`[data-marker="${m}"]`)].map((n) => n.getAttribute("transform")!.split(" ")[0]);
+    expect(xs("recall")).not.toEqual(xs("precision"));
+  });
+
+  it("AC-85: with no room below, the tooltip opens beside the run's column and not over it", () => {
+    // Window of 400 px: the chart bottom leaves no room for the tooltip. The strip is the column.
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(250);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(160);
+    const rect = (top: number, bottom: number, left: number, right: number) => ({ top, bottom, left, right, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({}) });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.getAttribute("style")?.includes("height: 100%") && this.getAttribute("aria-hidden")) return rect(100, 360, 300, 340);
+      if (this.getAttribute("aria-hidden") && this.getAttribute("style")?.includes("width: 1px")) return rect(340, 341, 320, 321);
+      return rect(0, 0, 0, 0);
+    });
+    mount([run("b", 2), run("a", 1)]);
+    fireEvent.focus(screen.getAllByRole("button")[0]!);
+    const tip = screen.getByRole("tooltip");
+    expect(tip).toHaveAttribute("data-side", "right");
+    expect(parseFloat(tip.style.left)).toBeGreaterThanOrEqual(340);
+  });
+
+  it("AC-85: a long model name wraps in the value column; the label keeps its width", () => {
+    mount([run("a", 1, {}, { model: "anthropic/claude-3-5-sonnet-20241022-with-a-very-long-suffix-name" })]);
+    fireEvent.focus(screen.getByRole("button"));
+    const tip = screen.getByRole("tooltip");
+    const label = within(tip).getByText("Model");
+    expect(label.style.flex).toMatch(/none|0 0 auto/);
+    const value = within(tip).getByText(/very-long-suffix-name/);
+    expect(value.style.overflowWrap).toBe("anywhere");
+    expect(parseFloat(value.style.minWidth)).toBe(0);
+  });
+
+  it("AC-94: axis text is drawn at about 11 px on screen whatever the width of the chart", () => {
+    // A chart box of 630 px shows the 900-unit viewBox at 0.7: 11 px needs 15.7 units.
+    let notify: (width: number) => void = () => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: (entries: { contentRect: { width: number } }[]) => void) {
+          notify = (width) => cb([{ contentRect: { width } }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { container } = mount([run("b", 2), run("a", 1)]);
+    const axis = () => (container.querySelector("svg text") as SVGTextElement).style.fontSize;
+    expect(parseFloat(axis())).toBeCloseTo(11, 5);
+    act(() => notify(630));
+    expect(parseFloat(axis())).toBeCloseTo(11 / 0.7, 3);
+    act(() => notify(900));
+    expect(parseFloat(axis())).toBeCloseTo(11, 5);
   });
 });

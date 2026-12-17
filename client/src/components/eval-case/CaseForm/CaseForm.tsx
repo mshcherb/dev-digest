@@ -8,6 +8,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { AgentEvalKind } from "@devdigest/shared";
+import { focusRejected } from "@/lib/eval-focus";
 import { evalMessageKey } from "@/lib/eval-format";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
@@ -28,15 +29,24 @@ export interface CaseFormProps {
   expectationError?: { index: number; reasonKey: string } | null;
   /** Message key of a rejection of the diff itself. */
   diffErrorKey?: string | null;
+  /** Changes each time a save is rejected: the field of the shown rejection takes the focus (see `focusRejected`). */
+  focusSignal?: number;
 }
 
-export function CaseForm({ mode, value, onChange, disabled = false, expectationError = null, diffErrorKey = null }: CaseFormProps) {
+export function CaseForm({ mode, value, onChange, disabled = false, expectationError = null, diffErrorKey = null, focusSignal }: CaseFormProps) {
   const t = useTranslations("eval");
   const base = React.useId();
   const set = (patch: Partial<CaseFormValue>) => onChange({ ...value, ...patch });
   // A 100 KB paste is parsed on every keystroke otherwise; the text box itself stays immediate.
   const shownDiff = React.useDeferredValue(value.diff);
   const preview = diffPreviewState(shownDiff);
+  const handled = React.useRef(focusSignal);
+  React.useEffect(() => {
+    // A rejected diff: the text box takes the focus and its message is brought into view.
+    if (focusSignal === handled.current || !diffErrorKey || disabled) return;
+    handled.current = focusSignal;
+    focusRejected(document.getElementById(`${base}-diff`), document.getElementById(`${base}-diff-error`));
+  }, [focusSignal, diffErrorKey, disabled, base]);
 
   return (
     <>
@@ -134,14 +144,14 @@ export function CaseForm({ mode, value, onChange, disabled = false, expectationE
           value={value.diff}
           disabled={disabled}
           aria-invalid={diffErrorKey != null || undefined}
-          aria-describedby={`${base}-diff-help`}
+          aria-describedby={diffErrorKey ? `${base}-diff-help ${base}-diff-error` : `${base}-diff-help`}
           onChange={(e) => set({ diff: e.target.value })}
         />
         <div id={`${base}-diff-help`} style={shared.muted}>
           {t("caseForm.diffHelp")}
         </div>
         {diffErrorKey && (
-          <div role="alert" style={shared.error}>
+          <div id={`${base}-diff-error`} role="alert" style={shared.error}>
             {t(diffErrorKey)}
           </div>
         )}
@@ -153,6 +163,7 @@ export function CaseForm({ mode, value, onChange, disabled = false, expectationE
           onChange={(next) => set({ expectations: next })}
           error={expectationError}
           disabled={disabled}
+          focusSignal={focusSignal}
         />
       </section>
       <section style={shared.field}>
