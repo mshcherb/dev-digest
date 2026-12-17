@@ -145,7 +145,7 @@ describe("NewCaseDialog", () => {
     expect(screen.queryByText("server text")).toBeNull();
   });
 
-  it("AC-93: the name has the focus, Create waits for a name and a diff, Escape closes", () => {
+  it("AC-93: the name has the focus, Create waits for a name and a diff, Escape with edits asks", () => {
     const { onClose } = mount();
     expect(screen.getByLabelText("Name")).toHaveFocus();
     expect(screen.getByRole("button", { name: "Create case" })).toBeDisabled();
@@ -153,8 +153,9 @@ describe("NewCaseDialog", () => {
     expect(screen.getByRole("button", { name: "Create case" })).toBeDisabled();
     type("Unified diff", "d");
     expect(screen.getByRole("button", { name: "Create case" })).toBeEnabled();
+    // The form holds edits, so Escape asks first (see the discard tests below).
     fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("AC-93: while it saves, Create stays focusable and a second click sends nothing", async () => {

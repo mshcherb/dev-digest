@@ -207,8 +207,10 @@ describe("EvalCaseAction", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("My edit");
     expect(screen.getByText("An eval case for this finding already exists.")).toBeInTheDocument();
-    // Closing it is the user's act, and the focus goes to the link that replaced the button.
+    // Closing it is the user's act. The edit was not saved, so it asks first; then the focus goes to
+    // the link that replaced the button.
     fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(screen.getByRole("link", { name: "View eval case" })).toHaveFocus());
   });

@@ -41,7 +41,7 @@ export function formValueOf(c: AgentEvalCase): CaseFormValue {
   };
 }
 
-function sameExpectations(a: readonly AgentEvalExpectation[], b: readonly AgentEvalExpectation[]): boolean {
+export function sameExpectations(a: readonly AgentEvalExpectation[], b: readonly AgentEvalExpectation[]): boolean {
   return (
     a.length === b.length &&
     a.every(

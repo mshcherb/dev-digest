@@ -22,6 +22,7 @@ import {
 import { evalMessageKey, expectationError } from "@/lib/eval-format";
 import { formatDateTime } from "@/lib/format";
 import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
+import { useDiscardGuard } from "../DiscardGuard";
 import { CaseForm, diffErrorKey, formValueOf, hasUnsavedEdits as differs, updateBody, type CaseFormValue } from "../CaseForm";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
@@ -81,6 +82,11 @@ export function CaseDialog({
     openEditing.current = false;
     setDraft(formValueOf(loaded));
   }, [loaded]);
+
+  // One value for "the user typed something that is not saved" (the dialog asks before dropping it).
+  const hasUnsavedEdits = loaded != null && draft != null && differs(formValueOf(loaded), draft);
+  // Edits that are being sent are not unsaved; if the save fails after the dialog closed, a toast says so.
+  const guard = useDiscardGuard(hasUnsavedEdits && !update.isPending);
 
   // The latest result and the run state belong to a confirmed case only (a draft never runs).
   const resultAgentId = loaded?.state === "confirmed" ? loaded.agent_id : null;
@@ -148,8 +154,6 @@ export function CaseDialog({
 
   const rejected = actionError ? expectationError(actionError) : null;
   const diffKey = actionError ? diffErrorKey(actionError) : null;
-  // One value for "the user typed something that is not saved" (a later change asks before closing).
-  const hasUnsavedEdits = data != null && draft != null && differs(formValueOf(data), draft);
 
   const latest = cases.data?.cases.find((c) => c.id === caseId)?.latest ?? null;
   const running = runs.data?.runs.some((r) => r.status === "running") ?? false;
@@ -199,10 +203,12 @@ export function CaseDialog({
           <Button
             kind="ghost"
             disabled={update.isPending}
-            onClick={() => {
-              setDraft(null);
-              setActionError(null);
-            }}
+            onClick={() =>
+              guard.run(() => {
+                setDraft(null);
+                setActionError(null);
+              })
+            }
           >
             {t("common.cancel")}
           </Button>
@@ -278,11 +284,12 @@ export function CaseDialog({
   }
 
   return (
+    <>
     <DialogPortal>
       <Modal
         width={760}
         title={data ? t("caseDialog.title", { name: data.name }) : t("caseDialog.titleShort")}
-        onClose={onClose}
+        onClose={() => guard.run(onClose)}
         footer={footer}
       >
         <div style={s.body} data-unsaved={hasUnsavedEdits || undefined}>
@@ -400,5 +407,7 @@ export function CaseDialog({
         </div>
       </Modal>
     </DialogPortal>
+    {guard.dialog}
+    </>
   );
 }

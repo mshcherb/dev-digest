@@ -5,6 +5,7 @@ import { QueryClientProvider, useMutation } from "@tanstack/react-query";
 import {
   useConfirmEvalCase,
   useCreateEvalCase,
+  useCreateManualEvalCase,
   useDeleteEvalCase,
   useStartEvalRun,
   useUpdateEvalCase,
@@ -62,6 +63,79 @@ describe("mutation errors", () => {
     act(() => view.result.current.mutate("c1" as never));
     await waitFor(() => expect(view.result.current.isError).toBe(true));
     // the dialog or the list shows the message, a toast would repeat it
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("eval mutations whose screen closed before the request failed", () => {
+  const failing = () =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: { code: "internal", message: "Server text" } }), { status: 500 })),
+    );
+  const ok = () => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, run_id: "r" }), { status: 200 })));
+  const hooks = [
+    ["create from a finding", () => useCreateEvalCase("f1")],
+    ["update", () => useUpdateEvalCase("c1")],
+    ["confirm", () => useConfirmEvalCase()],
+    ["delete", () => useDeleteEvalCase()],
+    ["start run", () => useStartEvalRun("a1")],
+    ["create by hand", () => useCreateManualEvalCase("a1")],
+  ] as const;
+
+  // Settle the request after the hook was unmounted.
+  async function failAfterUnmount(hook: () => unknown, variables: unknown) {
+    const view = render(hook as () => { mutate: (v: never) => void });
+    act(() => view.result.current.mutate(variables as never));
+    view.unmount();
+    await new Promise((r) => setTimeout(r, 30));
+  }
+
+  it.each(hooks)("AC-93: %s: closed, then failed → exactly one toast, with our text", async (_n, hook) => {
+    failing();
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    await failAfterUnmount(hook, "c1");
+    // Our own text, never the server's.
+    expect(toast.mock.calls.map((c) => c[0])).toEqual(["Something went wrong. Try again."]);
+  });
+
+  it.each(hooks)("AC-93: %s: still open when it fails → no toast (the screen shows it inline)", async (_n, hook) => {
+    failing();
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    const view = render(hook as () => { mutate: (v: never) => void; isError: boolean });
+    act(() => view.result.current.mutate("c1" as never));
+    await waitFor(() => expect(view.result.current.isError).toBe(true));
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each(hooks)("AC-93: %s: closed, then succeeded → no error at all", async (_n, hook) => {
+    ok();
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    await failAfterUnmount(hook, "c1");
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("AC-93: a silent mutation without a closed message, and any other mutation, behave as before", async () => {
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    const silent = render(() => useMutation({ mutationFn: () => new Promise((_, no) => setTimeout(() => no(new Error("Boom")), 10)), meta: { silent: true } }));
+    act(() => silent.result.current.mutate());
+    silent.unmount();
+    const plain = render(() => useMutation({ mutationFn: () => new Promise((_, no) => setTimeout(() => no(new Error("Plain")), 10)) }));
+    act(() => plain.result.current.mutate());
+    plain.unmount();
+    await new Promise((r) => setTimeout(r, 40));
+    // The silent one stays silent; the plain one toasts as always (the server's text, as before).
+    expect(toast.mock.calls.map((c) => c[0])).toEqual(["Plain"]);
+  });
+
+  it("AC-93: a mutation that is run again by the same mounted screen toasts nothing for a failure it shows inline", async () => {
+    failing();
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    const view = render(() => useStartEvalRun("a1"));
+    act(() => view.result.current.mutate(undefined));
+    await waitFor(() => expect(view.result.current.isError).toBe(true));
+    act(() => view.result.current.mutate("c1"));
+    await waitFor(() => expect(view.result.current.isPending).toBe(false));
     expect(toast).not.toHaveBeenCalled();
   });
 });

@@ -18,8 +18,9 @@ import evalMessages from "../../messages/en/eval.json";
 import shell from "../../messages/en/shell.json";
 import prReview from "../../messages/en/prReview.json";
 
-export function renderWithProviders(ui: React.ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** `options.client`: pass the app's own `createQueryClient()` to test its global error handling. */
+export function renderWithProviders(ui: React.ReactElement, options: { client?: QueryClient } = {}) {
+  const client = options.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={{ agents, skills, conventions, brief, blast, context, eval: evalMessages, shell, prReview }}>

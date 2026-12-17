@@ -10,6 +10,8 @@ import type { AgentEvalCase, AgentEvalExpectation } from "@devdigest/shared";
 import { useCreateEvalCase, useEvalCasePreview } from "@/lib/hooks/evals";
 import { evalMessageKey, existingCaseId, expectationError } from "@/lib/eval-format";
 import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
+import { useDiscardGuard } from "../DiscardGuard";
+import { sameExpectations } from "../CaseForm";
 import { EVAL_NAME_MAX } from "../helpers";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
@@ -39,6 +41,13 @@ export function CasePreviewDialog({
   const data = preview.data;
   const current: Edits | null = edits ?? (data ? { name: data.name, expectations: [data.expectation] } : null);
 
+  // The user changed the name or an expectation; edits that are being sent are not unsaved.
+  const hasUnsavedEdits =
+    edits != null &&
+    data != null &&
+    (edits.name !== data.name || !sameExpectations(edits.expectations, [data.expectation]));
+  const guard = useDiscardGuard(hasUnsavedEdits && !create.isPending);
+
   const trimmed = current?.name.trim() ?? "";
   const canSave = current != null && trimmed !== "";
   const save = () => {
@@ -59,12 +68,13 @@ export function CasePreviewDialog({
   const existing = saveError ? existingCaseId(saveError) : null;
 
   return (
+    <>
     <DialogPortal>
       <Modal
         width={760}
         title={t("preview.title")}
         subtitle={data ? t("preview.agent", { name: data.agent.name }) : undefined}
-        onClose={onClose}
+        onClose={() => guard.run(onClose)}
         footer={
           <div style={s.footer}>
             {saveError && !rejected && <ErrorLine error={saveError} />}
@@ -72,7 +82,7 @@ export function CasePreviewDialog({
               <Link href={`/agents/${data.agent.id}?tab=evals&case=${existing}`} style={s.link}>{t("preview.openExisting")}</Link>
             )}
             <div style={s.buttons}>
-              <Button kind="ghost" onClick={onClose}>
+              <Button kind="ghost" onClick={() => guard.run(onClose)}>
                 {t("common.cancel")}
               </Button>
               <PendingButton kind="primary" disabled={!canSave} pending={create.isPending} onClick={save}>
@@ -82,7 +92,7 @@ export function CasePreviewDialog({
           </div>
         }
       >
-        <div style={s.body}>
+        <div style={s.body} data-unsaved={hasUnsavedEdits || undefined}>
           {!data && preview.isError && (
             <div style={s.field}>
               <ErrorLine error={preview.error} />
@@ -155,5 +165,7 @@ export function CasePreviewDialog({
         </div>
       </Modal>
     </DialogPortal>
+    {guard.dialog}
+    </>
   );
 }

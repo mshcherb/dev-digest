@@ -449,5 +449,11 @@
     },
     "create": "Create case",
     "creating": "Creating…"
+  },
+  "discard": {
+    "title": "Discard changes?",
+    "body": "You have edits that are not saved. If you discard them, they are lost.",
+    "keep": "Keep editing",
+    "discard": "Discard changes"
   }
 }

@@ -1,5 +1,6 @@
 /* hooks/evals.ts — React Query hooks for the agent eval pipeline (cases, runs, comparison, dashboard).
    Every query and mutation is `meta: { silent: true }`: the screens and dialogs show their own error.
+   Case and run mutations also carry `closedMessage`: one toast if their screen closed before the failure.
    Polling: EVAL_POLL_INTERVAL (2 s) while a listed run is `running`; the end of the last one
    invalidates what the run changed, once. */
 "use client";
@@ -21,8 +22,15 @@ import type {
   AgentEvalRunStarted,
 } from "@devdigest/shared";
 import { api, ApiError } from "../api";
+import { evalClosedMessage } from "../eval-toast";
 
 export const EVAL_POLL_INTERVAL_MS = 2000;
+
+/**
+ * Meta of a mutation whose error a dialog or list shows itself. If the screen is closed before the
+ * request fails, one toast with our text tells the user instead (see `createQueryClient`).
+ */
+const SHOWN_BY_SCREEN = { silent: true, closedMessage: evalClosedMessage } as const;
 
 export const evalKeys = {
   all: ["agent-evals"] as const,
@@ -100,7 +108,7 @@ function afterCaseChange(qc: QueryClient, saved: AgentEvalCase) {
 export function useCreateEvalCase(findingId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    meta: { silent: true },
+    meta: SHOWN_BY_SCREEN,
     mutationFn: (body: AgentEvalCaseFromFinding) =>
       api.post<AgentEvalCase>(`/findings/${findingId}/eval-case`, body),
     onSuccess: (saved) => {
@@ -120,7 +128,7 @@ export function useCreateEvalCase(findingId: string | null) {
 export function useCreateManualEvalCase(agentId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    meta: { silent: true },
+    meta: SHOWN_BY_SCREEN,
     mutationFn: (body: AgentEvalCaseCreate) => api.post<AgentEvalCase>(`/agents/${agentId}/eval-cases`, body),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
@@ -129,7 +137,7 @@ export function useCreateManualEvalCase(agentId: string | null) {
 export function useUpdateEvalCase(caseId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    meta: { silent: true },
+    meta: SHOWN_BY_SCREEN,
     mutationFn: (body: AgentEvalCaseUpdate) => api.patch<AgentEvalCase>(`/eval-cases/${caseId}`, body),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
@@ -138,7 +146,7 @@ export function useUpdateEvalCase(caseId: string | null) {
 export function useConfirmEvalCase() {
   const qc = useQueryClient();
   return useMutation({
-    meta: { silent: true },
+    meta: SHOWN_BY_SCREEN,
     mutationFn: (caseId: string) => api.post<AgentEvalCase>(`/eval-cases/${caseId}/confirm`),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
@@ -147,7 +155,7 @@ export function useConfirmEvalCase() {
 export function useDeleteEvalCase() {
   const qc = useQueryClient();
   return useMutation({
-    meta: { silent: true },
+    meta: SHOWN_BY_SCREEN,
     mutationFn: (caseId: string) => api.del<{ ok: true }>(`/eval-cases/${caseId}`),
     onSuccess: (_ok, caseId) => {
       qc.removeQueries({ queryKey: evalKeys.case(caseId), exact: true });
@@ -167,7 +175,7 @@ export function useDeleteEvalCase() {
 export function useStartEvalRun(agentId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    meta: { silent: true },
+    meta: SHOWN_BY_SCREEN,
     mutationFn: (caseId?: string) =>
       api.post<AgentEvalRunStarted>(`/agents/${agentId}/eval-runs`, caseId ? { case_id: caseId } : undefined),
     onSuccess: () => {

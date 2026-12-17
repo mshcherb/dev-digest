@@ -11,6 +11,7 @@ import type { AgentEvalCase } from "@devdigest/shared";
 import { useCreateManualEvalCase } from "@/lib/hooks/evals";
 import { expectationError } from "@/lib/eval-format";
 import { DialogPortal, ErrorLine, PendingButton } from "../dialog";
+import { useDiscardGuard } from "../DiscardGuard";
 import { CaseForm, createBody, diffErrorKey, emptyCaseForm, hasUnsavedEdits as differs } from "../CaseForm";
 import { s } from "../styles";
 
@@ -31,6 +32,8 @@ export function NewCaseDialog({
   const [error, setError] = React.useState<unknown>(null);
   const empty = React.useRef(emptyCaseForm()).current;
   const hasUnsavedEdits = differs(empty, value);
+  // Edits that are being sent are not unsaved; if the save fails after the dialog closed, a toast says so.
+  const guard = useDiscardGuard(hasUnsavedEdits && !create.isPending);
 
   const rejected = error ? expectationError(error) : null;
   const diffKey = error ? diffErrorKey(error) : null;
@@ -43,16 +46,17 @@ export function NewCaseDialog({
   };
 
   return (
+    <>
     <DialogPortal>
       <Modal
         width={760}
         title={t("caseForm.newTitle")}
-        onClose={onClose}
+        onClose={() => guard.run(onClose)}
         footer={
           <div style={s.footer}>
             {error != null && !rejected && !diffKey && <ErrorLine error={error} />}
             <div style={s.buttons}>
-              <Button kind="ghost" disabled={create.isPending} onClick={onClose}>
+              <Button kind="ghost" disabled={create.isPending} onClick={() => guard.run(onClose)}>
                 {t("common.cancel")}
               </Button>
               <PendingButton kind="primary" pending={create.isPending} disabled={!canSave} onClick={submit}>
@@ -74,5 +78,7 @@ export function NewCaseDialog({
         </div>
       </Modal>
     </DialogPortal>
+    {guard.dialog}
+    </>
   );
 }

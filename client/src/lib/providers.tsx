@@ -18,7 +18,31 @@ function errorMessage(e: unknown): string {
   return "Something went wrong";
 }
 
+/**
+ * A `meta.silent` mutation shows its error on the screen that started it. If that screen is gone
+ * when the request fails (the dialog was closed, so its `useMutation` observer is removed), the
+ * error would vanish. A mutation that also sets `meta.closedMessage` (error → our own text) gets
+ * one toast in that case, and none while the screen is still mounted.
+ */
+type ClosedMessage = (error: unknown) => string;
+
 export function createQueryClient(): QueryClient {
+  const observers = new WeakMap<object, number>();
+  const mutationCache = new MutationCache({
+    onError: (err, _variables, _context, mutation) => {
+      if (mutation.meta?.silent) {
+        const closedMessage = mutation.meta.closedMessage as ClosedMessage | undefined;
+        if (typeof closedMessage === "function" && !observers.get(mutation)) notify.error(closedMessage(err));
+        return;
+      }
+      notify.error(errorMessage(err));
+    },
+  });
+  mutationCache.subscribe((event) => {
+    if (event.type !== "observerAdded" && event.type !== "observerRemoved") return;
+    const count = (observers.get(event.mutation) ?? 0) + (event.type === "observerAdded" ? 1 : -1);
+    observers.set(event.mutation, Math.max(0, count));
+  });
   return new QueryClient({
     defaultOptions: {
       queries: {
@@ -38,12 +62,7 @@ export function createQueryClient(): QueryClient {
         if (status === 0 || status >= 500) notify.error(errorMessage(err));
       },
     }),
-    mutationCache: new MutationCache({
-      onError: (err, _variables, _context, mutation) => {
-        if (mutation.meta?.silent) return;
-        notify.error(errorMessage(err));
-      },
-    }),
+    mutationCache,
   });
 }
 

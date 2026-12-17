@@ -2,6 +2,7 @@
    Public surface only. */
 export { CaseDialog, NewCaseDialog } from "./CaseDialog";
 export { CasePreviewDialog } from "./CasePreviewDialog";
+export { DiscardChangesDialog, useDiscardGuard } from "./DiscardGuard";
 export { ExpectationFields } from "./ExpectationFields";
 export type { ExpectationFieldsProps } from "./ExpectationFields";
 export { FrozenDiff } from "./FrozenDiff";
