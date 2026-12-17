@@ -281,6 +281,32 @@
       "ready": "Compare the two selected runs."
     }
   },
+  "promote": {
+    "button": "Promote {version}",
+    "buttonLabel": "Promote {version}, {which} run",
+    "which": { "old": "old", "new": "new" },
+    "unavailable": {
+      "already_current": "Already current: this run's provider, model, strategy and system prompt are the agent's current ones.",
+      "agent_deleted": "The agent was deleted, so this run cannot be promoted."
+    },
+    "title": "Promote {version}?",
+    "intro": "This saves the configuration of the {which} run ({version}, started {time}) as the next version of {agent}.",
+    "saved": "These values will be saved:",
+    "provider": "Provider: {value}",
+    "model": "Model: {value}",
+    "strategy": "Strategy: {value}",
+    "promptReplaced": "System prompt: replaced by the prompt of this run",
+    "newVersion": "A new agent version is created. The current version stays in the version history.",
+    "skillsNotRestored": "Skills are not restored.",
+    "skillsDiffer": "Skills that differ between this run and the agent now:",
+    "skillsSame": "No skill differs between this run and the agent now.",
+    "confirm": "Save as new version",
+    "saving": "Saving…",
+    "loadFailed": "The run could not be loaded, so nothing can be saved.",
+    "noSnapshot": "This run has no stored system prompt, so it cannot be promoted.",
+    "done": "Saved as version {version} of {agent}. Skills were not restored.",
+    "saveFailedHint": "Nothing was saved."
+  },
   "dashboard": {
     "title": "Eval Dashboard",
     "subtitle": "Recent eval runs of all agents",

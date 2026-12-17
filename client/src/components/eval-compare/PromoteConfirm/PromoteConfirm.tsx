@@ -1,0 +1,157 @@
+/* PromoteConfirm — the question before a compared run becomes the agent's next version (AC-88).
+   It names the run, the values that will be saved and that a new version is created, and lists the
+   skills that are not restored (or says that none differ). The values come from the run's own
+   detail (`GET /eval-runs/:id`): the comparison carries no full prompt, so until the detail is read,
+   and when it fails, nothing can be sent. Nothing is sent before the user confirms. A failed save
+   stays here as one line (the mutation is `silent`, so no toast repeats it). Escape, the cross and a
+   click outside close this dialog only. */
+"use client";
+
+import React from "react";
+import { useTranslations } from "next-intl";
+import { Button, Modal } from "@devdigest/ui";
+import type { Agent, AgentEvalPromote, AgentEvalRunSummary, Provider, ReviewStrategy } from "@devdigest/shared";
+import { DialogPortal, ErrorLine } from "@/components/eval-case";
+import { useEvalRunDetail, usePromoteEvalRun } from "@/lib/hooks/evals";
+import { formatVersionLabel } from "@/lib/eval-format";
+import { formatDateTime } from "@/lib/format";
+import { s } from "./styles";
+
+export interface PromoteConfirmProps {
+  run: AgentEvalRunSummary;
+  which: "old" | "new";
+  promote: AgentEvalPromote;
+  onClose: () => void;
+  onPromoted: (agent: Agent) => void;
+}
+
+export function PromoteConfirm({ run, which, promote, onClose, onPromoted }: PromoteConfirmProps) {
+  const t = useTranslations("eval");
+  const detail = useEvalRunDetail(run.id);
+  const save = usePromoteEvalRun();
+  const data = detail.data;
+  const prompt = data?.snapshot?.system_prompt ?? null;
+  const ready = data != null && prompt != null;
+  const version = `v${run.agent_version}`;
+
+  const confirm = () => {
+    if (!data || prompt == null || save.isPending) return;
+    // Exactly the four values; never a partial body.
+    save.mutate(
+      {
+        id: data.agent_id,
+        patch: {
+          provider: data.provider as Provider,
+          model: data.model,
+          strategy: data.strategy as ReviewStrategy,
+          system_prompt: prompt,
+        },
+      },
+      { onSuccess: (agent) => onPromoted(agent) },
+    );
+  };
+
+  let body: React.ReactNode;
+  if (detail.isError) {
+    body = (
+      <>
+        <p role="alert" style={s.text}>
+          {t("promote.loadFailed")}
+        </p>
+        <ErrorLine error={detail.error} />
+        <div>
+          <Button kind="secondary" icon="RefreshCw" onClick={() => void detail.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      </>
+    );
+  } else if (!data) {
+    body = (
+      <p role="status" style={s.muted}>
+        {t("common.loading")}
+      </p>
+    );
+  } else if (prompt == null) {
+    body = (
+      <p role="alert" style={s.text}>
+        {t("promote.noSnapshot")}
+      </p>
+    );
+  } else {
+    body = (
+      <>
+        <p style={s.text}>
+          {t("promote.intro", {
+            which: t(`promote.which.${which}`),
+            version: formatVersionLabel(run.agent_version, run.fingerprint),
+            time: formatDateTime(run.started_at),
+            agent: run.agent_name,
+          })}
+        </p>
+        <div>
+          <p style={s.muted}>{t("promote.saved")}</p>
+          <ul style={s.list}>
+            <li>{t("promote.provider", { value: data.provider })}</li>
+            <li>{t("promote.model", { value: data.model })}</li>
+            <li>{t("promote.strategy", { value: data.strategy })}</li>
+            <li>{t("promote.promptReplaced")}</li>
+          </ul>
+        </div>
+        <p style={s.text}>{t("promote.newVersion")}</p>
+        <div>
+          <p style={{ ...s.text, fontWeight: 600 }}>{t("promote.skillsNotRestored")}</p>
+          {promote.skills_not_restored.length > 0 ? (
+            <>
+              <p style={s.muted}>{t("promote.skillsDiffer")}</p>
+              <ul style={s.list}>
+                {promote.skills_not_restored.map((name) => (
+                  <li key={name}>{name}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p style={s.muted}>{t("promote.skillsSame")}</p>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <DialogPortal>
+      <Modal
+        width={520}
+        title={t("promote.title", { version })}
+        onClose={onClose}
+        footer={
+          <div style={s.footer}>
+            {save.isError && (
+              <div>
+                <ErrorLine error={save.error} />
+                <p style={s.muted}>{t("promote.saveFailedHint")}</p>
+              </div>
+            )}
+            <div style={s.buttons}>
+              <Button kind="ghost" autoFocus onClick={onClose}>
+                {t("common.cancel")}
+              </Button>
+              {/* aria-disabled, not disabled: a focused button that turns disabled drops the focus to <body>. */}
+              <Button
+                kind="primary"
+                data-role="confirm-promote"
+                aria-disabled={!ready || save.isPending || undefined}
+                aria-busy={save.isPending || undefined}
+                onClick={confirm}
+              >
+                {save.isPending ? t("promote.saving") : t("promote.confirm")}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div style={s.body}>{body}</div>
+      </Modal>
+    </DialogPortal>
+  );
+}

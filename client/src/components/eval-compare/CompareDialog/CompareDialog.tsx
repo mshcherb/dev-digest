@@ -8,7 +8,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Modal } from "@devdigest/ui";
-import type { AgentEvalComparison, AgentEvalDelta, AgentEvalRunSummary } from "@devdigest/shared";
+import type { Agent, AgentEvalComparison, AgentEvalDelta, AgentEvalPromote, AgentEvalRunSummary } from "@devdigest/shared";
 import { DialogPortal } from "@/components/eval-case";
 import { EvalState, RunStatus } from "@/components/eval-runs";
 import { useEvalComparison } from "@/lib/hooks/evals";
@@ -25,6 +25,7 @@ import {
   formatVersionLabel,
   NOT_AVAILABLE,
 } from "@/lib/eval-format";
+import { PromoteConfirm } from "../PromoteConfirm";
 import { PromptDiff } from "../PromptDiff";
 import { s } from "./styles";
 
@@ -35,8 +36,38 @@ export interface CompareDialogProps {
 }
 
 type T = ReturnType<typeof useTranslations>;
+type Side = "old" | "new";
 
-function RunTotals({ label, run, t }: { label: string; run: AgentEvalRunSummary; t: T }) {
+/* Promote of one run. Unavailable stays in the tab order (`aria-disabled`, not `disabled`) and its
+   reason is text next to it, tied to the button by `aria-describedby`. */
+function PromoteAction({ which, run, promote, onOpen, t }: { which: Side; run: AgentEvalRunSummary; promote: AgentEvalPromote; onOpen: () => void; t: T }) {
+  const reasonId = React.useId();
+  const version = `v${run.agent_version}`;
+  const reason = !promote.available && promote.reason ? t(`promote.unavailable.${promote.reason}`) : null;
+  return (
+    <div style={s.promote}>
+      <Button
+        kind="secondary"
+        data-role={`promote-${which}`}
+        aria-label={t("promote.buttonLabel", { version, which: t(`promote.which.${which}`) })}
+        aria-disabled={!promote.available || undefined}
+        aria-describedby={reason ? reasonId : undefined}
+        onClick={() => {
+          if (promote.available) onOpen();
+        }}
+      >
+        {t("promote.button", { version })}
+      </Button>
+      {reason && (
+        <span id={reasonId} style={s.reason}>
+          {reason}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function RunTotals({ label, run, t, action }: { label: string; run: AgentEvalRunSummary; t: T; action: React.ReactNode }) {
   const m = run.metrics;
   const col = (key: string) => t(`runs.columns.${key}`);
   return (
@@ -60,6 +91,7 @@ function RunTotals({ label, run, t }: { label: string; run: AgentEvalRunSummary;
         <dt style={s.term}>{t("compare.cases")}</dt>
         <dd style={s.def}>{run.case_count}</dd>
       </dl>
+      {action}
     </section>
   );
 }
@@ -140,14 +172,33 @@ function ConfigChanges({ cmp, t }: { cmp: AgentEvalComparison; t: T }) {
   );
 }
 
-function Body({ cmp, t }: { cmp: AgentEvalComparison; t: T }) {
+function Body({
+  cmp,
+  t,
+  promoted,
+  onPromote,
+}: {
+  cmp: AgentEvalComparison;
+  t: T;
+  promoted: { which: Side; agent: Agent } | null;
+  onPromote: (which: Side) => void;
+}) {
   const noShared = cmp.shared_cases === 0 || cmp.warnings.includes("no_shared_cases");
   // With no shared case the empty state says why; the same text is not repeated in the list.
   const warnings = noShared ? cmp.warnings.filter((w) => w !== "no_shared_cases") : cmp.warnings;
   const old = cmp.old;
   const neu = cmp.new;
+  // The run just promoted is the agent's current one, before the refetched comparison says so.
+  const promoteOf = (which: Side): AgentEvalPromote =>
+    promoted?.which === which ? { available: false, reason: "already_current", skills_not_restored: [] } : cmp.promote[which];
+  const action = (which: Side, run: AgentEvalRunSummary) => (
+    <PromoteAction which={which} run={run} promote={promoteOf(which)} onOpen={() => onPromote(which)} t={t} />
+  );
   return (
     <div style={s.body}>
+      <div role="status" style={promoted ? s.done : undefined}>
+        {promoted && t("promote.done", { version: promoted.agent.version, agent: promoted.agent.name })}
+      </div>
       {warnings.length > 0 && (
         <ul style={s.warnings} aria-label={t("compare.warningsHeading")}>
           {warnings.map((w) => (
@@ -174,8 +225,8 @@ function Body({ cmp, t }: { cmp: AgentEvalComparison; t: T }) {
       <section style={s.section} aria-label={t("compare.totalsHeading")}>
         <h3 style={s.heading}>{t("compare.totalsHeading")}</h3>
         <div style={s.totals}>
-          <RunTotals label={t("compare.oldRun")} run={old} t={t} />
-          <RunTotals label={t("compare.newRun")} run={neu} t={t} />
+          <RunTotals label={t("compare.oldRun")} run={old} t={t} action={action("old", old)} />
+          <RunTotals label={t("compare.newRun")} run={neu} t={t} action={action("new", neu)} />
         </div>
       </section>
       <section style={s.section} aria-label={t("compare.configHeading")}>
@@ -194,6 +245,8 @@ export function CompareDialog({ oldId, newId, onClose }: CompareDialogProps) {
   const t = useTranslations("eval");
   const q = useEvalComparison(oldId, newId);
   const cmp = q.data;
+  const [promoting, setPromoting] = React.useState<Side | null>(null);
+  const [promoted, setPromoted] = React.useState<{ which: Side; agent: Agent } | null>(null);
   const subtitle = cmp
     ? `${formatVersionLabel(cmp.old.agent_version, cmp.old.fingerprint)} → ${formatVersionLabel(cmp.new.agent_version, cmp.new.fingerprint)}`
     : undefined;
@@ -213,7 +266,7 @@ export function CompareDialog({ oldId, newId, onClose }: CompareDialogProps) {
         }
       >
         {cmp ? (
-          <Body cmp={cmp} t={t} />
+          <Body cmp={cmp} t={t} promoted={promoted} onPromote={setPromoting} />
         ) : (
           <div style={s.body}>
             {q.isError ? (
@@ -228,6 +281,18 @@ export function CompareDialog({ oldId, newId, onClose }: CompareDialogProps) {
           </div>
         )}
       </Modal>
+      {cmp && promoting && (
+        <PromoteConfirm
+          run={cmp[promoting]}
+          which={promoting}
+          promote={cmp.promote[promoting]}
+          onClose={() => setPromoting(null)}
+          onPromoted={(agent) => {
+            setPromoted({ which: promoting, agent });
+            setPromoting(null);
+          }}
+        />
+      )}
     </DialogPortal>
   );
 }

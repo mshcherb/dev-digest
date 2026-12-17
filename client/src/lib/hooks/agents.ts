@@ -64,13 +64,22 @@ export interface UpdateAgentInput {
   >;
 }
 
-export function useUpdateAgent() {
+export interface UpdateAgentOptions {
+  /** Mutation meta. `silent: true` keeps the global error toast away when the caller shows the error itself. */
+  meta?: Record<string, unknown>;
+  /** Runs after the list and detail caches are updated. */
+  onSuccess?: (agent: Agent) => void;
+}
+
+export function useUpdateAgent(options?: UpdateAgentOptions) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: UpdateAgentInput) => api.put<Agent>(`/agents/${id}`, patch),
+    meta: options?.meta,
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: agentKeys.list });
       qc.setQueryData(agentKeys.detail(data.id), data);
+      options?.onSuccess?.(data);
     },
   });
 }

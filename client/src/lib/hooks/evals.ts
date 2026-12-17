@@ -22,6 +22,7 @@ import type {
   AgentEvalRunStarted,
 } from "@devdigest/shared";
 import { api, ApiError } from "../api";
+import { useUpdateAgent } from "./agents";
 import { evalClosedMessage } from "../eval-toast";
 
 export const EVAL_POLL_INTERVAL_MS = 2000;
@@ -296,5 +297,32 @@ export function useEvalComparison(oldId: string | null, newId: string | null) {
     enabled: oldId != null && newId != null,
     retry: retryUnlessClientError,
     meta: { silent: true },
+  });
+}
+
+/** One finished run in full, read for Promote: its provider, model, strategy and snapshot prompt. */
+export function useEvalRunDetail(runId: string | null) {
+  return useQuery({
+    queryKey: evalKeys.runDetail(runId),
+    queryFn: () => api.get<AgentEvalRunDetail>(`/eval-runs/${runId}`),
+    enabled: runId != null,
+    retry: retryUnlessClientError,
+    meta: { silent: true },
+  });
+}
+
+/**
+ * Save a run's four values as the agent's next version: `PUT /agents/:id` through `useUpdateAgent`.
+ * The error is shown by the confirmation (`silent`), or by one toast if it was closed first. After a
+ * save everything that shows the agent's current configuration is stale: all eval queries (the
+ * comparison's `promote`, runs, dashboard) and, through `useUpdateAgent`, the agent and its list.
+ */
+export function usePromoteEvalRun() {
+  const qc = useQueryClient();
+  return useUpdateAgent({
+    meta: SHOWN_BY_SCREEN,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: evalKeys.all });
+    },
   });
 }

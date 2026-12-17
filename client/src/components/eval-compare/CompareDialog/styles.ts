@@ -26,5 +26,7 @@ export const s = {
   term: { color: "var(--text-secondary)" } satisfies CSSProperties,
   def: { margin: 0, color: "var(--text-primary)", fontVariantNumeric: "tabular-nums" } satisfies CSSProperties,
   changes: { margin: 0, paddingLeft: 18, fontSize: 13, color: "var(--text-primary)", lineHeight: 1.5 } satisfies CSSProperties,
+  promote: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4, marginTop: 6 } satisfies CSSProperties,
+  done: { padding: "8px 12px", fontSize: 13, color: "var(--text-primary)", border: "1px solid var(--ok, var(--border-strong))", borderRadius: 8, background: "var(--bg-surface)" } satisfies CSSProperties,
   footer: { display: "flex", justifyContent: "flex-end" } satisfies CSSProperties,
 };

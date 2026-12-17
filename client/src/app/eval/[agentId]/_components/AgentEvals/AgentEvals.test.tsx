@@ -335,6 +335,7 @@ describe("AgentEvals: history and Compare", () => {
             same_configuration: true,
             config,
             prompt_diff: [{ kind: "same", text: "x" }],
+            promote: { old: { available: true, reason: null, skills_not_restored: [] }, new: { available: false, reason: "already_current", skills_not_restored: [] } },
           },
         }),
       },
