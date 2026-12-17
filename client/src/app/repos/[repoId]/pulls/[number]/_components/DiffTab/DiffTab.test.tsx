@@ -15,6 +15,7 @@ import type {
 } from "@devdigest/shared";
 import { mockApi, type ApiHandler, type ApiReply } from "@/test/render";
 import { ToastProvider } from "@/lib/toast";
+import evalMessages from "../../../../../../../../messages/en/eval.json";
 import prReview from "../../../../../../../../messages/en/prReview.json";
 import shell from "../../../../../../../../messages/en/shell.json";
 import { DiffTab } from "./DiffTab";
@@ -27,6 +28,7 @@ afterEach(() => {
 const REVIEWS_PATH = "/pulls/p1/reviews";
 const COMMENTS_PATH = "/pulls/p1/comments";
 const SMART_PATH = "/pulls/p1/smart-diff";
+const EVAL_CASES_PATH = "/pulls/p1/eval-cases";
 const NO_REVIEW = "No review has been run yet.";
 const GROUP_ERROR = "Couldn't group the files — showing the original order.";
 
@@ -143,6 +145,7 @@ function show({
     [`GET ${REVIEWS_PATH}`]: () => ({ body: reviews }),
     [`GET ${COMMENTS_PATH}`]: () => ({ body: comments }),
     [`GET ${SMART_PATH}`]: () => ({ body: SMART }),
+    [`GET ${EVAL_CASES_PATH}`]: () => ({ body: { cases: [] } }),
     ...routes,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -152,7 +155,7 @@ function show({
   const view = render(tab("p1", prFiles), {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
-        <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
+        <NextIntlClientProvider locale="en" messages={{ eval: evalMessages, prReview, shell }}>
           <ToastProvider>
             <div data-testid="scroller" style={SCROLLER}>
               {children}
@@ -1318,5 +1321,50 @@ describe("DiffTab: jump to a file and line", () => {
     fireEvent.click(screen.getByText("src/a.ts"));
     view.update(FILES.map((f) => ({ ...f })));
     expect(screen.queryByText("const a = 1;")).not.toBeInTheDocument();
+  });
+});
+
+describe("DiffTab: eval case action", () => {
+  const DECIDED = "2026-12-17T10:00:00Z";
+  const withAgent = finding("f1", { accepted_at: DECIDED });
+  const orphaned = finding("f2", { file: "src/app.ts", review_id: "rv2", dismissed_at: DECIDED });
+  const reviews = [
+    review([withAgent]),
+    review([orphaned], { id: "rv2", agent_id: "gone", agent_name: null, run_id: "run-2" }),
+  ];
+
+  it("AC-01: an accepted finding offers the action in Files changed", async () => {
+    const { client } = show({ reviews });
+    await loaded(client);
+    const card = await screen.findByText("Finding f1");
+    const row = card.closest("[data-finding-id]") as HTMLElement;
+    await waitFor(() =>
+      expect(within(row).getByRole("button", { name: "Turn into eval case" })).toBeEnabled(),
+    );
+  });
+
+  it("AC-02: a finding of a review without an existing agent shows the reason as text", async () => {
+    const { client } = show({ reviews });
+    await loaded(client);
+    const row = (await screen.findByText("Finding f2")).closest("[data-finding-id]") as HTMLElement;
+    expect(
+      within(row).getByText("The agent that produced this finding no longer exists, so no eval case can be made."),
+    ).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Turn into eval case" })).toBeDisabled();
+  });
+
+  it("AC-13: a finding with a case shows View eval case in Files changed", async () => {
+    const { client } = show({
+      reviews,
+      routes: {
+        [`GET ${EVAL_CASES_PATH}`]: () => ({
+          body: { cases: [{ finding_id: "f1", case_id: "case-9", agent_id: "agent-1" }] },
+        }),
+      },
+    });
+    await loaded(client);
+    const row = (await screen.findByText("Finding f1")).closest("[data-finding-id]") as HTMLElement;
+    const link = await within(row).findByRole("link", { name: "View eval case" });
+    expect(link).toHaveAttribute("href", "/agents/agent-1?tab=evals&case=case-9");
   });
 });

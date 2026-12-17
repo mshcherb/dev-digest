@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { Toggle, EmptyState } from "@devdigest/ui";
 import type { FindingRecord, Severity } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
+import { EvalCaseAction } from "../EvalCaseAction";
 import { SeverityCounters } from "../SeverityCounters";
 import { useFindingAction } from "@/lib/hooks/reviews";
 import { KEY_TO_ACTION } from "./constants";
@@ -19,11 +20,14 @@ export function FindingsPanel({
   prId,
   repoFullName,
   headSha,
+  agentExists = false,
 }: {
   findings: FindingRecord[];
   prId: string;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** False when the review behind these findings has no existing agent. */
+  agentExists?: boolean;
 }) {
   const t = useTranslations("prReview");
   const action = useFindingAction();
@@ -57,6 +61,9 @@ export function FindingsPanel({
     const handler = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
+      // A dialog is open (focus may sit on <body>, where the dialog cannot stop the key): the
+      // keys must not accept or dismiss a finding behind it.
+      if (document.querySelector('[role="dialog"]')) return;
       if (e.key === "j") setFocusIdx((i) => Math.max(0, Math.min(i + 1, shown.length - 1)));
       else if (e.key === "k") setFocusIdx((i) => Math.max(i - 1, 0));
       else if (KEY_TO_ACTION[e.key] && shown[focusIdx]) {
@@ -91,6 +98,7 @@ export function FindingsPanel({
               pending={action.isPending}
               repoFullName={repoFullName}
               headSha={headSha}
+              evalAction={<EvalCaseAction finding={f} agentExists={agentExists} prId={prId} />}
               onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
             />
           ))

@@ -20,7 +20,9 @@
     "turnInto": "Turn into eval case",
     "viewCase": "View eval case",
     "needsDecision": "Accept or dismiss this finding first to turn it into an eval case.",
-    "noAgent": "The agent that produced this finding no longer exists, so no eval case can be made."
+    "noAgent": "The agent that produced this finding no longer exists, so no eval case can be made.",
+    "casesLoading": "Checking whether an eval case exists…",
+    "casesError": "Could not check whether an eval case exists."
   },
   "preview": {
     "title": "New eval case",
