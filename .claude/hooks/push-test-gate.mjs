@@ -37,101 +37,161 @@ const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--na
 const base = (word) => word.slice(word.lastIndexOf('/') + 1);
 
 const PUSH = ['git', 'push'];
-
-/** Index of the `)` that closes a `$(` whose body starts at `i`, or -1. Skips quotes and nested parentheses. */
-function closingParen(text, i) {
-  const open = ['('];
-  for (; i < text.length; i++) {
-    const c = text[i];
-    const quoted = open.at(-1) === '"';
-    if (c === '\\') i++;
-    else if (c === '"') { if (quoted) open.pop(); else open.push('"'); }
-    else if (quoted) { if (text.startsWith('$(', i)) { open.push('('); i++; } }
-    else if (c === "'") { i = text.indexOf("'", i + 1); if (i === -1) return -1; }
-    else if (c === '(') open.push('(');
-    else if (c === ')') { open.pop(); if (!open.length) return i; }
-  }
-  return -1;
-}
+/** Stands in a word for the unknown output of a substitution. */
+const UNKNOWN = '$_';
+const MAX_NESTING = 100;
 
 /**
- * Split a command line into simple commands (arrays of unquoted words). Substitutions and heredoc lines are
- * split out as commands of their own. An unclosed quote hides the rest of the text, so if that text could be
- * a push it is reported as one.
+ * Split a command line into simple commands (arrays of unquoted words), appended to `commands`. Commands of
+ * substitutions and heredoc lines are split out as commands of their own. One pass: a substitution is parsed by
+ * the same code as the text around it, and that parse finds its end. If a construct has no end, the rest of the
+ * text is hidden, so if the text could be a push it is reported as one.
  */
-export function simpleCommands(text) {
-  const commands = [];
-  const heredocs = [];
-  let words = [];
-  let word = null;
-  let redirect = null; // the next word is a redirection target or a heredoc delimiter, not an argument
-  const endWord = () => {
-    if (word === null) return;
-    if (redirect === null) words.push(word);
-    else if (redirect === '<<') heredocs.push(word);
-    else if (redirect === '<<-') heredocs.push(`\t${word}`);
-    redirect = null;
-    word = null;
+export function simpleCommands(text, commands = []) {
+  let i = 0;
+  let nesting = 0;
+  let heredocs = []; // delimiters whose bodies start after the next newline
+  let checked = false;
+  const suspect = () => {
+    if (checked) return;
+    checked = true;
+    const from = text.search(/\bgit\b/);
+    if (from !== -1 && /\bpush\b/.test(text.slice(from))) commands.push(PUSH);
   };
-  const endCommand = () => { endWord(); redirect = null; if (words.length) commands.push(words); words = []; };
-  const unclosed = () => { if (/\bgit\b[^]*\bpush\b/.test(text)) commands.push(PUSH); };
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '\\') {
-      if (text[i + 1] !== '\n') word = (word ?? '') + (text[i + 1] ?? '');
+  const unclosed = () => { suspect(); i = text.length; };
+  /** Move `i` to the next `end` that has no backslash before it. */
+  const skipTo = (end) => {
+    while (i < text.length && text[i] !== end) i += text[i] === '\\' ? 2 : 1;
+    if (i >= text.length) unclosed();
+  };
+  const atExpansion = () => text[i] === '`' || (text[i] === '$' && (text[i + 1] === '(' || text[i + 1] === '{'));
+
+  /** Read the backticks, `$(…)`, `$((…))` or `${…}` at `i`; leaves `i` on its last character and returns the text for the word. */
+  function expansion(quoted) {
+    const start = i;
+    if (text[i] === '`') {
       i++;
-    } else if (c === '#' && word === null) {
-      const end = text.indexOf('\n', i);
-      i = end === -1 ? text.length : end - 1;
-    } else if (c === "'") {
-      const end = text.indexOf("'", i + 1);
-      if (end === -1) { unclosed(); break; }
-      word = (word ?? '') + text.slice(i + 1, end);
-      i = end;
-    } else if (c === '"') {
-      let raw = '';
-      for (i++; i < text.length && text[i] !== '"'; i++) {
-        if (text[i] === '\\' && i + 1 < text.length) i++;
-        else if (text[i] === '`' || text.startsWith('$(', i)) {
-          const from = i + (text[i] === '`' ? 1 : 2);
-          const end = text[i] === '`' ? text.indexOf('`', from) : closingParen(text, from);
-          if (end === -1) { i = text.length; break; }
-          commands.push(...simpleCommands(text.slice(from, end)));
-          i = end;
-        }
-        raw += text[i];
-      }
-      if (i >= text.length) { unclosed(); break; }
-      word = (word ?? '') + raw;
-    } else if (c === '<' || c === '>') {
-      if (/^\d+$/.test(word ?? '')) word = null; // `2>`: a file descriptor, not an argument
-      endWord();
-      const op = /^(?:<<<|<<-?|<&|<>|<|>>|>&|>\||>)/.exec(text.slice(i, i + 3))[0];
-      i += op.length - 1;
-      if (op !== '<<<') redirect = op; // a here-string stays an argument: `bash <<< "git push"`
-    } else if (c === '\n' && (endCommand(), heredocs.length)) {
-      for (let delimiter = heredocs.shift(); delimiter !== undefined; delimiter = heredocs.shift()) {
-        const tabs = delimiter.startsWith('\t');
-        while (i < text.length) {
-          const end = text.indexOf('\n', i + 1);
-          const line = text.slice(i + 1, end === -1 ? undefined : end);
-          i = end === -1 ? text.length : end;
-          if ((tabs ? line.replace(/^\t+/, '') : line) === delimiter.slice(tabs ? 1 : 0)) break;
-          commands.push(...simpleCommands(line));
-        }
-      }
-    } else if (/[;&|()`\n]/.test(c)) endCommand();
-    else if (/\s/.test(c)) endWord();
-    else word = (word ?? '') + c;
+      skipTo('`');
+      simpleCommands(text.slice(start + 1, i).replace(quoted ? /\\([`\\$"])/g : /\\([`\\$])/g, '$1'), commands);
+      return UNKNOWN;
+    }
+    if (++nesting > MAX_NESTING) { commands.push(PUSH); i = text.length; return UNKNOWN; } // nobody writes this by hand
+    const braces = text[i + 1] === '{';
+    const arithmetic = text.startsWith('$((', i);
+    i += arithmetic ? 3 : 2;
+    if (braces) literal('}', quoted);
+    else {
+      const outer = heredocs;
+      heredocs = [];
+      list(true, arithmetic);
+      for (const delimiter of heredocs) outer.push(delimiter);
+      heredocs = outer;
+      if (arithmetic && text[++i] !== ')') unclosed(); // `$((a); b)` is a subshell, not arithmetic
+    }
+    nesting--;
+    return braces ? text.slice(start, i + 1) : UNKNOWN;
   }
-  endCommand();
+
+  /** Read text up to `end` (`"` or `}`), where only expansions and nested quotes are special; leaves `i` on `end`. */
+  function literal(end, quoted) {
+    let raw = '';
+    for (; i < text.length && text[i] !== end; i++) {
+      if (text[i] === '\\' && i + 1 < text.length) raw += text[++i];
+      else if (atExpansion()) raw += expansion(quoted);
+      else if (end === '}' && text[i] === '"') { i++; literal('"', true); }
+      else if (end === '}' && text[i] === "'") {
+        if (quoted) suspect(); // a quote or a plain character, depending on the operator
+        else { i++; while (i < text.length && text[i] !== "'") i++; }
+      } else raw += text[i];
+    }
+    if (i >= text.length) unclosed();
+    return raw;
+  }
+
+  /** Read commands to the end of the text or, in a substitution, to the `)` that closes it. */
+  function list(substitution, arithmetic) {
+    const open = []; // '(' and 'case': a `)` directly inside `case` ends a pattern
+    let words = [];
+    let word = null;
+    let redirect = null; // the next word is a redirection target or a heredoc delimiter, not an argument
+    let separator = '';
+    const endWord = () => {
+      if (word === null) return;
+      if (redirect === null) words.push(word);
+      else if (redirect === '<<') heredocs.push(word);
+      else if (redirect === '<<-') heredocs.push(`\t${word}`);
+      redirect = null;
+      word = null;
+    };
+    const endCommand = () => {
+      endWord();
+      redirect = null;
+      // Seeing `case` where there is none is safe: the substitution then has no end. `a|esac)` is a pattern.
+      if (words.some((w, k) => w === 'case' && (words[k + 2] === 'in' ? words[k + 3] !== 'esac' : words.length === k + 2))) open.push('case');
+      else if (words[0] === 'esac' && open.at(-1) === 'case' && separator !== '|') open.pop();
+      separator = text[i];
+      if (words.length) commands.push(words);
+      words = [];
+    };
+    for (; i < text.length; i++) {
+      const c = text[i];
+      if (c === '\\') {
+        if (text[i + 1] !== '\n') word = (word ?? '') + (text[i + 1] ?? '');
+        i++;
+      } else if (c === '#' && word === null) {
+        const end = text.indexOf('\n', i);
+        i = end === -1 ? text.length : end - 1;
+      } else if (c === "'") {
+        const end = text.indexOf("'", i + 1);
+        if (end === -1) { unclosed(); break; }
+        word = (word ?? '') + text.slice(i + 1, end);
+        i = end;
+      } else if (c === '$' && text[i + 1] === "'") {
+        const from = (i += 2);
+        skipTo("'");
+        word = (word ?? '') + text.slice(from, i);
+      } else if (c === '"') {
+        i++;
+        word = (word ?? '') + literal('"', true);
+      } else if (atExpansion()) word = (word ?? '') + expansion(false);
+      else if ((c === '<' || c === '>') && !arithmetic) {
+        if (/^\d+$/.test(word ?? '')) word = null; // `2>`: a file descriptor, not an argument
+        endWord();
+        const op = /^(?:<<<|<<-?|<&|<>|<|>>|>&|>\||>)/.exec(text.slice(i, i + 3))[0];
+        i += op.length - 1;
+        if (op !== '<<<') redirect = op; // a here-string stays an argument: `bash <<< "git push"`
+      } else if (c === '\n' && (endCommand(), heredocs.length)) {
+        for (const delimiter of heredocs) {
+          const tabs = delimiter.startsWith('\t');
+          while (i < text.length) {
+            const end = text.indexOf('\n', i + 1);
+            const line = text.slice(i + 1, end === -1 ? undefined : end);
+            i = end === -1 ? text.length : end;
+            if ((tabs ? line.replace(/^\t+/, '') : line) === delimiter.slice(tabs ? 1 : 0)) break;
+            simpleCommands(line, commands);
+          }
+        }
+        heredocs = [];
+      } else if (/[;&|()\n]/.test(c)) {
+        endCommand();
+        if (c === '(') open.push('(');
+        else if (c === ')' && open.at(-1) === '(') open.pop();
+        else if (c === ')' && substitution && !open.length) return;
+      } else if (/\s/.test(c)) endWord();
+      else word = (word ?? '') + c;
+    }
+    endCommand();
+    if (substitution) unclosed();
+  }
+
+  list(false, false);
   return commands;
 }
 
 function gitPushes(words) {
   for (let i = 0; i < words.length; i++) {
     if (GIT_VALUE_OPTIONS.has(words[i])) i++;
-    else if (!words[i].startsWith('-')) return words[i] === 'push';
+    else if (!/^[-$]/.test(words[i])) return words[i] === 'push'; // `$(…)` or `$x` may be options or nothing: look further
   }
   return false;
 }

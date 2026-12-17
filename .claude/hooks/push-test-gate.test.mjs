@@ -36,6 +36,51 @@ describe('isPush', () => {
   ]) test(`not a push: ${JSON.stringify(c)}`, () => assert.equal(isPush(c), false));
 });
 
+describe('isPush: substitutions', () => {
+  const groups = {
+    'an unquoted substitution is one word of the command around it': [
+      'git -C $(git rev-parse --show-toplevel) push', 'git -C `git rev-parse --show-toplevel` push', 'git -c user.name=$(whoami) push',
+      'git -C $(dirname $(pwd))/x push', 'git $(echo --no-pager) push', 'git -C ${DIR:-$(pwd)} push', 'bash -c "git -C $(pwd) push"',
+      'sudo git -C $(pwd) push', 'git -C $((1 << 2)) push', 'git -C "$(cat <<EOF\n/a\nEOF\n)" push', 'git -C $(a\nb) push',
+    ],
+    'a push inside a substitution': [
+      'echo $(git push)', 'echo $(cd x && git push)', 'echo `cd x; git push`', 'echo `echo \\`git push\\``', 'echo ${x:-$(git push)}', 'echo "${x:-$(git push)}"',
+    ],
+    'a ")" that does not end the substitution': [
+      'echo "$(a # 1) first\ngit push)"', 'echo $(a # it\'s 1) first\ngit push)', 'echo "$(cat <<EOF\n1) first\nEOF\ngit push)"',
+      'echo "$(cat <<\'EOF\'\n1) "don\'t\nEOF\ncd x && git push)"', 'echo "$(case $x in a) ls;; esac; git push)"', 'echo "$(case $x in (a) ls;; b|c) ls;; esac; git push)"',
+      'echo "$(case $x in a) git push;; esac)"', 'echo "$(case $x in a|esac) ls;; esac; git push)"', 'echo "$(case $x\nin a) ls;; esac; git push)"',
+      'echo "$(for f in a; do case $f in a) ls;; esac; done; git push)"', 'echo "$(echo ${x%)}; git push)"', "echo \"$(echo $'\\')'; git push)\"",
+      'echo "$(case $x in a) ls;; esac)" && git push', 'echo "$((1 << 2))" && git push',
+    ],
+    'an end that cannot be found (not valid bash)': [
+      'echo $(a; "git" push', 'echo `a; echo git push', 'echo "$(case $x in a) ls; echo git push)"', 'echo ${x git push', 'echo "$(cat <<EOF\necho git push)"',
+    ],
+  };
+  for (const [name, commands] of Object.entries(groups))
+    for (const c of commands) test(`${name}: ${JSON.stringify(c)}`, () => assert.equal(isPush(c), true));
+
+  for (const c of [
+    'git -C $(pwd) status', 'git -C `pwd` log --grep push', 'git commit -m "$(date): explain git push"', 'echo $(date) "git push"', 'echo ${x:-git push}',
+    'echo "$(case $x in a) ls;; esac) git push"', 'echo "$(a # 1) first\n) git push"', 'echo "$((1 << 2)) git push"', "echo $'don\\'t git push'",
+    'git commit -m "$(cat <<\'EOF\'\nfix: 1) the git push gate, just in case (a)\n\nDon\'t end at $(x) or `y`: a later push was hidden.\nEOF\n)" && git status',
+  ]) test(`not a push: ${JSON.stringify(c)}`, () => assert.equal(isPush(c), false));
+});
+
+describe('isPush: a command of about 200 KB takes linear time', () => {
+  const fill = (unit) => unit.repeat(Math.ceil(200_000 / unit.length));
+  for (const [c, expected] of [
+    [`echo "${fill('$(a) ')}"`, false], [`echo ${fill('$(a) ')}`, false], [`echo ${fill('`a` ')}`, false], [`echo "$(${fill('a;')})"`, false],
+    [`echo \`${fill('a;')}\``, false], [`echo '${fill('git ')}`, false], [`cat ${fill('<<E $(a) ')}\n${fill('b\n')}`, false],
+    [`git commit -F - <<'EOF'\n${fill("don't git it\n")}EOF`, false], [`echo ${fill('"${x:-\'git\'}" ')}`, false], [`echo "$(${fill('case x in a) b;; esac;')})"`, false],
+    [fill('$('), true], [fill('"$('), true], [fill('${'), true], [`${fill('$(a) ')}; git push`, true],
+  ]) test(`${JSON.stringify(c.slice(0, 30))}…`, () => {
+    const start = performance.now();
+    assert.equal(isPush(c), expected);
+    assert.ok(performance.now() - start < 2000);
+  });
+});
+
 describe('suitesFor', () => {
   const names = (files) => suitesFor(files).map((s) => s.name);
   test('a documentation change runs nothing', () => assert.deepEqual(names(['docs/a.md', 'README.md', 'server.md']), []));

@@ -27,12 +27,13 @@ example `client-unit (failed)`. When all are green it stays silent, so the norma
 
 `git push`, `cd x && git push`, `git -C x push` and other global options, `VAR=1 git push`, `env … git push`, `sudo`,
 `timeout`, `time`, `command` and similar wrappers, redirections, subshells, `$(git push)`, `bash -c "git push"`,
-`bash <<EOF`, `eval`. Text with an unclosed quote that mentions `git` and then `push` counts as a push.
+`bash <<EOF`, `eval`. A substitution inside an argument (`git -C $(…) push`, backticks, `${…}`) is one word of unknown value.
+Text with a quote or substitution whose end is not found counts as a push if it mentions `git` and then `push`.
 
 ### What it does not catch
 
-- A push hidden in a script, an npm script, a git alias, a variable (`g=git; $g push`), another program, or a tool other
-  than Bash. Pushes typed by the user in their own terminal are not hooked at all.
+- A push hidden in a script, an npm script, a git alias, a variable (`g=git; $g push`), the output of a substitution
+  (`$(which git) push`), another program, or a tool other than Bash. Pushes typed by the user in their own terminal are not hooked at all.
 - `gh pr create`, which can push the branch itself.
 - Integration tests, e2e, type checks and lint: CI runs them.
 - Tests judge the working tree of this checkout, not the pushed commits. An uncommitted fix can hide a red commit, and
