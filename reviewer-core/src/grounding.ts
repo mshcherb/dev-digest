@@ -51,11 +51,7 @@ function rangeIntersects(lines: Set<number>, start: number, end: number): boolea
   const hi = Math.max(start, end);
   // A range that starts between two whole lines never meets one when walked from `lo` in steps of one.
   if (!Number.isInteger(lo)) return false;
-  // Walk the smaller side: the range for a short one, the hunk lines for a range the model made huge.
-  if (hi - lo < lines.size) {
-    for (let n = lo; n <= hi; n++) if (lines.has(n)) return true;
-    return false;
-  }
+  // Always walk the hunk lines: a walk over the range never ends once its bounds reach 2^53.
   for (const n of lines) if (n >= lo && n <= hi) return true;
   return false;
 }

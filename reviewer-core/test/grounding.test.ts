@@ -66,6 +66,16 @@ describe('groundFindings — range check', () => {
   });
 });
 
+describe('groundFindings — bounds at or above 2^53 (G1)', () => {
+  it('G1: a range that sits at 2^53 is answered, not walked forever', () => {
+    // Expected: three hunk lines, a 3-wide range at 2^53 (where `n++` sticks) touches none of them: dropped.
+    const diff = diffOf([{ newStart: 3, newLines: 3, newLineNumbers: [3, 4, 5] }]);
+    const res = groundFindings([finding(2 ** 53, 2 ** 53 + 2), finding(4, 4)], diff);
+    expect(res.kept.map((f) => f.start_line)).toEqual([4]);
+    expect(res.dropped).toHaveLength(1);
+  });
+});
+
 describe('buildLineIndex — fallback for hunks without new-side lines', () => {
   it('F2/F3: a pure deletion (newLines 0) still covers its one new-side line', () => {
     expect([...buildLineIndex(diffOf([{ newStart: 7, newLines: 0 }])).get('a.ts')!]).toEqual([7]);

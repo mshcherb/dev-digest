@@ -54,10 +54,11 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
     };
   }, []);
 
-  // The list and the agent's version as they stood when the question was read; the prop moves on when
-  // the comparison is refetched, but this closure belongs to the render the user clicked in.
-  const shownSkills = promote.skills_not_restored;
-  const shownVersion = promote.agent_version;
+  // The list and the agent's version as the user read them when the question opened. A background refetch
+  // moves the prop, not these: they move only after the user has been told that the state changed.
+  const [shown, setShown] = React.useState({ skills: promote.skills_not_restored, version: promote.agent_version });
+  const shownSkills = shown.skills;
+  const shownVersion = shown.version;
   const confirm = async () => {
     if (!data || prompt == null || save.isPending || checking) return;
     setProblem(null);
@@ -79,11 +80,13 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
       // Another version: the agent was edited (a third configuration may be current now). The user looks
       // at the fresh state and confirms again.
       if (now.agent_version !== shownVersion) {
+        setShown({ skills: now.skills_not_restored, version: now.agent_version });
         setProblem("changed");
         return;
       }
       // The list the user read must be the list that applies: otherwise show the new one and ask again.
       if (!sameNames(now.skills_not_restored, shownSkills)) {
+        setShown({ skills: now.skills_not_restored, version: now.agent_version });
         setProblem("skills");
         return;
       }
@@ -160,11 +163,11 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
         <p style={s.text}>{t("promote.newVersion")}</p>
         <div>
           <p style={{ ...s.text, fontWeight: 600 }}>{t("promote.skillsNotRestored")}</p>
-          {promote.skills_not_restored.length > 0 ? (
+          {shownSkills.length > 0 ? (
             <>
               <p style={s.muted}>{t("promote.skillsDiffer")}</p>
               <ul style={s.list}>
-                {promote.skills_not_restored.map((name) => (
+                {shownSkills.map((name) => (
                   <li key={name}>{name}</li>
                 ))}
               </ul>

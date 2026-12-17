@@ -149,6 +149,9 @@ export class AgentsRepository {
         );
       }
 
+      // Nothing to change (`{}`, or only the precondition): the agent as it is, no new version.
+      if (Object.values(patch).every((v) => v === undefined)) return existing;
+
       // A config-affecting change (anything except just toggling enabled) bumps version.
       const configChanged = isConfigChange(existing, patch);
       const nextVersion = configChanged ? existing.version + 1 : existing.version;

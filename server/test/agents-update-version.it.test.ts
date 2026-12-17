@@ -78,6 +78,24 @@ d('PUT /agents/:id: expected_version and concurrent updates (integration)', () =
     await app.close();
   });
 
+  it('G4: an empty body, or only expected_version, returns the agent unchanged; a stale one still gives 409', async () => {
+    const app = await makeApp();
+    const agent = await createAgent(app);
+
+    // Expected: 200, same version, no new history row.
+    const empty = await app.inject({ method: 'PUT', url: `/agents/${agent.id}`, payload: {} });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json()).toMatchObject({ id: agent.id, version: 1 });
+    const only = await app.inject({ method: 'PUT', url: `/agents/${agent.id}`, payload: { expected_version: 1 } });
+    expect(only.statusCode).toBe(200);
+    expect(only.json()).toMatchObject({ version: 1 });
+    expect((await history(agent.id)).map((r) => r.version)).toEqual([1]);
+
+    const stale = await app.inject({ method: 'PUT', url: `/agents/${agent.id}`, payload: { expected_version: 7 } });
+    expect(stale.statusCode).toBe(409);
+    await app.close();
+  });
+
   it('AC-88: a matching expected_version saves, bumps once, and is not stored', async () => {
     const app = await makeApp();
     const agent = await createAgent(app);

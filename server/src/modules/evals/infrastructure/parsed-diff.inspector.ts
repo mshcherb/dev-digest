@@ -140,7 +140,11 @@ export class ParsedDiffInspector implements DiffInspector {
     const text = raw.endsWith('\n') ? raw.slice(0, -1) : raw;
     const parsed = parseUnifiedDiff(text);
     const bad = new Set(parsed.files.filter((f) => f.hunks.some(forgedHunk)).map((f) => f.path));
-    const index = buildLineIndex(parsed);
+    // A forged file is refused as a whole by the caller: do not build its (bounded but large) index.
+    const index = buildLineIndex({
+      ...parsed,
+      files: parsed.files.map((f) => (bad.has(f.path) ? { ...f, hunks: [] } : f)),
+    });
     return [...index].map(([path, lines]) => (bad.has(path) ? { path, lines, malformed: true } : { path, lines }));
   }
 }

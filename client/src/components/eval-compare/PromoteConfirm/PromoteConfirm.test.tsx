@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import React from "react";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AgentEvalComparison, AgentEvalPromote } from "@devdigest/shared";
 import { mockApi, renderWithProviders, type ApiReply } from "@/test/render";
 import { runDetail, runSummary } from "@/test/eval-run-fixture";
@@ -402,6 +402,31 @@ describe("PromoteConfirm: state that is never stale", () => {
     fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
     await waitFor(() => expect(puts(api)).toHaveLength(1));
     expect((puts(api)[0]!.body as { expected_version: number }).expected_version).toBe(8);
+  });
+
+  it("G3: a background refetch while the question is open does not move what the user saw: confirm saves nothing and says changed", async () => {
+    // Shown at open: version 7. A refetch (focus, interval) brings version 8 while the question is open;
+    // the user confirms what they read (v7): the fresh state must be shown first, not accepted silently.
+    let answer = comparison({ old: avail([], 7), new: avail([], 7) });
+    const client = createQueryClient();
+    const api = mockApi({
+      "GET /eval-runs/compare": () => ({ body: answer }),
+      "GET /eval-runs/old1": () => ({ body: OLD_DETAIL }),
+      "PUT /agents/ag1": () => ({ body: { id: "ag1", name: "General Reviewer", version: 9 } }),
+    });
+    renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={() => undefined} />, { client });
+    fireEvent.click(await promoteBtn("old"));
+    const dlg = await screen.findByRole("dialog", { name: "Promote v6?" });
+    await within(dlg).findByText("Provider: anthropic");
+    answer = comparison({ old: avail([], 8), new: avail([], 8) });
+    // The background refetch lands: the open question now receives version 8 as its prop.
+    await act(async () => {
+      client.setQueryData(["agent-evals", "compare", "old1", "new1"], answer);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    expect(await within(dlg).findByText(/The agent changed since this comparison was opened/)).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(0);
   });
 
   it("AC-88: the server answers 409 agent_version_conflict: one plain message, no second error line, a second confirm works", async () => {

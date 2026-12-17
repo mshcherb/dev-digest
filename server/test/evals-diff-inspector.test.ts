@@ -101,6 +101,15 @@ describe('files', () => {
     expect(inspector.files(A_TS.replace(/\n$/, ''))[0]!.lines).toEqual(lines);
   });
 
+  it('G2: a file with forged hunk headers is flagged and no line index is built for it', () => {
+    // Expected: 40 hunks, each announcing 5000 new-side lines and having none, would index ~40 * 5000
+    // lines if built; the file is malformed and carries no lines at all.
+    const forged = Array.from({ length: 40 }, () => '@@ -1 +1,5000 @@\n-gone\n').join('');
+    const [file] = inspector.files(section('f.ts', forged));
+    expect(file!.malformed).toBe(true);
+    expect(file!.lines.size).toBe(0);
+  });
+
   it('AC-19: a file without hunks is not listed', () => {
     const rename = 'diff --git a/old.ts b/new.ts\nrename from old.ts\nrename to new.ts\n';
     expect(inspector.files(rename)).toEqual([]);
