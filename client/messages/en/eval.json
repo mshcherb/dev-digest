@@ -83,7 +83,7 @@
     "casesHeading": "Eval cases",
     "casesSummary": "{passing} of {confirmed} confirmed cases passing",
     "loadingCases": "Loading cases…",
-    "emptyCases": "No eval cases yet. Open a pull request, accept or dismiss a finding and choose \"Turn into eval case\".",
+    "emptyCases": "No eval cases yet.",
     "draftBadge": "Draft",
     "neverRun": "never run",
     "latestPassed": "Passed",
@@ -95,10 +95,16 @@
     "runAll": "Run all evals",
     "starting": "Starting…",
     "historyHeading": "Runs",
-    "emptyRuns": "No runs yet. Confirm a case and choose \"Run all evals\".",
+    "emptyRuns": "No runs yet.",
     "compare": "Compare",
     "compareHint": "Select two finished runs to compare them.",
-    "newerFull": "A newer full run exists; its results are not in these tiles yet."
+    "newerFull": "A newer full run exists; its results are not in these tiles yet.",
+    "emptyCasesNext": "Open a pull request, accept or dismiss a finding and choose \"Turn into eval case\".",
+    "casesLoadFailed": "The eval cases could not be loaded.",
+    "confirmCase": "Confirm case {name}",
+    "openCase": "Open case {name}",
+    "runInProgress": "A run is in progress.",
+    "noConfirmed": "Confirm at least one case to run evals."
   },
   "runs": {
     "columns": {

@@ -8,6 +8,7 @@ import { Tabs } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
 import { ConfigTab } from "./_components/ConfigTab";
 import { ContextTab } from "./_components/ContextTab";
+import { EvalsTab } from "./_components/EvalsTab";
 import { SkillsTab } from "./_components/SkillsTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
@@ -27,6 +28,7 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
         </div>
         {tab === "skills" && <SkillsTab key={agent.id} agent={agent} />}
         {tab === "context" && <ContextTab key={agent.id} agent={agent} />}
+        {tab === "evals" && <EvalsTab key={agent.id} agent={agent} />}
       </div>
     </div>
   );

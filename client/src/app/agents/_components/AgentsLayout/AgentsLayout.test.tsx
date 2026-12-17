@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { mockApi, renderWithProviders, type ApiHandler } from "@/test/render";
 import agentsMessages from "../../../../../messages/en/agents.json";
 import shellMessages from "../../../../../messages/en/shell.json";
+import evalMessages from "../../../../../messages/en/eval.json";
 import skillsMessages from "../../../../../messages/en/skills.json";
 
 /* A tiny router: the URL lives in a store the navigation hooks subscribe to, so a navigation
@@ -75,6 +76,9 @@ function server(initial: Agent[]) {
     "POST /skills/count-tokens": () => ({ body: { tokens: 4 } }),
     "GET /skills": () => ({ body: [] }),
     "GET /agents/ag1/skills": () => ({ body: [] }),
+    "GET /agents/ag1/eval-cases": () => ({ body: { cases: [], confirmed: 0, passing: 0 } }),
+    "GET /agents/ag1/eval-runs": () => ({ body: { runs: [], usable: [], newer_full: null } }),
+    "GET /eval-cases/c1": () => ({ status: 404, body: { error: { code: "not_found", message: "Gone" } } }),
   });
   /** The list comes back in another order, as an unordered query may after a write. */
   const reorder = () => {
@@ -84,7 +88,7 @@ function server(initial: Agent[]) {
 }
 
 const TWO = [agent("ag1", "Security Reviewer"), agent("ag2", "Mentor")];
-const MESSAGES = { agents: agentsMessages, shell: shellMessages, skills: skillsMessages };
+const MESSAGES = { agents: agentsMessages, shell: shellMessages, skills: skillsMessages, eval: evalMessages };
 // The real app shell reads the `shell` messages, which the shared harness does not load.
 const render = () =>
   renderWithProviders(
@@ -199,5 +203,20 @@ describe("AgentsLayout", () => {
     render();
     expect(await screen.findByText("Couldn’t load this agent")).toBeInTheDocument();
     expect(screen.getByText("Mentor")).toBeInTheDocument();
+  });
+
+  it("AC-64: the Evals tab is addressable by URL and the tab links drop `case` and keep the agent", async () => {
+    server(TWO);
+    nav.state.url = "/agents/ag1?tab=evals&case=c1";
+    render();
+    expect(await screen.findByText("This case no longer exists.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Eval cases" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Skills" }));
+    expect(nav.state.url).toBe("/agents/ag1?tab=skills");
+    expect(nav.state.visited).toEqual(["/agents/ag1?tab=skills"]);
+    fireEvent.click(screen.getByRole("button", { name: "Evals" }));
+    expect(nav.state.url).toBe("/agents/ag1?tab=evals");
+    expect(await screen.findByRole("heading", { name: "Eval cases" })).toBeInTheDocument();
+    expect(screen.queryByText("This case no longer exists.")).toBeNull();
   });
 });
