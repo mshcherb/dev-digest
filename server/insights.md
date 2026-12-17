@@ -117,6 +117,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the poll upsert updates the PR row; `pr_files` is refreshed only by `GET /pulls/:id`.
 **Do instead:** store a fingerprint of the files used next to the SHA and treat a mismatch as stale (SPEC-02 plan, finding 1 of plan-review).
 
+### 2026-12-17 — `agents.version` does not identify what the agent sends to the model
+**Where:** `server/src/modules/agents/repository.ts:213` (`linkSkill`, `setSkills`), `server/src/modules/agents/helpers.ts:50` (`ConfigChangePatch`)
+**Symptom:** two runs with the same agent version can use different prompts, and two versions can send the same prompt.
+**Cause:** linking, unlinking or reordering skills and editing a skill body do not raise the version; renaming the agent does.
+**Do instead:** to compare runs, store a hash of provider, model, system prompt, strategy and the rendered enabled skills next to the version (SPEC-03, "Prompt version").
+
+### 2026-12-17 — `sliceDiff` matches the path as a substring
+**Where:** `reviewer-core/src/review/reduce.ts:58` (`sliceDiff`)
+**Symptom:** the slice for `a.ts` also contains `a.tsx`; for an unknown path it returns the whole diff.
+**Cause:** the `diff --git` line is tested with `includes()`, and the fallback for a missing file is `diff.raw`.
+**Do instead:** when exactly one file is needed (a frozen eval case), pick the section by exact parsed path and refuse when it is missing.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
