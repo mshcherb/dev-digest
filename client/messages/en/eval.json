@@ -214,7 +214,33 @@
     "model": "Model",
     "strategy": "Strategy",
     "skill": "Skill {name}",
-    "loadFailed": "The comparison could not be loaded."
+    "loadFailed": "The comparison could not be loaded.",
+    "cases": "Cases",
+    "warningsHeading": "Warnings",
+    "warningLabel": "Warning",
+    "columns": {
+      "metric": "Metric",
+      "old": "Old",
+      "new": "New",
+      "change": "Change"
+    },
+    "noSharedNext": "Run both on the same confirmed cases, then compare again.",
+    "sameConfigurationNote": "Differences on the shared cases are most likely model noise.",
+    "otherChange": "The configuration differs in a way this view cannot name.",
+    "changed": "{field}: {old} → {new}",
+    "promptIdentical": "The system prompts are identical.",
+    "line": {
+      "added": "Added line:",
+      "removed": "Removed line:"
+    },
+    "selection": {
+      "none": "Select two finished runs to compare them.",
+      "one": "Select one more finished run.",
+      "too_many": "Select only two runs to compare.",
+      "not_usable": "Only full runs that finished can be compared.",
+      "different_agents": "Runs of different agents cannot be compared.",
+      "ready": "Compare the two selected runs."
+    }
   },
   "dashboard": {
     "title": "Eval Dashboard",
