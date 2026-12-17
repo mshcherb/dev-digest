@@ -7,7 +7,7 @@ Adapters (LLM, GitHub, git, ast-grep, …) sit behind a DI container so they can
 swapped for mocks in tests.
 
 > This is the **starter** module set. Later milestones add their own modules
-> (brief/context/onboarding, eval/ci/hooks,
+> (brief/context/onboarding, ci/hooks,
 > memory, plugins, …) — each is a self-contained `modules/<name>/` plugin plus,
 > usually, a slot it starts feeding the reviewer prompt. The DB schema already
 > contains **every** table; the unused ones simply sit empty until a milestone fills
@@ -78,6 +78,7 @@ flowchart TB
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)<br/>GET /pulls/:id/smart-diff"]
     intent["intent<br/>GET · POST /pulls/:id/intent<br/>POST /pulls/:id/intent/recompute"]
     brief["brief<br/>GET · POST /pulls/:id/brief"]
+    evals["evals<br/>/findings/:id/eval-case · /pulls/:id/eval-cases<br/>/agents/:id/(eval-cases|eval-runs) · /eval-cases/:id (+ confirm)<br/>/eval-runs/:id · /eval-runs/compare · /eval-dashboard"]
   end
   subgraph Agents["Agents"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -111,6 +112,19 @@ flowchart TB
   502 `brief_generation_failed` (`timeout`, `provider_error`, `invalid_answer`). Routes:
   `server/src/modules/brief/http/routes.ts:17` (`briefRoutes`); wired at `server/src/composition.ts:103`.
   Flow, limits and log line: [`docs/pr-brief.md`](docs/pr-brief.md).
+
+- **`evals`** (`modules/evals/`, onion rings; facade `recoverInterruptedRuns`): the **product** evals. Not the
+  root `evals/` folder, which checks the repo's own skills. 14 routes
+  (`server/src/modules/evals/http/routes.ts:61`, `evalsRoutes`): `GET` / `POST /findings/:id/eval-case` (preview
+  and save a case from a decided finding), `GET /pulls/:id/eval-cases`, `GET` / `POST /agents/:id/eval-cases`
+  (list; a case written by hand), `GET` / `PATCH` / `DELETE /eval-cases/:id`, `POST /eval-cases/:id/confirm`,
+  `POST /agents/:id/eval-runs` (202; limited to 10 a minute), `GET /agents/:id/eval-runs`,
+  `GET /eval-runs/compare?old=&new=`, `GET /eval-runs/:id?view=progress|full` and `GET /eval-dashboard`. Runs
+  call a model per case (an agent's own provider key), keep a full copy of what was run, and are scored without a
+  model. 404 outside the workspace, 422 for bad input, 409 `eval_*` codes (see the doc). Tables `eval_cases`,
+  `eval_runs`, `eval_run_results`. Every server start closes `running` runs, so run **one API instance per
+  database**. Wired at `server/src/composition.ts:123`; recovery at `server/src/app.ts:96-104`. Flow, scoring,
+  limits and `pnpm verify:l06`: [`docs/eval-pipeline.md`](docs/eval-pipeline.md).
 
 - **`project-context`** (`modules/project-context/`, onion rings): finds the Markdown documents of a
   repository's local clone (`specs/`, `docs/`, `insights/` folders and `insights.md` files; ASCII-safe

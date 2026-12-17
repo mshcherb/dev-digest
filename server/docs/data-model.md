@@ -1,7 +1,7 @@
 # Data model
 
-The tables the starter reads and writes today, how they link, what the nullable columns mean,
-and which tables sit empty until a roadmap milestone fills them. Schema files are
+The tables the starter reads and writes today (the eval tables included), how they link, what the nullable
+columns mean, and which tables sit empty until a roadmap milestone fills them. Schema files are
 `server/src/db/schema/<domain>.ts`, re-exported by `server/src/db/schema.ts`. The rules for
 the PR list's score, cost and findings live only in [pr-list-aggregates.md](pr-list-aggregates.md).
 
@@ -110,6 +110,33 @@ Columns (identical in both, owner column aside):
 - **No FK to a document table.** The path is not checked against the repo at the database level.
 - Deleting the agent, skill, repo or workspace removes its attachment rows (all four FKs cascade).
 
+## Eval tables
+
+Filled by the `evals` module (migrations `server/src/db/migrations/0016_drop_eval_placeholders.sql:1` drops
+the two old empty placeholders, `0017_eval_pipeline.sql:1` creates the three tables). Rules, versions and limits:
+[eval-pipeline.md](eval-pipeline.md).
+
+```mermaid
+erDiagram
+  agents ||--o{ eval_cases : "agent_id (cascade)"
+  workspaces ||--o{ eval_cases : "workspace_id (cascade)"
+  workspaces ||--o{ eval_runs : "workspace_id (cascade)"
+  eval_runs ||--o{ eval_run_results : "run_id (cascade)"
+  agents ||..o{ eval_runs : "agent_id (no FK)"
+  eval_cases ||..o{ eval_run_results : "case_id (no FK)"
+```
+
+Solid lines are real foreign keys, dotted lines are plain uuid columns without a constraint.
+
+| Table | Key facts | Code |
+|---|---|---|
+| `eval_cases` | one frozen case: kind `must_find` / `must_not_flag`, state `draft` / `confirmed`, diff, `expectations` jsonb, `content_hash`; `source_finding_id` unique, no FK to findings, so the case outlives the finding and PR | `server/src/db/schema/eval.ts:29` (`evalCases`) |
+| `eval_runs` | configuration used (provider, model, strategy, prompt, skills, `fingerprint`), `dataset_version`, metric columns (null = n/a), `cost_usd` null = unknown with `cost_complete`; partial unique index `eval_runs_agent_running_uq`: one `running` run per agent; no FK on `agent_id` | `server/src/db/schema/eval.ts:65` (`evalRuns`) |
+| `eval_run_results` | one row per case per run with a full copy of the case, `status` `pending` / `scored` / `error`, `error_reason`, outcomes, kept and dropped findings; unique `(run_id, case_id)`; no FK on `case_id` | `server/src/db/schema/eval.ts:124` (`evalRunResults`) |
+
+Deleting an agent deletes its cases but not its runs or results, so the history keeps the run and shows
+"deleted agent". Deleting a case leaves the results. A `running` row is closed by the boot recovery.
+
 ## Links that surprise people
 
 - **Run → findings goes through `reviews.run_id`.** There is no FK and no `findings.run_id`:
@@ -168,15 +195,14 @@ belong in `specs/`, not here.
 | Table | Roadmap row | Schema |
 |---|---|---|
 | `onboarding` | M5 Onboarding generator | `server/src/db/schema/context.ts:120` (`onboarding`) |
-| `eval_cases`, `eval_runs` | M6 Eval pipeline | `server/src/db/schema/eval.ts:7` (`evalCases`) |
 | `ci_installations`, `ci_runs` | M6 Export to CI | `server/src/db/schema/ci.ts:14` (`ciRuns`) |
 | `multi_agent_runs` | M7 Multi-agent review | `server/src/db/schema/runs.ts:69` (`multiAgentRuns`) |
 | `memory` | M7 Persistent memory | `server/src/db/schema/knowledge.ts:8` (`memory`) |
 | `installed_plugins` | M8 Plugin export/import | `server/src/db/schema/ops.ts:29` (`installedPlugins`) |
 | `digests` | M8 weekly digest | `server/src/db/schema/ops.ts:41` (`digests`) |
 | `code_chunks` | no roadmap row (embeddings, off by default) | `server/src/db/schema/context.ts:31` (`codeChunks`) |
-| `conformance_checks` | no roadmap row | `server/src/db/schema/eval.ts:37` (`conformanceChecks`) |
-| `composed_reviews` | no roadmap row | `server/src/db/schema/eval.ts:47` (`composedReviews`) |
+| `conformance_checks` | no roadmap row | `server/src/db/schema/eval.ts:167` (`conformanceChecks`) |
+| `composed_reviews` | no roadmap row | `server/src/db/schema/eval.ts:177` (`composedReviews`) |
 
 ## Pitfalls
 

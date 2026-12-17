@@ -39,13 +39,16 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 **client** — components render and react to interaction (React Testing Library
 + jsdom). `fetch` is mocked; no API, DB, or browser. Covers the PR-review
 surface (list, diff, findings, run controls), the Blast radius card (Tree, Graph, Prior PRs,
-`src/lib/hooks/blast.test.tsx`) and the agent editor.
+`src/lib/hooks/blast.test.tsx`), the agent editor and the eval screens (case dialogs, Evals tab, `/eval`
+pages, trend chart, compare and Promote; see [`client/docs/eval-pages.md`](client/docs/eval-pages.md)).
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke, and Blast radius / Prior PRs
 (`blast-domain`, `blast-use-case`, `blast-dto`, `repo-intel-blast-facade`, `prior-pulls-domain`,
 `prior-pulls-use-case`, `prior-pulls-source`, `github-path-history-query`; GitHub is a fake port,
-no network). The `typecheck` job also
+no network), and the product eval pipeline (`server/test/evals-*.test.ts`: scoring, case rules, run
+snapshot, failures, model transport against a recording `fetch`, routes with double use cases; no real key;
+`shared-evals-copies.test.ts` compares the two contract copies byte for byte). The `typecheck` job also
 runs on Windows, which doubles as the `@ast-grep/napi` prebuilt gate (install
 fails there if the win32 prebuilt is missing).
 
@@ -55,8 +58,22 @@ drives routes end-to-end: reviews + run lifecycle (incl. grounding), agents CRUD
 repo-intel symbol clamping, pulls comments, Smart Diff grouping, settings models, and the
 Blast radius routes (`blast.it.test.ts`: `GET /pulls/:id/blast`, a real `partial` index state;
 `prior-pulls.it.test.ts`: `GET /pulls/:id/history` with `MockGitHubClient`, and that `/blast` makes no
-GitHub call). They self-skip when
-Docker is unavailable.
+GitHub call), and the product eval pipeline (`evals-migration`, `evals-store`, `evals-routes`,
+`evals-runs`, `evals-read-model`, `evals-promote`; model calls go to a stub `fetch`, never to a provider). They
+self-skip when Docker is unavailable.
+
+**`verify:l06`** (`cd server && pnpm verify:l06`, script in `server/package.json`) — one command that proves
+the product eval pipeline without a model, in three parts, vitest first so its result shows either way:
+(1) the **mandatory offline part**: `evals-scoring`, `evals-run-snapshot`, `evals-run-failures`,
+`evals-model-transport`, `shared-evals-copies` and `evals-verify-l06` (which also guards that none of the named
+files reaches the app, the database client or the Postgres helper); (2) **two integration files**,
+`evals-migration.it.test.ts` and `evals-routes.it.test.ts`, which skip themselves without Docker; (3)
+`server/scripts/verify-l06-extra.mjs`: server typecheck, the spec file exists, `pnpm eval:quality` in the root
+`evals/` folder (the skill checks, file only). A missing `evals/node_modules` fails with the hint `run pnpm
+install in evals/` instead of skipping. It passes with no Docker, database, network or key. The other eval
+integration suites are mandatory in the integration lane, outside this command. The root `evals/` suite in the map
+above and the product evals here are different things. Details:
+[`server/docs/eval-pipeline.md`](server/docs/eval-pipeline.md#what-pnpm-verifyl06-proves).
 
 **reviewer-core** — the pure engine: `toReview` selection, prompt construction,
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
@@ -86,6 +103,7 @@ cd mcp-server    && npm test
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd server && pnpm test                                          # both
+cd server && pnpm verify:l06                                    # product evals: offline + skip-without-Docker + extra checks
 
 # browser e2e (needs the full stack + agent-browser CLI)
 ./scripts/dev.sh

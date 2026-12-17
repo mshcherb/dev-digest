@@ -33,6 +33,8 @@ flowchart TD
   AGENTS["/agents<br/>list · editor of the first agent"] --> AGENT["/agents/:id<br/>list · editor (config · skills · context)"]
   SKILLS["/skills<br/>list · create · import"] --> SKILL["/skills/:id<br/>config · preview · context · evals · stats · versions"]
   SETTINGS["/settings/:section<br/>API keys · models"]
+  EVAL["/eval · /eval/:agentId · /eval/runs/:runId<br/>Eval Dashboard · agent evals · run detail"]
+  AGENT -.->|"?tab=evals"| EVAL
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/intent · /pulls/:id/smart-diff · /pulls/:id/blast · /pulls/:id/history<br/>POST /pulls/:id/comments · /pulls/:id/review · /findings/:id/(accept|dismiss) · /pulls/:id/intent (+ /recompute)"| API
@@ -43,6 +45,8 @@ flowchart TD
   CTX -->|"GET /repos/:id/context · /repos/:id/context/file?path=<br/>POST /repos/:id/context/reindex"| API
   AGENT -->|"GET · PUT /agents/:id/context?repo_id="| API
   SKILL -->|"GET · PUT /skills/:id/context?repo_id="| API
+  EVAL -->|"GET /eval-dashboard · /agents/:id/eval-cases · /agents/:id/eval-runs · /eval-runs/:id (?view=progress) · /eval-runs/compare<br/>POST /agents/:id/eval-runs · PUT /agents/:id (Promote)"| API
+  PR -.->|"GET /pulls/:id/eval-cases · /findings/:id/eval-case<br/>POST /findings/:id/eval-case"| API
 ```
 
 The Project Context page (`src/app/repos/[repoId]/context/`, sidebar item "Project Context" in
@@ -68,6 +72,14 @@ The Overview tab of the PR page shows the intent and, beside it, the Blast radiu
 `/pulls/:id/history` (prior merged PRs touching the same files). Details:
 [`docs/pr-page-data-flow.md`](docs/pr-page-data-flow.md#blast-radius-and-prior-prs),
 [`specs/blast-radius.md`](specs/blast-radius.md).
+
+The Eval Dashboard (sidebar "Eval Dashboard", `src/vendor/ui/nav.ts:35`) belongs to the **product** evals, not
+the root `evals/` skill checks. `/eval` lists every agent's latest usable run, `/eval/:agentId` shows the tiles,
+drop banner, trend chart and run history with Compare, and `/eval/runs/:runId` one run (it polls while running).
+The agent editor's **Evals** tab (`/agents/:id?tab=evals`, `?case=<id>` opens a case) holds the cases, the Case
+Editor and "Run all evals"; a finding card on the PR page has "Turn into eval case". Hooks, polling, the
+discard question, closed-dialog toasts and Promote: [`docs/eval-pages.md`](docs/eval-pages.md); server side:
+[`../server/docs/eval-pipeline.md`](../server/docs/eval-pipeline.md).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
