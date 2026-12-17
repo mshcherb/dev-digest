@@ -1,84 +1,280 @@
 {
-  "dashboard": {
-    "defaultTitle": "Eval Dashboard",
-    "loading": "Loading eval metrics…",
-    "casesSummary": "{count, plural, one {# eval case} other {# eval cases}} · gold set · {runs, plural, one {# run} other {# runs}}",
-    "configure": "Configure eval cases →",
-    "runEval": "Run eval ({count})",
-    "running": "Running…",
-    "metricTrend": "Metric trend",
-    "recentRuns": "Recent runs",
-    "noRuns": "No runs yet. Create an eval case and run it.",
-    "metrics": {
-      "recall": "RECALL",
-      "precision": "PRECISION",
-      "citationAccuracy": "CITATION ACCURACY"
-    },
-    "legend": {
-      "recall": "Recall",
-      "precision": "Precision",
-      "citation": "Citation"
-    },
-    "table": {
-      "ranAt": "Ran at",
-      "recall": "Recall",
-      "precision": "Precision",
-      "citation": "Citation",
-      "pass": "Pass",
-      "cost": "Cost"
-    },
-    "pass": "pass",
-    "fail": "fail"
-  },
-  "caseEditor": {
-    "newCase": "New eval case",
-    "caseTitle": "Eval case · {name}",
-    "runCase": "Run case",
-    "running": "Running…",
+  "common": {
+    "na": "n/a",
+    "close": "Close",
+    "cancel": "Cancel",
+    "retry": "Retry",
     "save": "Save",
     "saving": "Saving…",
-    "nameLabel": "Name",
-    "namePlaceholder": "stripe-key-leak",
-    "inputLabel": "Input",
-    "tabs": {
-      "diff": "Diff",
-      "prMeta": "PR meta"
-    },
-    "diffPlaceholder": "--- a/src/config.ts\n+++ b/src/config.ts\n@@ -10,6 +10,7 @@\n+  stripeKey: \"sk_live_...\"",
-    "titleLabel": "Title",
-    "titlePlaceholder": "Add Stripe integration",
-    "bodyLabel": "Body",
-    "bodyPlaceholder": "Wire up payments via Stripe SDK.",
-    "preview": "Preview",
-    "expectedOutput": "Expected output",
-    "validJson": "valid JSON",
-    "invalidJson": "invalid JSON",
-    "lastRunPassed": "Last run passed",
-    "lastRunFailed": "Last run failed",
-    "resultSummary": "recall {recall}% · precision {precision}% · citation {citation}% · {duration}s"
-  },
-  "evalsTab": {
-    "metricsTitle": "Eval metrics",
-    "metricsSubtitle": "Recall / Precision / Citation for this agent's eval cases",
-    "casesHeading": "Eval cases",
-    "newCase": "New case",
-    "loadingCases": "Loading cases…",
-    "emptyCases": "No eval cases yet. Create one to assert this agent's expected findings on a sample diff.",
-    "neverRun": "never run",
-    "passed": "passed",
-    "failed": "failed",
-    "recallSuffix": " · recall {recall}%",
-    "run": "Run",
-    "running": "Running…",
+    "loading": "Loading…",
+    "confirm": "Confirm",
+    "confirming": "Confirming…",
+    "delete": "Delete",
+    "deleting": "Deleting…",
     "edit": "Edit",
-    "delete": "Delete"
+    "open": "Open",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "card": {
+    "turnInto": "Turn into eval case",
+    "viewCase": "View eval case",
+    "needsDecision": "Accept or dismiss this finding first to turn it into an eval case.",
+    "noAgent": "The agent that produced this finding no longer exists, so no eval case can be made."
+  },
+  "preview": {
+    "title": "New eval case",
+    "agent": "Agent: {name}",
+    "nameLabel": "Name",
+    "kindLabel": "Kind",
+    "stateLabel": "State",
+    "draftNote": "This case is saved as a draft because the finding was dismissed. Confirm it before it counts in a run.",
+    "confirmedNote": "This case is saved as confirmed and is part of every full run.",
+    "diffHeading": "Diff",
+    "prHeading": "Pull request",
+    "expectationsHeading": "Expectations",
+    "create": "Create case",
+    "creating": "Creating…",
+    "loadFailed": "The preview could not be loaded."
+  },
+  "caseDialog": {
+    "title": "Eval case · {name}",
+    "noteLabel": "Note",
+    "prLabel": "PR #{number} · {title}",
+    "prNoNumber": "{title}",
+    "authorLabel": "Author: {author}",
+    "provenanceLabel": "Made from a {decision} finding in {repo}",
+    "diffHeading": "Frozen diff",
+    "expectationsHeading": "Expectations",
+    "draftNote": "Draft: not part of full runs until confirmed.",
+    "deleteQuestion": "Delete this eval case? Past run results keep their copy of it.",
+    "deleteConfirm": "Yes, delete",
+    "loadFailed": "The eval case could not be loaded.",
+    "gone": "This case no longer exists."
+  },
+  "expectations": {
+    "file": "File",
+    "startLine": "Start line",
+    "endLine": "End line",
+    "wholeFile": "Whole file",
+    "severity": "Severity",
+    "category": "Category",
+    "title": "Title",
+    "add": "Add expectation",
+    "remove": "Remove expectation {index}",
+    "heading": "Expectation {index}",
+    "limits": "A case needs 1 to 10 expectations."
+  },
+  "diff": {
+    "expected": "expected",
+    "added": "Added line",
+    "removed": "Removed line"
+  },
+  "tab": {
+    "casesHeading": "Eval cases",
+    "casesSummary": "{passing} of {confirmed} confirmed cases passing",
+    "loadingCases": "Loading cases…",
+    "emptyCases": "No eval cases yet. Open a pull request, accept or dismiss a finding and choose \"Turn into eval case\".",
+    "draftBadge": "Draft",
+    "neverRun": "never run",
+    "latestPassed": "Passed",
+    "latestFailed": "Failed",
+    "latestError": "Error",
+    "expectedGot": "expected {expected}, got {got}",
+    "editedSince": "Edited since last result",
+    "run": "Run",
+    "runAll": "Run all evals",
+    "starting": "Starting…",
+    "historyHeading": "Runs",
+    "emptyRuns": "No runs yet. Confirm a case and choose \"Run all evals\".",
+    "compare": "Compare",
+    "compareHint": "Select two finished runs to compare them.",
+    "newerFull": "A newer full run exists; its results are not in these tiles yet."
+  },
+  "runs": {
+    "columns": {
+      "started": "Started",
+      "agent": "Agent",
+      "status": "Status",
+      "version": "Version",
+      "dataset": "Dataset",
+      "model": "Model",
+      "recall": "Recall",
+      "precision": "Precision",
+      "grounding": "Grounding pass rate",
+      "passed": "Passed",
+      "cost": "Cost",
+      "duration": "Duration"
+    },
+    "progress": "{done} of {total} cases done",
+    "select": "Select run {name}",
+    "deletedAgent": "deleted agent",
+    "empty": "No runs yet.",
+    "emptyNext": "Confirm at least one eval case, then run all evals.",
+    "loadFailed": "The runs could not be loaded.",
+    "start": {
+      "title": "Run all evals",
+      "body": "{count, plural, one {# case} other {# cases}} will be sent to {provider} / {model}. This uses the provider's API and costs money.",
+      "confirm": "Start run",
+      "starting": "Starting…"
+    }
+  },
+  "runDetail": {
+    "title": "Eval run",
+    "metricsHeading": "Metrics",
+    "recall": "Recall",
+    "precision": "Precision",
+    "grounding": "Grounding pass rate",
+    "invalidCitations": "{count, plural, one {# invalid citation} other {# invalid citations}}",
+    "passedCases": "{passed} of {scored} scored cases passed",
+    "coverage": "{scored} of {total} cases scored",
+    "configHeading": "Configuration",
+    "casesHeading": "Cases",
+    "keptHeading": "Findings kept",
+    "droppedHeading": "Dropped findings",
+    "noFindings": "No findings (got 0)",
+    "errorLabel": "Error",
+    "failedWith": "The run failed: {reason}",
+    "limitsHeading": "What this measures",
+    "limitNotMeasured": "Intent, project documents and repo intel are not measured: the run sends only the diff and the PR text.",
+    "limitPrecision": "Precision ignores unlabelled findings: findings no expectation covers are counted neither as correct nor as wrong.",
+    "loadFailed": "The run could not be loaded."
+  },
+  "compare": {
+    "title": "Compare runs",
+    "sharedHeading": "On shared cases",
+    "sharedCases": "Compared on {shared} shared cases (old {old}, new {new})",
+    "oldRun": "Old run",
+    "newRun": "New run",
+    "totalsHeading": "Totals of each run",
+    "configHeading": "What changed",
+    "sameConfiguration": "Same configuration",
+    "promptHeading": "System prompt",
+    "provider": "Provider",
+    "model": "Model",
+    "strategy": "Strategy",
+    "skill": "Skill {name}",
+    "loadFailed": "The comparison could not be loaded."
+  },
+  "dashboard": {
+    "title": "Eval Dashboard",
+    "subtitle": "Recent eval runs of all agents",
+    "recentRuns": "Recent runs",
+    "empty": "No eval runs yet. Run the evals of an agent from its Evals tab.",
+    "loadFailed": "The dashboard could not be loaded.",
+    "agentsHeading": "Agents"
   },
   "page": {
     "crumbSkillsLab": "Skills Lab",
     "crumbEvalDashboard": "Eval Dashboard",
     "crumbAgents": "Agents",
     "crumbEvals": "Evals",
-    "crumbNewCase": "New case",
-    "crumbEvalCase": "Eval case"
+    "crumbEvalCase": "Eval case",
+    "crumbEvalRun": "Eval run"
+  },
+  "errors": {
+    "generic": "Something went wrong. Try again.",
+    "network_error": "The DevDigest engine cannot be reached. Check that the API is running.",
+    "rate_limited": "Too many runs were started. Wait a minute and try again.",
+    "not_found": "This item no longer exists.",
+    "validation_error": "Some values are not valid. Check the fields and try again.",
+    "config_error": "No API key is configured for {provider}.",
+    "config_error_unnamed": "No API key is configured for the agent's provider.",
+    "settingsLink": "Add the key in Settings",
+    "eval_finding_not_decided": "Accept or dismiss the finding before turning it into an eval case.",
+    "eval_finding_agent_missing": "The agent that produced this finding no longer exists, so no eval case can be made.",
+    "eval_diff_unavailable": "No diff is available for this finding's file. Sync the repository and open the pull request again.",
+    "eval_finding_not_in_diff": "The pull request has changed since the review: the finding's lines are no longer in the diff.",
+    "eval_case_exists": "An eval case for this finding already exists.",
+    "eval_no_confirmed_cases": "This agent has no confirmed eval case to run.",
+    "eval_case_not_confirmed": "Confirm the eval case before running it.",
+    "eval_run_in_progress": "An eval run of this agent is already running.",
+    "eval_run_not_comparable": "Only two different finished runs of the same agent can be compared.",
+    "eval_diff_too_large": "The diff of this file is too large for an eval case.",
+    "eval_too_many_cases": "This agent has more confirmed eval cases than one run allows."
+  },
+  "expectationReasons": {
+    "unknown_file": "This file is not in the diff.",
+    "one_null_line": "Give both lines, or neither for the whole file.",
+    "line_not_integer": "Lines must be whole numbers.",
+    "line_below_1": "Lines start at 1.",
+    "start_after_end": "The start line is after the end line.",
+    "no_hunk_line": "No changed line lies in this range.",
+    "duplicate": "Another expectation covers the same file and lines.",
+    "unknown": "This expectation is not valid."
+  },
+  "failReasons": {
+    "no_case_scored": "no case could be scored",
+    "interrupted": "the server stopped during the run",
+    "store_failed": "the results could not be saved",
+    "internal": "an internal error",
+    "unknown": "an unknown reason"
+  },
+  "caseErrors": {
+    "provider_error": "The model provider returned an error.",
+    "timeout": "The model did not answer in time.",
+    "invalid_answer": "The model's answer could not be read.",
+    "input_too_large": "The case is too large for the model.",
+    "interrupted": "The run was interrupted before this case finished.",
+    "internal": "An internal error stopped this case.",
+    "unknown": "The case failed for an unknown reason."
+  },
+  "deltaReasons": {
+    "metric_null": "A metric is n/a in one of the runs.",
+    "cost_unknown": "The cost of a shared case is unknown, so the totals are lower bounds.",
+    "no_shared_cases": "The runs share no case.",
+    "unknown": "No change can be shown."
+  },
+  "runStatus": {
+    "running": "Running",
+    "completed": "Completed",
+    "completed_with_errors": "Completed with errors",
+    "failed": "Failed",
+    "unknown": "Unknown"
+  },
+  "caseStatus": {
+    "pending": "Pending",
+    "scored": "Scored",
+    "error": "Error",
+    "unknown": "Unknown"
+  },
+  "kinds": {
+    "must_find": "Must find",
+    "must_not_flag": "Must not flag",
+    "unknown": "Unknown"
+  },
+  "labels": {
+    "matched": "Matched",
+    "violation": "Violation",
+    "duplicate": "Duplicate",
+    "unlabelled": "Unlabelled",
+    "unknown": "Unlabelled"
+  },
+  "outcomes": {
+    "matched": "Matched",
+    "missed": "Missed",
+    "clean": "Clean",
+    "violated": "Violated",
+    "unknown": "No result"
+  },
+  "comparisonWarnings": {
+    "dataset_differs": "The runs used different datasets; only shared cases are compared.",
+    "old_has_errors": "The old run has cases that ended in an error.",
+    "new_has_errors": "The new run has cases that ended in an error.",
+    "no_shared_cases": "The runs share no case, so there is nothing to compare.",
+    "unknown": "Check the runs before you rely on this comparison."
+  },
+  "previewWarnings": {
+    "stored_patches": "The diff comes from the stored patches, not from a local clone.",
+    "head_changed": "The pull request has new commits since the review.",
+    "unknown": "Check the diff before you create this case."
+  },
+  "skillChanges": {
+    "added": "added",
+    "removed": "removed",
+    "reordered": "reordered",
+    "text_changed": "text changed",
+    "reordered_and_changed": "reordered and text changed",
+    "unknown": "changed"
   }
 }

@@ -14,12 +14,15 @@ import conventions from "../../messages/en/conventions.json";
 import brief from "../../messages/en/brief.json";
 import blast from "../../messages/en/blast.json";
 import context from "../../messages/en/context.json";
+import evalMessages from "../../messages/en/eval.json";
+import shell from "../../messages/en/shell.json";
+import prReview from "../../messages/en/prReview.json";
 
 export function renderWithProviders(ui: React.ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
-      <NextIntlClientProvider locale="en" messages={{ agents, skills, conventions, brief, blast, context }}>
+      <NextIntlClientProvider locale="en" messages={{ agents, skills, conventions, brief, blast, context, eval: evalMessages, shell, prReview }}>
         <ToastProvider>{ui}</ToastProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
