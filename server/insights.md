@@ -35,6 +35,11 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** there is no row or advisory lock to queue behind before an insert.
 **Do instead:** in a test transaction take `LOCK TABLE <t> IN SHARE MODE` (reads pass, inserts wait), start both requests, wait for two ungranted `relation` locks in `pg_locks`, then commit. For a consistent-read test use `ACCESS EXCLUSIVE`, which also stops reads.
 
+### 2026-12-17 — the NFR-03 "500 documents" load flake is fixed
+**Where:** `server/test/project-context.it.test.ts:168` (`NFR-03: a cold list of 500 documents…`)
+**Symptom:** see 2026-12-09 "NFR-03 \"500 documents within 2 s\" fails in the full `pnpm test` run".
+**Do instead:** a timing test under parallel suites takes the fastest of up to 3 attempts, each with its own repository and app, instead of `retry`. A red result is now a regression.
+
 ## What Doesn't Work
 <!-- Dead ends, rejected approaches, antipatterns: what was tried, why it failed, what to do instead. Most valuable section. -->
 
@@ -146,6 +151,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** two files pasted without `diff --git` become one; an added line `++ y` (printed `+++ y`) inside a hunk renames the file.
 **Cause:** the parser starts a file only at `diff --git` and never counts the lines that the `@@` header announces.
 **Do instead:** pass pasted text through `normalizePastedDiff` first (it inserts the headers and counts hunk lines). The rename by a `+++ y` content line is still open in the parser itself.
+
+### 2026-12-17 — recovery in `buildApp` also runs in a process that never gets the port
+**Where:** `server/src/app.ts:103` (`onListen` hook of the eval run recovery)
+**Symptom:** a second `pnpm dev` died with EADDRINUSE and had already marked the live run of the first one `interrupted`.
+**Cause:** `buildApp` runs before `listen`, and in every integration test.
+**Do instead:** put recovery that closes live work in `onListen` and limit it to rows older than the process. `listen()` does not await that hook, and `inject` never fires it: tests must listen and use `vi.waitFor`.
 
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
@@ -278,6 +289,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** full `pnpm test` (unit + all `*.it.test.ts` in parallel): `expected 2342 to be less than 2000`, then the retry fails with `duplicate key … repos_ws_fullname_uq` for `acme/perf`. Alone, the file passes 14/14.
 **Cause:** CPU load from parallel Testcontainers suites pushes the cold list past 2 s; the retry re-inserts the same repo row the first attempt left behind, so `retry: 1` can never rescue it.
 **Do instead:** treat it as a load flake, not a regression: rerun `pnpm exec vitest run test/project-context.it.test.ts` alone and record both outputs. A real fix makes the test's repo name unique per attempt (or deletes it in `finally`) so the retry works.
+
+### 2026-12-17 — model text with NUL or a lone surrogate passes Zod and JSON, then `jsonb` rejects the insert
+**Where:** `server/src/modules/evals/infrastructure/reviewer-core-case.engine.ts:161` (`clean`)
+**Symptom:** one odd character in one finding title ended a whole eval run as `store_failed`.
+**Cause:** `"\u0000"` and `"\ud83d"` are valid JSON strings and pass `z.string()`; Postgres `jsonb` accepts neither.
+**Do instead:** pass every model string through `clean()` (drop NUL, `toWellFormed()`) before scoring and storing. `toWellFormed` needs a cast: the server `lib` is ES2022.
+
+### 2026-12-17 — parallel `PUT /agents/:id` lost a row of `agent_versions`
+**Where:** `server/src/modules/agents/repository.ts:142` (`update`)
+**Symptom:** two edits at once both became version 2; the history showed one, the agent held the other, no error.
+**Cause:** the version was read without a lock, and `onConflictDoNothing` on the snapshot hid the collision.
+**Do instead:** read with `.for('update')` inside the transaction of the update. To prove it in a test, queue both writers behind `LOCK TABLE agents IN SHARE MODE` and wait for two `wait_event_type='Lock'` sessions in `pg_stat_activity` (`server/test/agents-update-version.it.test.ts`).
 
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->

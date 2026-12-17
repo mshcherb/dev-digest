@@ -51,6 +51,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
+### 2026-12-17 — a loop over line numbers from a model or a diff header blocks the process
+**Where:** `reviewer-core/src/grounding.ts:49` (`rangeIntersects`), `reviewer-core/src/grounding.ts:30` (`buildLineIndex`)
+**Symptom:** a finding on lines 100 to 4e9 froze the API for 52 s; at 2^53 the loop never ended. No deadline fires meanwhile.
+**Cause:** `z.number().int()` has no upper bound and also accepts values where `n++` no longer changes `n`.
+**Do instead:** iterate over the hunk lines and compare with the bounds; never walk `start..end`. Choosing the shorter of the two is not enough: 2^53..2^53+2 is short and still endless.
+
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->
 
