@@ -27,10 +27,10 @@ export function createQueryClient(): QueryClient {
         refetchOnWindowFocus: false,
       },
     },
-    // Global error surfacing (errors anywhere → toast). Mutations always
+    // Global error surfacing (errors anywhere → toast). Mutations
     // toast (they are user actions). Queries only toast on network/5xx —
     // expected 4xx like a 404 "no tour yet" stay silent for inline empty states.
-    // A query with `meta.silent` shows its own error and never toasts.
+    // A query or mutation with `meta.silent` shows its own error and never toasts.
     queryCache: new QueryCache({
       onError: (err, query) => {
         if (query.meta?.silent) return;
@@ -39,7 +39,10 @@ export function createQueryClient(): QueryClient {
       },
     }),
     mutationCache: new MutationCache({
-      onError: (err) => notify.error(errorMessage(err)),
+      onError: (err, _variables, _context, mutation) => {
+        if (mutation.meta?.silent) return;
+        notify.error(errorMessage(err));
+      },
     }),
   });
 }
