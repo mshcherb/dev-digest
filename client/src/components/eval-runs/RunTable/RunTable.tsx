@@ -61,6 +61,7 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
             const m = run.metrics;
             const running = run.status === "running";
             const model = `${run.provider} / ${run.model}`;
+            const blocked = selection?.isSelectable ? !selection.isSelectable(run) : false;
             return (
               <tr key={run.id} data-run-id={run.id}>
                 {selection && (
@@ -69,7 +70,9 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
                       type="checkbox"
                       aria-label={t("runs.select", { name: started })}
                       checked={selection.selected.includes(run.id)}
-                      disabled={selection.isSelectable ? !selection.isSelectable(run) : false}
+                      disabled={blocked}
+                      title={blocked ? t("compare.selection.not_usable") : undefined}
+                      style={blocked ? s.boxOff : undefined}
                       onChange={() => selection.onToggle(run.id)}
                     />
                   </td>
@@ -92,7 +95,7 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
                 </td>
                 {showAgent && (
                   <td style={s.td}>
-                    {run.agent_name}
+                    <span style={s.agentName}>{run.agent_name}</span>
                     {run.agent_deleted && <span style={s.deleted}>{t("runs.deletedAgent")}</span>}
                   </td>
                 )}
@@ -119,7 +122,7 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
                 <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.precision)}</td>
                 <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.grounding)}</td>
                 <td style={{ ...s.td, ...s.num }}>
-                  {m ? t("runs.passedValue", { passed: m.passed, total: m.total }) : NOT_AVAILABLE}
+                  {m && run.status !== "failed" ? t("runs.passedValue", { passed: m.passed, total: m.total }) : NOT_AVAILABLE}
                 </td>
                 <td style={{ ...s.td, ...s.num }}>{formatEvalCost(run.cost_usd, run.cost_complete)}</td>
               </tr>

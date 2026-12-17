@@ -48,6 +48,16 @@ export function EvalsTab({ agent }: { agent: Agent }) {
     if (focusIsLost()) casesHeading.current?.focus();
   }, [caseRows]);
 
+  // Edit on a row opens the dialog in edit mode; this state is lost on reload, so a `?case=` link
+  // always opens the read-only view.
+  const [editFromRow, setEditFromRow] = React.useState<string | null>(null);
+  // Closing a dialog that was opened by a link leaves no opener to return to: the cases heading
+  // takes the focus then, and only when it would otherwise fall to <body>.
+  const hadCase = React.useRef(false);
+  React.useEffect(() => {
+    if (hadCase.current && !caseId && focusIsLost()) casesHeading.current?.focus();
+    hadCase.current = caseId != null;
+  }, [caseId]);
   const replaceCase = (next: string | null) => {
     const params = new URLSearchParams(search.toString());
     if (next) params.set("case", next);
@@ -56,7 +66,14 @@ export function EvalsTab({ agent }: { agent: Agent }) {
     router.replace(`/agents/${agent.id}${query ? `?${query}` : ""}`);
   };
   // CaseDialog calls `onDeleted` and then `onClose` after a delete: only `onClose` edits the URL.
-  const closeCase = () => replaceCase(null);
+  const closeCase = () => {
+    setEditFromRow(null);
+    replaceCase(null);
+  };
+  const editRow = (id: string) => {
+    setEditFromRow(id);
+    replaceCase(id);
+  };
   const afterDelete = (id: string) => {
     deletedId.current = id;
   };
@@ -96,7 +113,7 @@ export function EvalsTab({ agent }: { agent: Agent }) {
           <CaseList
             cases={cases.data.cases}
             runBlocked={rowRunBlocker}
-            onEdit={replaceCase}
+            onEdit={editRow}
             onRun={setStartingCase}
             onDelete={setDeleting}
           />
@@ -134,7 +151,7 @@ export function EvalsTab({ agent }: { agent: Agent }) {
           onClose={() => setDeleting(null)}
         />
       )}
-      {caseId && <CaseDialog key={caseId} caseId={caseId} onDeleted={() => afterDelete(caseId)} onClose={closeCase} />}
+      {caseId && <CaseDialog key={caseId} caseId={caseId} initialEditing={editFromRow === caseId} onDeleted={() => afterDelete(caseId)} onClose={closeCase} />}
     </div>
   );
 }

@@ -158,7 +158,7 @@ describe("AgentEvals: title and tiles", () => {
     mount();
     await screen.findByRole("group", { name: "Recall" });
     expect(tile("Recall")).toHaveTextContent("n/a");
-    expect(tile("Recall")).toHaveTextContent("No change shown: this metric is n/a in one of the two runs.");
+    expect(tile("Recall")).toHaveTextContent("No change shown: this metric is n/a in at least one of the two runs.");
     expect(tile("Precision")).toHaveTextContent("−10 pts");
   });
 
@@ -190,6 +190,14 @@ describe("AgentEvals: states", () => {
     // No eval data is asked for an agent that is not there.
     await tick();
     expect(http.requests.map((r) => r.path)).toEqual(["/agents/gone"]);
+  });
+
+  it("AC-74: a malformed agent id (422) shows the same not-found text and link as an unknown one", async () => {
+    mockApi({ "GET /agents/bad": () => err(422, "validation_error") });
+    mount("bad");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This agent does not exist or was deleted.");
+    expect(screen.queryByText(/Check the fields/)).toBeNull();
+    expect(screen.getByRole("link", { name: "All agents" })).toHaveAttribute("href", "/eval");
   });
 
   it("AC-74: a failed read of the agent shows our text with Retry, and Retry reads again", async () => {
@@ -254,7 +262,7 @@ describe("AgentEvals: running run", () => {
     expect(await screen.findByText("1 of 2 cases done")).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("A newer full run is in progress.");
     expect(tile("Recall")).toHaveTextContent("50%");
-    expect(screen.getByRole("button", { name: "Run eval" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Run all evals" })).toBeDisabled();
     expect(screen.getByText("A run is in progress.")).toBeInTheDocument();
 
     const done = run("r-live", "2026-12-17T12:00:00.000Z", withMetrics({ recall: 1, precision: 1, grounding: 1 }));
@@ -266,7 +274,7 @@ describe("AgentEvals: running run", () => {
     await waitFor(() => expect(tile("Recall")).toHaveTextContent("100%"));
     expect(tile("Recall")).toHaveTextContent("+50 pts · up from the previous run");
     expect(screen.queryByRole("note")).toBeNull();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Run eval" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run all evals" })).toBeEnabled());
 
     const reads = http.sent("GET", "/agents/ag1/eval-runs").length;
     await act(() => vi.advanceTimersByTimeAsync(8000));
@@ -342,7 +350,7 @@ describe("AgentEvals: history and Compare", () => {
 
 describe("AgentEvals: Run eval", () => {
   const ready = async () => {
-    const button = await screen.findByRole("button", { name: "Run eval" });
+    const button = await screen.findByRole("button", { name: "Run all evals" });
     await waitFor(() => expect(button).toBeEnabled());
     return button;
   };
@@ -361,11 +369,19 @@ describe("AgentEvals: Run eval", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("AC-70: the button and the dialog it opens have the same name", async () => {
+    server({ runs: [], usable: [] });
+    mount();
+    const button = await ready();
+    fireEvent.click(button);
+    expect(await screen.findByRole("dialog", { name: button.textContent! })).toBeInTheDocument();
+  });
+
   it("AC-70: without a confirmed case Run eval is off and says why", async () => {
     server({ runs: [], usable: [], cases: [{ ...CASE, state: "draft" }] });
     mount();
     expect(await screen.findByText("Confirm at least one case to run evals.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run eval" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Run all evals" })).toBeDisabled();
   });
 
   it("AC-93: after Start the dialog closes and the focus goes to the Runs heading, not to <body>", async () => {

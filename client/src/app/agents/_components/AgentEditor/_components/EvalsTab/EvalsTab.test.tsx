@@ -178,6 +178,28 @@ describe("EvalsTab: cases", () => {
     expect(screen.getByText("Draft")).toBeInTheDocument();
   });
 
+  it("AC-20: a failed Confirm is shown inside the row of that case, in the critical colour, not above the list", async () => {
+    server({ cases: [CONFIRMED, DRAFT], runs: [] }, { "POST /eval-cases/c2/confirm": () => err(409, "eval_case_exists") });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm case Dismissed one" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.closest("li")).toBe(screen.getByText("Dismissed one", { selector: "span" }).closest("li"));
+    expect(within(screen.getByText("Null check").closest("li")!).queryByRole("alert")).toBeNull();
+    expect(alert.style.color).toBe("var(--crit)");
+  });
+
+  it("AC-67: each result line has a decorative icon and the secondary text colour; the words stay", async () => {
+    const passed = row({ latest: { run_id: "r1", status: "scored", error_reason: null, passed: true, expected: 1, got: 1, edited_since: false, started_at: "2026-12-17T12:00:00.000Z" } });
+    server({ cases: [passed, row({ id: "c9", name: "Never ran" })], runs: [] });
+    mount();
+    const line = (await screen.findByText("Passed · expected 1, got 1")).closest("span")!;
+    expect(line.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(line.firstElementChild!.querySelector("svg")).not.toBeNull();
+    expect(line.parentElement!.style.color).toBe("var(--text-secondary)");
+    const never = screen.getByText("never run").closest("span")!;
+    expect(never.firstElementChild).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("AC-04: a confirmed must-find case lists its kind and that it never ran", async () => {
     server({ cases: [CONFIRMED], runs: [] });
     mount();
@@ -212,6 +234,39 @@ describe("EvalsTab: ?case= deep link", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit case Null check" }));
     expect(nav.state.url).toBe("/agents/ag1?tab=evals&case=c1");
     expect(await screen.findByText("Eval case · Null check")).toBeInTheDocument();
+  });
+
+  it("AC-17: Edit on a row opens the dialog straight in edit mode with the first field focused; the draft rules stay", async () => {
+    server({ cases: [CONFIRMED, DRAFT], runs: [] });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit case Null check" }));
+    const name = await screen.findByLabelText("Name");
+    expect(name).toHaveValue("Null check");
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    // Cancel leaves edit mode and a refetch does not reopen it.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("AC-64: a ?case= link opens the read-only view, not edit mode", async () => {
+    nav.state.url = "/agents/ag1?tab=evals&case=c1";
+    server({ cases: [CONFIRMED], runs: [] });
+    mount();
+    await screen.findByText("Eval case · Null check");
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("AC-93: Escape on a dialog opened by a link leaves the focus on the cases heading, not <body>", async () => {
+    nav.state.url = "/agents/ag1?tab=evals&case=c1";
+    server({ cases: [CONFIRMED], runs: [] });
+    mount();
+    await screen.findByText("Eval case · Null check");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /Eval cases/ })).toHaveFocus());
   });
 
   it("AC-64: closing the dialog takes `case` out of the URL once and keeps the other parameters", async () => {

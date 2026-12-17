@@ -18,6 +18,7 @@ import {
   formatEvalCost,
   formatMetric,
   formatVersionLabel,
+  isMissingId,
 } from "@/lib/eval-format";
 import { CaseResult } from "../CaseResult";
 import { formatRunDuration, hasPartialCoverage } from "./helpers";
@@ -35,7 +36,9 @@ export function RunDetail({ runId }: { runId: string }) {
 
   let body: React.ReactNode;
   if (!run && error) {
-    body = <EvalState kind="error" message={t(evalErrorKey(error), evalErrorValues(error))} onRetry={refetch} />;
+    // A malformed id (422) reads as "not found", like an unknown one (404).
+    const message = isMissingId(error) ? t("errors.not_found") : t(evalErrorKey(error), evalErrorValues(error));
+    body = <EvalState kind="error" message={message} onRetry={refetch} />;
   } else if (!run || isLoading) {
     body = <EvalState kind="loading" message={t("runDetail.loading")} />;
   } else if (error) {
@@ -95,21 +98,24 @@ function RunBody({ run }: { run: NonNullable<ReturnType<typeof useEvalRun>["run"
               <div style={s.tile}>
                 <span style={s.tileLabel}>{t("runDetail.grounding")}</span>
                 <span style={s.tileValue}>{formatMetric(m.grounding)}</span>
-                <span style={s.tileNote}>{t("runDetail.invalidCitations", { count: m.dropped })}</span>
+                {!failed && <span style={s.tileNote}>{t("runDetail.invalidCitations", { count: m.dropped })}</span>}
               </div>
               <div style={s.tile}>
                 <span style={s.tileLabel}>{t("runs.columns.passed")}</span>
-                <span style={s.tileValue}>{t("runs.passedValue", { passed: m.passed, total: m.total })}</span>
-                <span style={s.tileNote}>{t("runDetail.passedCases", { passed: m.passed, total: m.total })}</span>
+                {/* A failed run stores its score counters as 0: they are not results (AC-49). */}
+                <span style={s.tileValue}>{failed ? formatMetric(null) : t("runs.passedValue", { passed: m.passed, total: m.total })}</span>
+                {!failed && <span style={s.tileNote}>{t("runDetail.passedCases", { passed: m.passed, total: m.total })}</span>}
               </div>
             </div>
             {hasPartialCoverage(m.scored, m.total) && (
               <p style={s.muted}>{t("runDetail.coverage", { scored: m.scored, total: m.total })}</p>
             )}
-            <p style={s.muted}>
-              {t("runDetail.duplicates", { count: m.duplicates })} · {t("runDetail.unlabelled", { count: m.unlabelled })}.{" "}
-              {t("runDetail.labelsNote")}
-            </p>
+            {!failed && (
+              <p style={s.muted}>
+                {t("runDetail.duplicates", { count: m.duplicates })} · {t("runDetail.unlabelled", { count: m.unlabelled })}.{" "}
+                {t("runDetail.labelsNote")}
+              </p>
+            )}
           </>
         )}
       </section>

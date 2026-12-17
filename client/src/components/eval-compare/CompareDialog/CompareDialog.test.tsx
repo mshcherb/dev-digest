@@ -158,7 +158,7 @@ describe("CompareDialog", () => {
     const p = row("precision");
     expect(p.getAllByText("n/a")).toHaveLength(2);
     expect(p.getByText("80%")).toBeInTheDocument();
-    expect(p.getByText("A metric is n/a in one of the runs.")).toBeInTheDocument();
+    expect(p.getByText("A metric is n/a in at least one of the runs.")).toBeInTheDocument();
     expect(p.queryByText(/pts/)).toBeNull();
   });
 
@@ -254,5 +254,10 @@ describe("CompareDialog", () => {
     await screen.findByRole("table", { name: "On shared cases" });
     expect(screen.getByText("Warning:")).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText("Completed").length).toBe(2));
+  });
+
+  it("AC-74: one shared case reads in the singular", async () => {
+    open(comparison({ shared_cases: 1 }));
+    expect(await screen.findByText("Compared on 1 shared case (old 3, new 2)")).toBeInTheDocument();
   });
 });

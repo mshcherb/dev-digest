@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import React from "react";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
-import { runSummary } from "@/test/eval-run-fixture";
+import { METRICS, runSummary } from "@/test/eval-run-fixture";
 import { formatDateTime, formatDateTimeShort } from "@/lib/format";
 import { RunTable } from "./RunTable";
 
@@ -102,7 +102,7 @@ describe("RunTable", () => {
       metrics: { ...runSummary().metrics!, recall: null, precision: null, grounding: null },
     });
     renderWithProviders(<RunTable runs={[failed]} />);
-    expect(within(rowOf("run1")).getAllByText("n/a")).toHaveLength(3);
+    expect(within(rowOf("run1")).getAllByText("n/a")).toHaveLength(4); // three ratios and passed X/Y: a failed run has no results (was 3 before passed read 0/N)
     expect(within(rowOf("run1")).getByText("≥ $0.500")).toBeInTheDocument();
     expect(within(rowOf("run1")).getByText("Failed")).toBeInTheDocument();
   });
@@ -158,5 +158,43 @@ describe("RunTable", () => {
     expect(document.querySelector("img")).toBeNull();
     expect(document.querySelector("script")).toBeNull();
     expect(screen.getByText("<img src=x onerror=alert(1)><script>x()</script>")).toBeInTheDocument();
+  });
+
+  it("AC-94: the visually hidden labels have a positioned scroll box, so they cannot stretch the page", () => {
+    // An absolute label with no positioned ancestor is placed against the page and scrolls it into blank space.
+    renderWithProviders(<RunTable runs={[runSummary()]} selection={{ selected: [], onToggle: () => {} }} />);
+    const hidden = within(rowOf("run1")).getByText(/Version:/).closest("span")!;
+    expect(hidden).toHaveStyle({ position: "absolute" });
+    expect(screen.getByRole("region", { name: "Eval runs" })).toHaveStyle({ position: "relative" });
+  });
+
+  it("AC-49: a failed run shows passed as n/a, never the stored 0/N", () => {
+    // The server stores 0 for the score counters of a failed run; they are not results.
+    const failed = runSummary({ status: "failed", fail_reason: "interrupted", metrics: { ...METRICS, recall: null, precision: null, grounding: null, passed: 0, total: 6 } });
+    renderWithProviders(<RunTable runs={[failed]} />);
+    const row = within(rowOf("run1"));
+    expect(row.queryByText("0/6")).toBeNull();
+    expect(row.getAllByText("n/a").length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("AC-54: a long unbroken agent name wraps inside its column", () => {
+    renderWithProviders(<RunTable runs={[runSummary({ agent_name: "A".repeat(120) })]} showAgent />);
+    expect(within(rowOf("run1")).getByText("A".repeat(120))).toHaveStyle({ overflowWrap: "anywhere" });
+  });
+
+  it("AC-56: a checkbox that cannot be picked is dimmed and says why in its title", () => {
+    const failed = runSummary({ id: "bad", status: "failed", metrics: null });
+    renderWithProviders(
+      <RunTable
+        runs={[runSummary(), failed]}
+        selection={{ selected: [], onToggle: () => {}, isSelectable: (r) => r.status === "completed" }}
+      />,
+    );
+    const [ok, off] = screen.getAllByRole("checkbox");
+    expect(off).toBeDisabled();
+    expect(off).toHaveStyle({ opacity: "0.35" });
+    expect(off).toHaveAttribute("title", "Only full runs that finished can be compared.");
+    expect(ok).not.toHaveAttribute("title");
+    expect((ok as HTMLElement).style.opacity).toBe("");
   });
 });

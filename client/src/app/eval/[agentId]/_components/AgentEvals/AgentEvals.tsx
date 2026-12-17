@@ -13,10 +13,9 @@ import { AppShell } from "@/components/app-shell";
 import { RunHistory } from "@/components/eval-compare";
 import { EvalState, NewerFullNote, RunMetricTiles, StartRunDialog } from "@/components/eval-runs";
 import { PageContainer } from "@/components/page-shell";
-import { ApiError } from "@/lib/api";
 import { metricDelta, type DeltaMetric } from "@/lib/eval-delta";
 import { useFocusAfterRunStart } from "@/lib/eval-focus";
-import { formatDeltaPoints } from "@/lib/eval-format";
+import { formatDeltaPoints, isMissingId } from "@/lib/eval-format";
 import { formatDateTimeShort } from "@/lib/format";
 import { useAgent } from "@/lib/hooks/agents";
 import { useAgentEvalCases, useAgentEvalRuns } from "@/lib/hooks/evals";
@@ -46,7 +45,7 @@ export function AgentEvals({ agentId }: { agentId: string }) {
   );
 
   if (!found) {
-    const gone = agent.error instanceof ApiError && agent.error.status === 404;
+    const gone = isMissingId(agent.error);
     return (
       <AppShell crumb={crumb}>
         <PageContainer>

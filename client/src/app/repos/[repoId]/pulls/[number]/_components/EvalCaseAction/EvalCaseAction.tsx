@@ -104,7 +104,7 @@ export function EvalCaseAction({
 
   return (
     <>
-      <Button kind="ghost" size="sm" icon="Plus" onClick={() => setPreviewing(true)}>
+      <Button kind="secondary" size="sm" icon="Plus" onClick={() => setPreviewing(true)}>
         {t("card.turnInto")}
       </Button>
       {preview}

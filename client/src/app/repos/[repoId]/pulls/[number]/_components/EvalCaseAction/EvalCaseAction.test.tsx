@@ -62,6 +62,19 @@ function show(f: FindingRecord, { agentExists = true, routes = {} }: { agentExis
 const turnInto = () => screen.getByRole("button", { name: "Turn into eval case" });
 
 describe("EvalCaseAction", () => {
+  it("AC-01: the enabled action is a secondary button; the disabled one of an undecided card keeps the ghost look", async () => {
+    // Secondary reads as stronger than ghost: text-primary on an elevated background.
+    const { unmount } = show(finding({ accepted_at: DECIDED }));
+    await waitFor(() => expect(turnInto()).toBeEnabled());
+    expect(turnInto().style.color).toBe("var(--text-primary)");
+    expect(turnInto().style.background).toBe("var(--bg-elevated)");
+    unmount();
+    show(finding());
+    expect(turnInto()).toBeDisabled();
+    expect(turnInto().style.color).toBe("var(--text-secondary)");
+    expect(turnInto().style.background).toBe("transparent");
+  });
+
   it.each([
     ["accepted", { accepted_at: DECIDED }],
     ["dismissed", { dismissed_at: DECIDED }],

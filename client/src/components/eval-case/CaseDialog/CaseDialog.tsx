@@ -33,8 +33,11 @@ export function CaseDialog({
   caseId,
   onClose,
   onDeleted,
+  initialEditing = false,
 }: {
   caseId: string;
+  /** Open straight in edit mode (the row's Edit); a deep link or a reload opens the read-only view. */
+  initialEditing?: boolean;
   /** Close button, Escape, Close, and after a delete (after `onDeleted`). */
   onClose: () => void;
   /** The case was deleted; fires before `onClose`. */
@@ -59,6 +62,16 @@ export function CaseDialog({
     }
     wasAsking.current = asking;
   }, [asking, deleted]);
+
+  // "Edit" on a row goes straight to the fields, once, as soon as the case is read; the first field
+  // takes the focus (`autoFocus`). Later refetches never reopen it after Cancel or Save.
+  const openEditing = React.useRef(initialEditing);
+  const loaded = query.data;
+  React.useEffect(() => {
+    if (!openEditing.current || !loaded) return;
+    openEditing.current = false;
+    setDraft({ name: loaded.name, note: loaded.note ?? "", expectations: loaded.expectations.map((e) => ({ ...e })) });
+  }, [loaded]);
 
   if (deleted) return null;
 

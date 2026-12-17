@@ -226,7 +226,7 @@
   "compare": {
     "title": "Compare runs",
     "sharedHeading": "On shared cases",
-    "sharedCases": "Compared on {shared} shared cases (old {old}, new {new})",
+    "sharedCases": "Compared on {shared, plural, one {# shared case} other {# shared cases}} (old {old}, new {new})",
     "oldRun": "Old run",
     "newRun": "New run",
     "totalsHeading": "Totals of each run",
@@ -334,7 +334,7 @@
     "unknown": "The case failed for an unknown reason."
   },
   "deltaReasons": {
-    "metric_null": "A metric is n/a in one of the runs.",
+    "metric_null": "A metric is n/a in at least one of the runs.",
     "cost_unknown": "The cost of a shared case is unknown, so the totals are lower bounds.",
     "no_shared_cases": "The runs share no case.",
     "unknown": "No change can be shown."
@@ -399,7 +399,7 @@
     "allAgents": "All agents",
     "notFound": "This agent does not exist or was deleted.",
     "loadFailed": "The agent could not be loaded.",
-    "runEval": "Run eval",
+    "runEval": "Run all evals",
     "delta": {
       "up": "{points} · up from the previous run",
       "down": "{points} · down from the previous run",
@@ -410,7 +410,7 @@
       "dataset_differs": "No change shown: the two runs used different dataset versions.",
       "old_has_errors": "No change shown: the previous run has cases that ended in an error.",
       "new_has_errors": "No change shown: the latest run has cases that ended in an error.",
-      "metric_null": "No change shown: this metric is n/a in one of the two runs."
+      "metric_null": "No change shown: this metric is n/a in at least one of the two runs."
     }
   }
 }

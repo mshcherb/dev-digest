@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 /** Border longhands only; colours are CSS variables. */
 export const s = {
   scroll: {
+    position: "relative",
     overflowX: "auto",
     borderWidth: 1,
     borderStyle: "solid",
@@ -50,6 +51,9 @@ export const s = {
   line: { fontSize: 12, color: "var(--text-secondary)", whiteSpace: "nowrap" } satisfies CSSProperties,
   /** The model is the long part: it wraps inside the column, so it is readable without hover. */
   model: { maxWidth: 150, whiteSpace: "normal", overflowWrap: "anywhere" } satisfies CSSProperties,
+  /** A disabled checkbox must not pass for an enabled one in the dark theme. */
+  boxOff: { opacity: 0.35, cursor: "not-allowed" } satisfies CSSProperties,
+  agentName: { overflowWrap: "anywhere" } satisfies CSSProperties,
   status: { marginTop: 2 } satisfies CSSProperties,
   thNum: { textAlign: "right" } satisfies CSSProperties,
   thBox: { width: 1, padding: "8px 2px 8px 8px" } satisfies CSSProperties,

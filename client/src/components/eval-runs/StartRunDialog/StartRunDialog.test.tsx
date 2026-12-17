@@ -85,4 +85,11 @@ describe("StartRunDialog", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("AC-70: a long unbroken case, agent or model name wraps inside the dialog", () => {
+    open({ model: "m".repeat(150), single: { id: "c1", name: "N".repeat(150) }, caseCount: 1 });
+    const text = screen.getByText(/N{150}/);
+    expect(text).toHaveTextContent("m".repeat(150));
+    expect(text).toHaveStyle({ overflowWrap: "anywhere" });
+  });
 });

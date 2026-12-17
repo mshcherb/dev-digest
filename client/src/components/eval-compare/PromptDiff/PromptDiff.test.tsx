@@ -40,4 +40,9 @@ describe("PromptDiff", () => {
     expect(screen.getByText("The system prompts are identical.")).toBeInTheDocument();
     expect(screen.queryByRole("list")).toBeNull();
   });
+
+  it("AC-94: the scrolling list is positioned, so the hidden line names cannot stretch the page", () => {
+    renderWithProviders(<PromptDiff lines={[{ kind: "added", text: "new rule" }]} />);
+    expect(screen.getByRole("list")).toHaveStyle({ position: "relative", overflow: "auto" });
+  });
 });

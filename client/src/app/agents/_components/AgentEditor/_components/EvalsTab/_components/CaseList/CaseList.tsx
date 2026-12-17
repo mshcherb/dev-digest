@@ -2,13 +2,13 @@
    error with its reason, "never run", "Edited since last result"), and the row actions Confirm (a
    draft), Run, Edit and Delete (AC-04, AC-05, AC-17, AC-20, AC-67, AC-68, AC-69). Run needs a
    confirmed case and no running run. Run and Delete only ask the parent to open their dialog. A
-   failed Confirm is shown above the list, with the case name. The row wraps instead of scrolling:
+   failed Confirm is shown in the row of that case. The result line has an icon too (passed, not passed, error, never run), never colour alone. The row wraps instead of scrolling:
    the name breaks anywhere, and the actions drop under the text when the pane is narrow. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button } from "@devdigest/ui";
+import { Button, Icon, type IconName } from "@devdigest/ui";
 import type { AgentEvalCaseRow } from "@devdigest/shared";
 import { PendingButton } from "@/components/eval-case";
 import { focusIsLost } from "@/lib/eval-focus";
@@ -59,14 +59,17 @@ export function CaseList({
     return `${verdict} · ${t("tab.expectedGot", { expected: latest.expected ?? 0, got: latest.got ?? 0 })}`;
   };
 
+  const confirmError = confirm.isError ? (
+    <div role="alert" style={s.error}>
+      {failed ? `${failed.name}: ` : ""}
+      {t(evalErrorKey(confirm.error), evalErrorValues(confirm.error))}
+    </div>
+  ) : null;
+
   return (
     <>
-      {confirm.isError && (
-        <div role="alert" style={s.error}>
-          {failed ? `${failed.name}: ` : ""}
-          {t(evalErrorKey(confirm.error), evalErrorValues(confirm.error))}
-        </div>
-      )}
+      {/* The case is gone from the list (it was read again): nowhere else to show the error. */}
+      {!failed && confirmError}
       <ul style={s.list} aria-label={t("tab.casesHeading")}>
         {cases.map((c) => {
           const confirming = confirm.isPending && confirm.variables === c.id;
@@ -76,7 +79,7 @@ export function CaseList({
                 <span style={s.name}>{c.name}</span>
                 <span style={s.meta}>
                   <span>{t(evalMessageKey("kinds", c.kind))}</span>
-                  <span>{latestText(c)}</span>
+                  <ResultLine row={c} text={latestText(c)} />
                   {c.latest?.edited_since && <span>{t("tab.editedSince")}</span>}
                 </span>
               </div>
@@ -132,10 +135,33 @@ export function CaseList({
                   {t("common.delete")}
                 </Button>
               </div>
+              {failed?.id === c.id && confirmError}
             </li>
           );
         })}
       </ul>
     </>
+  );
+}
+
+function ResultLine({ row, text }: { row: AgentEvalCaseRow; text: string }) {
+  const latest = row.latest;
+  let icon: IconName = "Clock";
+  let tone = "var(--text-secondary)";
+  if (latest?.status === "error") {
+    icon = "AlertTriangle";
+    tone = "var(--crit)";
+  } else if (latest?.passed != null) {
+    icon = latest.passed ? "CheckCircle" : "XCircle";
+    tone = latest.passed ? "var(--ok)" : "var(--crit)";
+  }
+  const I = Icon[icon];
+  return (
+    <span style={s.result}>
+      <span aria-hidden="true" style={{ display: "inline-flex", color: tone }}>
+        <I size={13} />
+      </span>
+      {text}
+    </span>
   );
 }

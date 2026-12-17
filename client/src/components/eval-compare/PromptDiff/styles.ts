@@ -5,6 +5,7 @@ export const s = {
     margin: 0,
     padding: 0,
     listStyle: "none",
+    position: "relative",
     maxHeight: 280,
     overflow: "auto",
     border: "1px solid var(--border)",

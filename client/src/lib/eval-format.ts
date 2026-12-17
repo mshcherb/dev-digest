@@ -216,6 +216,14 @@ export function evalErrorKey(error: unknown): string {
   return GENERIC_ERROR_KEY;
 }
 
+/**
+ * An id that names nothing: 404, or 422 for an id that is not even well formed (a typed URL). Screens
+ * of one agent or one run say "not found" for both, never "check the fields".
+ */
+export function isMissingId(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || (error.status === 422 && error.code === "validation_error"));
+}
+
 /** ICU values for the message of `evalErrorKey`. */
 export function evalErrorValues(error: unknown): { provider: string } {
   return { provider: missingKeyProvider(error) ?? "" };

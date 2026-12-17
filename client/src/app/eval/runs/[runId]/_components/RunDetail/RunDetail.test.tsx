@@ -196,4 +196,32 @@ describe("RunDetail", () => {
     await screen.findByRole("region", { name: "Case Null check" });
     await waitFor(() => expect(api.sent("GET", "/eval-runs/run1").length).toBe(2));
   });
+
+  it("AC-49: a failed run shows passed as n/a and leaves out the stored invalid-citation, duplicate and unlabelled counts", async () => {
+    // The server stores 0 in these counters for a failed run; the screen must not read them as results.
+    show(
+      runDetail({
+        status: "failed",
+        fail_reason: "interrupted",
+        metrics: { ...METRICS, recall: null, precision: null, grounding: null, scored: 2, total: 6, errors: 4, passed: 0, dropped: 0, duplicates: 0, unlabelled: 0 },
+      }),
+    );
+    renderWithProviders(<RunDetail runId="run1" />);
+    await screen.findByText("The run failed: the server stopped during the run");
+    const metrics = within(document.getElementById("run-metrics")!.closest("section")!);
+    expect(metrics.getByText("Passed").nextSibling).toHaveTextContent("n/a");
+    expect(screen.queryByText("0/6")).toBeNull();
+    expect(metrics.queryByText(/invalid citation/)).toBeNull();
+    expect(metrics.queryByText(/duplicate/)).toBeNull();
+    expect(metrics.queryByText(/unlabelled/)).toBeNull();
+    // The coverage line stays.
+    expect(metrics.getByText(/2 of 6 cases scored/)).toBeInTheDocument();
+  });
+
+  it("AC-74: a malformed run id (422) reads as not found, not as 'check the fields'", async () => {
+    show({ error: { code: "validation_error", message: "SERVER TEXT" } }, 422);
+    renderWithProviders(<RunDetail runId="run1" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This item no longer exists.");
+    expect(screen.queryByText(/Check the fields/)).toBeNull();
+  });
 });
