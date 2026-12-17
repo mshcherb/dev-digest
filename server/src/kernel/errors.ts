@@ -32,7 +32,18 @@ export type ErrorCode =
   | 'convention_not_found'
   | 'intent_extraction_failed'
   | 'brief_in_progress'
-  | 'brief_generation_failed';
+  | 'brief_generation_failed'
+  | 'eval_finding_not_decided'
+  | 'eval_finding_agent_missing'
+  | 'eval_diff_unavailable'
+  | 'eval_finding_not_in_diff'
+  | 'eval_case_exists'
+  | 'eval_no_confirmed_cases'
+  | 'eval_case_not_confirmed'
+  | 'eval_run_in_progress'
+  | 'eval_run_not_comparable'
+  | 'eval_diff_too_large'
+  | 'eval_too_many_cases';
 
 export class AppError extends Error {
   constructor(

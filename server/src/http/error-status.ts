@@ -33,6 +33,17 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   intent_extraction_failed: 502,
   brief_in_progress: 409,
   brief_generation_failed: 502,
+  eval_finding_not_decided: 409,
+  eval_finding_agent_missing: 409,
+  eval_diff_unavailable: 409,
+  eval_finding_not_in_diff: 409,
+  eval_case_exists: 409,
+  eval_no_confirmed_cases: 409,
+  eval_case_not_confirmed: 409,
+  eval_run_in_progress: 409,
+  eval_run_not_comparable: 409,
+  eval_diff_too_large: 422,
+  eval_too_many_cases: 422,
 };
 
 /** Status for an `AppError` code; an unmapped code falls back to 400. */
