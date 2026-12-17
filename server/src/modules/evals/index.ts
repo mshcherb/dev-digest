@@ -6,6 +6,7 @@ import { CreateCaseFromFinding, PreviewCaseFromFinding } from './application/cas
 import { CompareRuns } from './application/compare-runs.js';
 import { EvalRunner } from './application/eval-runner.js';
 import { GetDashboard } from './application/get-dashboard.js';
+import { CreateManualCase } from './application/manual-case.js';
 import { ConfirmCase, DeleteCase, GetCase, ListPrCases, UpdateCase } from './application/manage-cases.js';
 import type { AgentReader, FindingSource, PromptFormat, ReviewDiffSource, Timer } from './application/ports.js';
 import { ListAgentCases } from './application/read-cases.js';
@@ -89,6 +90,7 @@ export function createEvalsModule(deps: {
   const useCases = {
     previewCase: new PreviewCaseFromFinding(prepare),
     createCase: new CreateCaseFromFinding({ ...prepare, cases, hasher, clock }),
+    createManualCase: new CreateManualCase({ agents, cases, inspector, hasher, clock }),
     listPrCases: new ListPrCases({ findings: deps.reviews, cases }),
     listAgentCases: new ListAgentCases({ agents, reads }),
     getCase: new GetCase({ cases }),

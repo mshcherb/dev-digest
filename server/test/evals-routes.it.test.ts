@@ -24,6 +24,13 @@ import * as t from '../src/db/schema.js';
 const d = (await dockerAvailable()) ? describe : describe.skip;
 
 const MALFORMED = 'not-a-uuid';
+const manualBody = (over: Record<string, unknown> = {}) => ({
+  name: 'By hand',
+  kind: 'must_find',
+  diff: '--- a/src/m.ts\n+++ b/src/m.ts\n@@ -1,2 +1,3 @@\n keep\n+added\n tail\n',
+  expectations: [{ file: 'src/m.ts', start_line: 2, end_line: 2, severity: null, category: null, title: null }],
+  ...over,
+});
 const bodyFor = (file = 'src/a.ts') => ({
   name: 'My case',
   expectations: [{ file, start_line: 2, end_line: 2, severity: null, category: null, title: null }],
@@ -352,6 +359,40 @@ d('eval case routes (integration)', () => {
     expect(auth.every(isFakeKeyHeader)).toBe(true);
   });
 
+  // ------------------------------------------------------------ P3: Case Editor
+
+  it('AC-81: a case by hand is stored normalised, then edited with a new diff; unreadable pastes are refused with the codes of AC-82 and AC-09', async () => {
+    const agent = await fx.agent();
+    const made = await h.post(`/agents/${agent.id}/eval-cases`, manualBody({ pr_title: 'Typed title' }));
+    expect(made.status).toBe(201);
+    // No `diff --git` line was pasted: the server added it, and a case by hand has no provenance.
+    expect(made.body).toMatchObject({
+      kind: 'must_find', state: 'confirmed', provenance: null, agent_id: agent.id,
+      pr: { number: null, title: 'Typed title', author: null, body: null },
+    });
+    expect(made.body.diff.startsWith('diff --git a/src/m.ts b/src/m.ts\n--- a/src/m.ts')).toBe(true);
+    expect((await h.get(`/eval-cases/${made.body.id}`)).body).toEqual(made.body);
+
+    const draft = await h.post(`/agents/${agent.id}/eval-cases`, manualBody({ kind: 'must_not_flag' }));
+    expect([draft.status, draft.body.state]).toEqual([201, 'draft']);
+
+    // AC-83: the expectation lost its file; nothing is stored.
+    const gone = await h.patch(`/eval-cases/${made.body.id}`, { diff: manualBody().diff.replace(/src\/m\.ts/g, 'src/other.ts') });
+    expect([gone.status, gone.body.error.code, gone.body.error.details]).toEqual([422, 'validation_error', { expectation: 0, reason: 'unknown_file' }]);
+    expect((await h.get(`/eval-cases/${made.body.id}`)).body).toEqual(made.body);
+    const edited = await h.patch(`/eval-cases/${made.body.id}`, { diff: manualBody().diff.replace('+added', '+changed'), pr_body: 'Body' });
+    expect(edited.status).toBe(200);
+    expect(edited.body.diff).toContain('+changed');
+    expect(edited.body.pr.body).toBe('Body');
+    expect(edited.body.content_hash).not.toBe(made.body.content_hash);
+
+    const text = await h.post(`/agents/${agent.id}/eval-cases`, manualBody({ diff: 'just text' }));
+    expect([text.status, text.body.error.code]).toEqual([422, 'validation_error']);
+    const huge = await h.post(`/agents/${agent.id}/eval-cases`, manualBody({ diff: `--- a/src/m.ts\n+++ b/src/m.ts\n@@ -1,2 +1,3 @@\n keep\n+${'x'.repeat(100_000)}\n tail\n` }));
+    expect([huge.status, huge.body.error.code]).toEqual([422, 'eval_diff_too_large']);
+    expect((await h.get(`/agents/${agent.id}/eval-cases`)).body.cases).toHaveLength(2);
+  });
+
   // ------------------------------------------------------------ NFR-07
 
   describe('NFR-07: workspace scope of every eval route', () => {
@@ -388,6 +429,7 @@ d('eval case routes (integration)', () => {
       { route: 'GET /findings/:id/eval-case', malformed: `/findings/${MALFORMED}/eval-case`, foreign: `/findings/${foreignIds.finding}/eval-case` },
       { route: 'POST /findings/:id/eval-case', malformed: `/findings/${MALFORMED}/eval-case`, foreign: `/findings/${foreignIds.finding}/eval-case`, body: bodyFor() },
       { route: 'GET /pulls/:id/eval-cases', malformed: `/pulls/${MALFORMED}/eval-cases`, foreign: `/pulls/${foreignIds.pull}/eval-cases` },
+      { route: 'POST /agents/:id/eval-cases', malformed: `/agents/${MALFORMED}/eval-cases`, foreign: `/agents/${foreignIds.agent}/eval-cases`, body: manualBody() },
       { route: 'GET /agents/:id/eval-cases', malformed: `/agents/${MALFORMED}/eval-cases`, foreign: `/agents/${foreignIds.agent}/eval-cases` },
       { route: 'GET /eval-cases/:id', malformed: `/eval-cases/${MALFORMED}`, foreign: `/eval-cases/${foreignIds.caseId}` },
       { route: 'PATCH /eval-cases/:id', malformed: `/eval-cases/${MALFORMED}`, foreign: `/eval-cases/${foreignIds.caseId}`, body: { name: 'HACKED' } },

@@ -6,6 +6,8 @@ export const EVAL_CASE_TIMEOUT_MS = 180_000;
 /** Per model answer: the first request, at most 2 re-asks, and transport retries within the rest. */
 export const EVAL_MAX_HTTP_REQUESTS = 5;
 export const EVAL_MAX_DIFF_CHARS = 100_000;
+/** Files with a hunk in a diff written by hand (AC-82). */
+export const EVAL_MAX_MANUAL_DIFF_FILES = 5;
 /** Input tokens of a first request, estimated as characters / 4. */
 export const EVAL_MAX_INPUT_TOKENS = 60_000;
 /** Output tokens per request; Anthropic keeps its adapter default of 4 096. */

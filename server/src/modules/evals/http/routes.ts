@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import {
   AgentEvalCase,
+  AgentEvalCaseCreate,
   AgentEvalCaseFromFinding,
   AgentEvalCaseList,
   AgentEvalCasePreview,
@@ -19,6 +20,7 @@ import { IdParams } from '../../_shared/schemas.js';
 import type { CompareRuns } from '../application/compare-runs.js';
 import type { CreateCaseFromFinding, PreviewCaseFromFinding } from '../application/case-from-finding.js';
 import type { GetDashboard } from '../application/get-dashboard.js';
+import type { CreateManualCase } from '../application/manual-case.js';
 import type { ConfirmCase, DeleteCase, GetCase, ListPrCases, UpdateCase } from '../application/manage-cases.js';
 import type { ListAgentCases } from '../application/read-cases.js';
 import type { GetRun, ListAgentRuns } from '../application/read-runs.js';
@@ -39,6 +41,7 @@ import { CompareQuery, OkResponse, RunViewQuery } from './schemas.js';
 export interface EvalsUseCases {
   previewCase: PreviewCaseFromFinding;
   createCase: CreateCaseFromFinding;
+  createManualCase: CreateManualCase;
   listPrCases: ListPrCases;
   listAgentCases: ListAgentCases;
   getCase: GetCase;
@@ -84,6 +87,23 @@ export default function evalsRoutes(appBase: FastifyInstance, uc: EvalsUseCases)
     toCaseListDto(await uc.listAgentCases.execute(await workspace(req), req.params.id)),
   );
 
+  app.post(
+    '/agents/:id/eval-cases',
+    { schema: { params: IdParams, body: AgentEvalCaseCreate, response: { 201: AgentEvalCase } } },
+    async (req, reply) => {
+      const b = req.body;
+      const saved = await uc.createManualCase.execute(await workspace(req), req.params.id, {
+        name: b.name,
+        kind: b.kind,
+        diff: b.diff,
+        ...(b.pr_title !== undefined ? { prTitle: b.pr_title } : {}),
+        ...(b.pr_body !== undefined ? { prBody: b.pr_body } : {}),
+        expectations: b.expectations.map(toExpectation),
+      });
+      return reply.status(201).send(toCaseDto(saved));
+    },
+  );
+
   // ---- One case ----
   app.get('/eval-cases/:id', { schema: { params: IdParams, response: { 200: AgentEvalCase } } }, async (req) =>
     toCaseDto(await uc.getCase.execute(await workspace(req), req.params.id)),
@@ -93,11 +113,14 @@ export default function evalsRoutes(appBase: FastifyInstance, uc: EvalsUseCases)
     '/eval-cases/:id',
     { schema: { params: IdParams, body: AgentEvalCaseUpdate, response: { 200: AgentEvalCase } } },
     async (req) => {
-      const { name, note, expectations } = req.body;
+      const { name, note, expectations, diff, pr_title: prTitle, pr_body: prBody } = req.body;
       const updated = await uc.updateCase.execute(await workspace(req), req.params.id, {
         ...(name !== undefined ? { name } : {}),
         ...(note !== undefined ? { note } : {}),
         ...(expectations !== undefined ? { expectations: expectations.map(toExpectation) } : {}),
+        ...(diff !== undefined ? { diff } : {}),
+        ...(prTitle !== undefined ? { prTitle } : {}),
+        ...(prBody !== undefined ? { prBody } : {}),
       });
       return toCaseDto(updated);
     },

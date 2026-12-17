@@ -5,6 +5,7 @@ import { validateExpectations } from '../domain/expectations.js';
 import { caseContentHash } from '../domain/versions.js';
 import type { Expectation } from '../domain/types.js';
 import { assertExpectationCount } from './case-from-finding.js';
+import { readPastedDiff } from './manual-case.js';
 import type { DiffInspector, EvalCaseRepository, FindingSource, Hasher, PrCaseLink } from './ports.js';
 
 const caseNotFound = () => new NotFoundError('Eval case not found');
@@ -35,6 +36,11 @@ export interface CaseEdit {
   /** `null` clears the note; absent keeps it. */
   note?: string | null;
   expectations?: Expectation[];
+  /** A pasted diff: normalised and checked like a new manual case (AC-82). */
+  diff?: string;
+  prTitle?: string;
+  /** `null` clears the body; absent keeps it. */
+  prBody?: string | null;
 }
 
 export class UpdateCase {
@@ -42,25 +48,35 @@ export class UpdateCase {
     private readonly deps: { cases: EvalCaseRepository; inspector: DiffInspector; hasher: Hasher; clock: Clock },
   ) {}
 
-  /** Kind and state stay. New expectations are checked against the frozen diff and change the content hash. */
+  /**
+   * Kind and state stay. New expectations are checked against the frozen diff and change the content hash.
+   * A new diff replaces the frozen one and then ALL expectations, the old ones too, are checked against it (AC-83).
+   */
   async execute(workspaceId: string, caseId: string, edit: CaseEdit): Promise<EvalCase> {
     const current = await this.deps.cases.get(workspaceId, caseId);
     if (!current) throw caseNotFound();
 
     const expectations = edit.expectations ?? current.expectations;
-    if (edit.expectations) {
-      assertExpectationCount(edit.expectations);
+    if (edit.expectations) assertExpectationCount(edit.expectations);
+    let diff = current.diff;
+    if (edit.diff !== undefined) {
+      const read = readPastedDiff(this.deps.inspector, edit.diff);
+      diff = read.diff;
+      validateExpectations(expectations, read.files);
+    } else if (edit.expectations) {
       validateExpectations(edit.expectations, this.deps.inspector.files(current.diff));
     }
+    const prTitle = edit.prTitle === undefined ? current.prTitle : edit.prTitle;
+    const prBody = edit.prBody === undefined ? current.prBody : edit.prBody;
     const contentHash = caseContentHash(
       {
         kind: current.kind,
         input: {
-          diff: current.diff,
+          diff,
           prNumber: current.prNumber,
-          prTitle: current.prTitle,
+          prTitle,
           prAuthor: current.prAuthor,
-          prBody: current.prBody,
+          prBody,
         },
         expectations,
       },
@@ -70,6 +86,9 @@ export class UpdateCase {
       name: edit.name === undefined ? current.name : edit.name.trim(),
       note: edit.note === undefined ? current.note : edit.note,
       expectations,
+      diff,
+      prTitle,
+      prBody,
       contentHash,
       updatedAt: this.deps.clock.now(),
     });

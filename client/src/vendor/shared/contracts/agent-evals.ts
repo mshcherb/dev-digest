@@ -150,12 +150,35 @@ export const AgentEvalCaseFromFinding = z.object({
 });
 export type AgentEvalCaseFromFinding = z.infer<typeof AgentEvalCaseFromFinding>;
 
+/**
+ * Pasted diff text. No upper bound here: the server measures the normalised text and answers
+ * `eval_diff_too_large`; the request body limit of the server bounds the paste itself.
+ */
+const AgentEvalDiffText = z.string().min(1);
+const AgentEvalPrTitle = z.string().max(500);
+const AgentEvalPrBody = z.string().max(65_536);
+
 export const AgentEvalCaseUpdate = z.object({
   name: AgentEvalName.optional(),
   note: AgentEvalNote.nullable().optional(),
   expectations: AgentEvalExpectations.optional(),
+  diff: AgentEvalDiffText.optional(),
+  pr_title: AgentEvalPrTitle.optional(),
+  /** `null` clears the body; absent keeps it. */
+  pr_body: AgentEvalPrBody.nullable().optional(),
 });
 export type AgentEvalCaseUpdate = z.infer<typeof AgentEvalCaseUpdate>;
+
+/** Body of `POST /agents/:id/eval-cases`: a case written by hand (Case Editor). */
+export const AgentEvalCaseCreate = z.object({
+  name: AgentEvalName,
+  kind: AgentEvalKind,
+  diff: AgentEvalDiffText,
+  pr_title: AgentEvalPrTitle.optional(),
+  pr_body: AgentEvalPrBody.nullable().optional(),
+  expectations: AgentEvalExpectations,
+});
+export type AgentEvalCaseCreate = z.infer<typeof AgentEvalCaseCreate>;
 
 export const AgentEvalPrCases = z.object({
   cases: z.array(z.object({ finding_id: z.string(), case_id: z.string(), agent_id: z.string() })),

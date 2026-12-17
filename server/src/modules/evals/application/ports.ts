@@ -18,6 +18,11 @@ export interface DiffInspector {
   sectionFor(raw: string, path: string): string | null;
   /** Files with hunks and the new-side lines their hunks cover (the lines the grounding gate accepts). */
   files(raw: string): { path: string; lines: Set<number> }[];
+  /**
+   * A pasted diff as the parser reads it: LF line ends, no trailing newline, and a `diff --git` line before
+   * each file of a diff that has none. A diff that already has `diff --git` lines is only cleaned of CRLF.
+   */
+  normalize(raw: string): string;
 }
 
 /** Hex SHA-256 of the UTF-8 text. */
@@ -83,6 +88,9 @@ export interface EvalCaseChange {
   name: string;
   note: string | null;
   expectations: Expectation[];
+  diff: string;
+  prTitle: string;
+  prBody: string | null;
   contentHash: string;
   updatedAt: Date;
 }

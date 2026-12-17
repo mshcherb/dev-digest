@@ -3,6 +3,86 @@ import { parseUnifiedDiff } from '../../../adapters/git/diff-parser.js';
 import type { DiffInspector } from '../application/ports.js';
 
 const FILE_HEADER = 'diff --git';
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+/** Lines git prints between `diff --git` and `---`. They belong to the file that follows them. */
+const EXTENDED_HEADERS = [
+  'index ',
+  'new file mode',
+  'deleted file mode',
+  'old mode',
+  'new mode',
+  'similarity index',
+  'dissimilarity index',
+  'rename from',
+  'rename to',
+  'copy from',
+  'copy to',
+];
+
+/** Path of a `---` / `+++` line: the text after the marker, cut at a tab (timestamp), without `a/` or `b/`. */
+function headerPath(line: string, prefix: 'a/' | 'b/'): string {
+  const tab = line.indexOf('\t', 4);
+  const text = (tab === -1 ? line.slice(4) : line.slice(4, tab)).trim();
+  return text.startsWith(prefix) ? text.slice(2) : text;
+}
+
+/**
+ * A pasted diff in the form the parser reads: LF line ends, no trailing newline, and, when the paste
+ * has no `diff --git` line at all, one such line before each `---` / `+++` pair that stands outside a
+ * hunk (the parser starts a file only at `diff --git`, so it would merge the files). Whether a line is
+ * inside a hunk comes from the counts of its `@@` line, so a removed line `-- x` (printed `--- x`) is
+ * content. One pass over the lines; the only pattern is anchored and runs on one line.
+ */
+export function normalizePastedDiff(raw: string): string {
+  let text = raw.includes('\r') ? raw.split('\r\n').join('\n') : raw;
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 10) end--;
+  text = text.slice(0, end);
+  if (text.startsWith(FILE_HEADER) || text.includes(`\n${FILE_HEADER}`)) return text;
+
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let oldLeft = 0;
+  let newLeft = 0;
+  /** Where the extended header lines directly before the current line start in `out`, or -1. */
+  let pending = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const hunk = HUNK_HEADER.exec(line);
+    if (hunk) {
+      oldLeft = hunk[2] === undefined ? 1 : Number(hunk[2]);
+      newLeft = hunk[4] === undefined ? 1 : Number(hunk[4]);
+      pending = -1;
+      out.push(line);
+      continue;
+    }
+    if (oldLeft > 0 || newLeft > 0) {
+      const c = line.charAt(0);
+      if (c === '+') newLeft--;
+      else if (c === '-') oldLeft--;
+      else if (c !== '\\') {
+        // Context line, also an empty one (an editor may have stripped the space).
+        oldLeft--;
+        newLeft--;
+      }
+      out.push(line);
+      continue;
+    }
+    if (line.startsWith('--- ') && lines[i + 1]?.startsWith('+++ ')) {
+      const newPath = headerPath(lines[i + 1]!, 'b/');
+      const path = newPath === '/dev/null' ? headerPath(line, 'a/') : newPath;
+      out.splice(pending === -1 ? out.length : pending, 0, `${FILE_HEADER} a/${path} b/${path}`);
+      pending = -1;
+    } else if (EXTENDED_HEADERS.some((h) => line.startsWith(h))) {
+      if (pending === -1) pending = out.length;
+    } else {
+      pending = -1;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
 
 /** Path of a section: its first `+++` line before the first hunk, read as `parseUnifiedDiff` reads it. */
 function sectionPath(lines: readonly string[]): string | null {
@@ -36,6 +116,10 @@ export class ParsedDiffInspector implements DiffInspector {
       return text.endsWith('\n') ? text.slice(0, -1) : text;
     }
     return null;
+  }
+
+  normalize(raw: string): string {
+    return normalizePastedDiff(raw);
   }
 
   files(raw: string): { path: string; lines: Set<number> }[] {

@@ -47,6 +47,9 @@ export class DrizzleEvalCaseRepository implements EvalCaseRepository {
           name: change.name,
           note: change.note,
           expectations: change.expectations,
+          diff: change.diff,
+          prTitle: change.prTitle,
+          prBody: change.prBody,
           contentHash: change.contentHash,
           updatedAt: change.updatedAt,
         })
