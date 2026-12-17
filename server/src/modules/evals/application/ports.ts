@@ -343,6 +343,12 @@ export interface ClosedRun {
   durationMs: number;
 }
 
+/** What the recovery did: the runs it closed and the runs whose own transaction failed. */
+export interface CloseInterruptedResult {
+  closed: ClosedRun[];
+  failedRunIds: string[];
+}
+
 /** Every method is scoped by workspace, except `closeInterrupted`, which is the boot-time recovery over all workspaces. */
 export interface EvalRunRepository {
   /** Stores the run (`running`) and one `pending` result per case in one transaction; returns the run id. Throws `RunningRunConflict`. */
@@ -362,9 +368,10 @@ export interface EvalRunRepository {
   /**
    * Recovery: each `running` run of any workspace, in its own locked transaction, becomes `failed` /
    * `interrupted` with null metrics (counts real), its `pending` results `error` / `interrupted`, its
-   * scored results kept. Returns the runs it closed.
+   * scored results kept. Returns the runs it closed; a run whose own transaction failed stays `running`
+   * and is listed in `failedRunIds` (the others are still closed). Throws only when the runs cannot be listed.
    */
-  closeInterrupted(finishedAt: Date): Promise<ClosedRun[]>;
+  closeInterrupted(finishedAt: Date): Promise<CloseInterruptedResult>;
 }
 
 /** Starts the stored snapshot in the background. The returned promise is never awaited by the start use case. */

@@ -302,6 +302,25 @@ describe('EvalRunner: a run closed by somebody else (AC-50)', () => {
     expect(h.logger.lines).toHaveLength(1);
     expect(h.logger.lines[0]!.level).toBe('warn');
   });
+
+  it('AC-50: a run whose own recovery failed gets one warn with its id only, the others are closed and counted', async () => {
+    const h = runHarness({ engine: new FakeCaseEngine(() => scored()) });
+    // Two runs left `running` by a crash: one whose recovery fails, one that recovers.
+    const aId = await h.runs.create(WS, { agentId: 'agent-1', scope: 'full', startedAt: new Date('2026-12-17T10:00:00.000Z') } as never, []);
+    const a = { runId: aId };
+    h.runs.failRecoveryOf.add(a.runId);
+    const b = await h.runs.create(WS, { agentId: 'agent-2', scope: 'full', startedAt: new Date('2026-12-17T10:00:00.000Z') } as never, []);
+    await expect(h.recovery.execute()).resolves.toBe(1);
+
+    expect(h.runs.runs.get(a.runId)!.status).toBe('running');
+    expect(h.runs.runs.get(b)!.status).toBe('failed');
+    const warns = h.logger.lines.filter((l) => l.level === 'warn');
+    expect(warns).toHaveLength(1);
+    // Only the run id and a fixed text: no error text, no PR content.
+    expect(warns[0]!.obj).toEqual({ run_id: a.runId });
+    expect(warns[0]!.msg).toBe('eval run recovery failed for one run');
+    expect(h.logger.lines.filter((l) => l.level === 'info')).toHaveLength(1);
+  });
 });
 
 describe('EvalRunner: the provider and the log (AC-26, AC-35, NFR-01, NFR-08)', () => {

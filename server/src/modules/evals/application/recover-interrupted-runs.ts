@@ -18,11 +18,20 @@ export class RecoverInterruptedRuns {
   async execute(): Promise<number> {
     const { runs, clock, logger } = this.deps;
     let closed;
+    let failedRunIds: string[];
     try {
-      closed = await runs.closeInterrupted(clock.now());
+      ({ closed, failedRunIds } = await runs.closeInterrupted(clock.now()));
     } catch {
       logger.warn({}, 'eval run recovery failed');
       return 0;
+    }
+    // A run that stays `running` is retried at the next start; its id is the only detail logged.
+    for (const runId of failedRunIds) {
+      try {
+        logger.warn({ run_id: runId }, 'eval run recovery failed for one run');
+      } catch {
+        /* a failing logger must not reject the recovery */
+      }
     }
     for (const r of closed) {
       logger.info(

@@ -8,6 +8,7 @@ import type {
   CaseReviewEngine,
   CaseReviewResult,
   ClosedRun,
+  CloseInterruptedResult,
   EngineCase,
   EngineConfig,
   RunFinish,
@@ -331,10 +332,18 @@ export class InMemoryRunRepository implements EvalRunRepository {
     return outcome;
   }
 
-  async closeInterrupted(finishedAt: Date): Promise<ClosedRun[]> {
+  /** Run ids whose recovery fails (their own transaction); they stay `running`. */
+  failRecoveryOf = new Set<string>();
+
+  async closeInterrupted(finishedAt: Date): Promise<CloseInterruptedResult> {
     const closed: ClosedRun[] = [];
+    const failedRunIds: string[] = [];
     for (const [runId, run] of this.runs) {
       if (run.status !== 'running') continue;
+      if (this.failRecoveryOf.has(runId)) {
+        failedRunIds.push(runId);
+        continue;
+      }
       for (const r of run.results.values()) if (r.status === 'pending') Object.assign(r, { status: 'error', errorReason: 'interrupted' });
       const outcomes: CaseOutcome[] = [...run.results.values()].map((r) => ({
         kind: 'must_find',
@@ -364,7 +373,7 @@ export class InMemoryRunRepository implements EvalRunRepository {
         durationMs: Math.max(0, finishedAt.getTime() - run.run.startedAt.getTime()),
       });
     }
-    return closed;
+    return { closed, failedRunIds };
   }
 }
 
