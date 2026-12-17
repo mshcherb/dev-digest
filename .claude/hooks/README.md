@@ -34,6 +34,8 @@ Text with a quote or substitution whose end is not found counts as a push if it 
 
 - A push hidden in a script, an npm script, a git alias, a variable (`g=git; $g push`), the output of a substitution
   (`$(which git) push`), another program, or a tool other than Bash. Pushes typed by the user in their own terminal are not hooked at all.
+- In a heredoc fed to a shell: a push whose quotes or substitution span several lines (`git -C "$(a`, then `b)" push`).
+  Heredoc lines are read one by one; only lines continued with a backslash are joined.
 - `gh pr create`, which can push the branch itself.
 - Integration tests, e2e, type checks and lint: CI runs them.
 - Tests judge the working tree of this checkout, not the pushed commits. An uncommitted fix can hide a red commit, and

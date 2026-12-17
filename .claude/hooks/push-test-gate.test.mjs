@@ -67,12 +67,25 @@ describe('isPush: substitutions', () => {
   ]) test(`not a push: ${JSON.stringify(c)}`, () => assert.equal(isPush(c), false));
 });
 
+describe('isPush: a backslash at the end of a line continues it', () => {
+  for (const c of [
+    'bash -c "git \\\n  push"', 'bash -c "git pu\\\nsh"', 'bash -c "git \\\\\n push"', "bash -c 'git \\\n push'", 'echo "$(git \\\n push)"', 'echo "`git \\\n push`"',
+    'bash <<EOF\ngit \\\n push\nEOF', "bash <<'EOF'\ngit \\\n push\nEOF", 'bash <<-EOF\n\tgit \\\n\tpush\n\tEOF', 'bash <<EOF\ngit \\\n -C x \\\n push\nEOF',
+    'bash <<EOF\ngit \\\\\n push\nEOF', 'cat <<EOF\na \\\nEOF\n"\nEOF\ngit push; echo "', "cat <<'EOF'\na \\\nEOF\ngit push", "bash <<'EOF'\n# a \\\ngit push\nEOF",
+    '# a \\\ngit push', 'bash <<EOF\ngit \\\n push',
+  ]) test(`push: ${JSON.stringify(c)}`, () => assert.equal(isPush(c), true));
+  for (const c of [
+    'git commit -m "explain git \\\npush"', 'bash -c "git \\\n status" push', "cat <<'EOF'\nrun git \\\npush now\nEOF", 'bash <<EOF\ngit \\\\\\\\\n push\nEOF',
+  ]) test(`not a push: ${JSON.stringify(c)}`, () => assert.equal(isPush(c), false));
+});
+
 describe('isPush: a command of about 200 KB takes linear time', () => {
   const fill = (unit) => unit.repeat(Math.ceil(200_000 / unit.length));
   for (const [c, expected] of [
     [`echo "${fill('$(a) ')}"`, false], [`echo ${fill('$(a) ')}`, false], [`echo ${fill('`a` ')}`, false], [`echo "$(${fill('a;')})"`, false],
     [`echo \`${fill('a;')}\``, false], [`echo '${fill('git ')}`, false], [`cat ${fill('<<E $(a) ')}\n${fill('b\n')}`, false],
     [`git commit -F - <<'EOF'\n${fill("don't git it\n")}EOF`, false], [`echo ${fill('"${x:-\'git\'}" ')}`, false], [`echo "$(${fill('case x in a) b;; esac;')})"`, false],
+    [`cat <<EOF\n${fill('a \\\n')}`, false], [`cat <<EOF\n${fill('\\')}a\n`, false], [`echo "${fill('a \\\n')}"`, false],
     [fill('$('), true], [fill('"$('), true], [fill('${'), true], [`${fill('$(a) ')}; git push`, true],
   ]) test(`${JSON.stringify(c.slice(0, 30))}…`, () => {
     const start = performance.now();

@@ -50,7 +50,7 @@ const MAX_NESTING = 100;
 export function simpleCommands(text, commands = []) {
   let i = 0;
   let nesting = 0;
-  let heredocs = []; // delimiters whose bodies start after the next newline
+  let heredocs = []; // { delimiter, tabs, quoted } whose bodies start after the next newline
   let checked = false;
   const suspect = () => {
     if (checked) return;
@@ -84,7 +84,7 @@ export function simpleCommands(text, commands = []) {
       const outer = heredocs;
       heredocs = [];
       list(true, arithmetic);
-      for (const delimiter of heredocs) outer.push(delimiter);
+      for (const heredoc of heredocs) outer.push(heredoc);
       heredocs = outer;
       if (arithmetic && text[++i] !== ')') unclosed(); // `$((a); b)` is a subshell, not arithmetic
     }
@@ -96,7 +96,7 @@ export function simpleCommands(text, commands = []) {
   function literal(end, quoted) {
     let raw = '';
     for (; i < text.length && text[i] !== end; i++) {
-      if (text[i] === '\\' && i + 1 < text.length) raw += text[++i];
+      if (text[i] === '\\' && i + 1 < text.length) { if (text[++i] !== '\n') raw += text[i]; }
       else if (atExpansion()) raw += expansion(quoted);
       else if (end === '}' && text[i] === '"') { i++; literal('"', true); }
       else if (end === '}' && text[i] === "'") {
@@ -108,18 +108,43 @@ export function simpleCommands(text, commands = []) {
     return raw;
   }
 
+  /**
+   * Read the body that starts after the newline at `i`; leaves `i` on the newline after the delimiter. Each line is
+   * parsed alone. Continued lines are also parsed joined: by the heredoc itself if the delimiter is unquoted, else by
+   * the shell that may read the body as a script.
+   */
+  function heredocBody({ delimiter, tabs, quoted }) {
+    let joined = '';
+    let continued = false; // joined by the heredoc itself, so the next line cannot be the delimiter
+    while (i < text.length) {
+      const end = text.indexOf('\n', i + 1);
+      let line = text.slice(i + 1, end === -1 ? undefined : end);
+      i = end === -1 ? text.length : end;
+      if (tabs && !continued) line = line.replace(/^\t+/, '');
+      if (!continued && line === delimiter) break;
+      simpleCommands(line, commands);
+      let slashes = 0;
+      while (line[line.length - 1 - slashes] === '\\') slashes++;
+      continued = !quoted && slashes % 2 === 1;
+      const drop = slashes % 2 === 1 ? 1 : !quoted && slashes % 4 === 2 ? 2 : 0; // unquoted: `\\\\` reaches the script as `\\`
+      if (drop) joined += line.slice(0, -drop);
+      else if (joined) { simpleCommands(joined + line, commands); joined = ''; }
+    }
+    if (joined) simpleCommands(joined, commands);
+  }
+
   /** Read commands to the end of the text or, in a substitution, to the `)` that closes it. */
   function list(substitution, arithmetic) {
     const open = []; // '(' and 'case': a `)` directly inside `case` ends a pattern
     let words = [];
     let word = null;
     let redirect = null; // the next word is a redirection target or a heredoc delimiter, not an argument
+    let redirectEnd = 0;
     let separator = '';
     const endWord = () => {
       if (word === null) return;
       if (redirect === null) words.push(word);
-      else if (redirect === '<<') heredocs.push(word);
-      else if (redirect === '<<-') heredocs.push(`\t${word}`);
+      else if (redirect.startsWith('<<')) heredocs.push({ delimiter: word, tabs: redirect === '<<-', quoted: /['"\\]/.test(text.slice(redirectEnd, i)) });
       redirect = null;
       word = null;
     };
@@ -159,18 +184,10 @@ export function simpleCommands(text, commands = []) {
         endWord();
         const op = /^(?:<<<|<<-?|<&|<>|<|>>|>&|>\||>)/.exec(text.slice(i, i + 3))[0];
         i += op.length - 1;
+        redirectEnd = i + 1;
         if (op !== '<<<') redirect = op; // a here-string stays an argument: `bash <<< "git push"`
       } else if (c === '\n' && (endCommand(), heredocs.length)) {
-        for (const delimiter of heredocs) {
-          const tabs = delimiter.startsWith('\t');
-          while (i < text.length) {
-            const end = text.indexOf('\n', i + 1);
-            const line = text.slice(i + 1, end === -1 ? undefined : end);
-            i = end === -1 ? text.length : end;
-            if ((tabs ? line.replace(/^\t+/, '') : line) === delimiter.slice(tabs ? 1 : 0)) break;
-            simpleCommands(line, commands);
-          }
-        }
+        heredocs.forEach(heredocBody);
         heredocs = [];
       } else if (/[;&|()\n]/.test(c)) {
         endCommand();
