@@ -107,7 +107,11 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
       {
         onSuccess: (agent) => onPromoted(agent),
         onError: (error) => {
-          if (alive.current && error instanceof ApiError && error.code === "agent_version_conflict") setProblem("changed");
+          if (!alive.current || !(error instanceof ApiError) || error.code !== "agent_version_conflict") return;
+          // The refusal names the version it met: the user is told now, so the next confirm starts from it.
+          const current = (error.details as { current_version?: unknown } | undefined)?.current_version;
+          if (typeof current === "number") setShown((prev) => ({ ...prev, version: current }));
+          setProblem("changed");
         },
       },
     );

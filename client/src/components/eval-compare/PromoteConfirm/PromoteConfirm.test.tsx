@@ -433,7 +433,7 @@ describe("PromoteConfirm: state that is never stale", () => {
     // The agent changed between the re-read and the PUT: the PUT refuses and nothing is saved.
     let conflict = true;
     const api = mockApi({
-      "GET /eval-runs/compare": () => ({ body: comparison({ old: avail(), new: avail() }) }),
+      "GET /eval-runs/compare": () => ({ body: comparison(puts(api).length > 0 ? { old: avail([], 8), new: avail([], 8) } : { old: avail(), new: avail() }) }),
       "GET /eval-runs/old1": () => ({ body: OLD_DETAIL }),
       "PUT /agents/ag1": () =>
         conflict
@@ -453,7 +453,9 @@ describe("PromoteConfirm: state that is never stale", () => {
     await waitFor(() => expect(within(dlg).getByRole("button", { name: "Save as new version" })).not.toHaveAttribute("aria-busy"));
     fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
     expect(await screen.findByText("Saved as version 9 of General Reviewer. Skills were not restored.")).toBeInTheDocument();
+    // The second PUT carries the version from the refusal: no extra "changed" round.
     expect(puts(api)).toHaveLength(2);
+    expect(puts(api)[1]).toMatchObject({ body: { expected_version: 8 } });
   });
 
   it("AC-88: after a save the override 'already current' holds only while the comparison is being read again", async () => {
