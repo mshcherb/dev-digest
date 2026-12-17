@@ -26,7 +26,7 @@ export type Handler = (req: Seen, signal: AbortSignal | undefined) => Promise<Re
 export const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-function abortError(): Error {
+export function abortError(): Error {
   return Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
 }
 
