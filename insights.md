@@ -48,6 +48,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the guard allow-lists paths per known package; a new package is outside every list.
 **Do instead:** when a plan adds a package, give its tests and package docs to the implementer (or ask the user to extend the guard lists in a separate change); never route them to test-writer/doc-writer until the lists name the package.
 
+### 2026-12-16 — pr-self-review passes a new package that no routing rule names
+**Where:** `.claude/skills/pr-self-review/references/routing.json:193` (`security` rules)
+**Symptom:** `evals/` (60 new files, with `spawn` and API-key handling) got a PASS with 0 findings; the security reviewer saw only `.github/workflows/` and `scripts/`.
+**Cause:** the globs name `server|client|reviewer-core|e2e`; files of another package appear only under "Not covered by any skill" and do not affect the verdict.
+**Do instead:** read that list before trusting a PASS; when a package is added, add its globs to the `security` rules in the same change.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
