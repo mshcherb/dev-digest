@@ -57,4 +57,26 @@ describe("FindingCard (smoke, both themes)", () => {
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
   });
+
+  it.each([
+    ["accepted", { accepted_at: "2026-12-01T00:00:00.000Z" }, 0.6],
+    ["dismissed", { dismissed_at: "2026-12-01T00:00:00.000Z" }, 0.6],
+    ["undecided", {}, 1],
+  ])("AC-01: the eval action of an %s finding is never dimmed", (_name, decision, textOpacity) => {
+    renderWithIntl(
+      <FindingCard
+        f={{ ...FINDING, ...decision }}
+        defaultExpanded
+        evalAction={<button type="button">Turn into eval case</button>}
+      />,
+    );
+    // opacity multiplies down the tree, so the effective value is the product over all ancestors
+    const effective = (el: HTMLElement | null): number =>
+      el ? Number(el.style.opacity || 1) * effective(el.parentElement) : 1;
+    // the action row reads as active, whatever the decision
+    expect(effective(screen.getByText("Turn into eval case"))).toBe(1);
+    // the title and the location step back only once the finding is decided
+    expect(effective(screen.getByText("Hardcoded Stripe secret key"))).toBe(textOpacity);
+    expect(effective(screen.getByText("src/config.ts:11"))).toBe(textOpacity);
+  });
 });
