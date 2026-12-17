@@ -113,6 +113,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** React listens on the portal container (`<body>`), so `e.stopPropagation()` there also stops the native event before it reaches `document`, where `useDialogFocus` listens.
 **Do instead:** open card dialogs through `DialogPortal`: it stops mouse and pointer events and all keys except Escape and Tab. A key pressed while focus is on `<body>` still reaches `window`, so page shortcuts must check for `[role="dialog"]` themselves, as `FindingsPanel` does.
 
+### 2026-12-17 — a dialog rendered after an early `return` is lost when a refetch changes that branch
+**Where:** `client/src/app/repos/[repoId]/pulls/[number]/_components/EvalCaseAction/EvalCaseAction.tsx:46` (`EvalCaseAction`)
+**Symptom:** Create answered 409, the mutation refetched the case list, and the open dialog vanished with the user's edits and the error; only a toast was left. All component tests passed.
+**Cause:** `if (existing) return <a …/>` stood above the JSX with the dialog, so new query data unmounted it.
+**Do instead:** render an open dialog next to every branch, driven only by its own `open` state, and test a refetch that flips the branch while the dialog is open.
+
+### 2026-12-17 — a focused button that becomes `disabled` or is removed drops focus to `<body>`
+**Where:** `client/src/components/eval-case/dialog.tsx:78` (`PendingButton`), `client/src/components/eval-case/dialog.tsx:26` (`DialogPortal`), `client/src/lib/eval-focus.ts` (`focusIsLost`)
+**Symptom:** after Create, Save or Confirm a keyboard user lost their place in an open dialog.
+**Cause:** Chrome blurs a button that turns `disabled`; jsdom does not, it only reproduces removal, so tests with `disabled={isPending}` stay green.
+**Do instead:** use `PendingButton` (`aria-disabled` plus a click guard) while a request runs, and `DialogPortal`, which returns lost focus to `[data-focus-fallback]` or the dialog. Check the focus in a real browser.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
