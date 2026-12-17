@@ -1,0 +1,159 @@
+/* CasePreviewDialog — what a finding would become as an eval case, editable before saving.
+   Nothing is stored until "Create case". The dialog is portalled to <body> (see DialogPortal). */
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { Button, Modal } from "@devdigest/ui";
+import type { AgentEvalCase, AgentEvalExpectation } from "@devdigest/shared";
+import { useCreateEvalCase, useEvalCasePreview } from "@/lib/hooks/evals";
+import { evalMessageKey, existingCaseId, expectationError } from "@/lib/eval-format";
+import { DialogPortal, ErrorLine } from "../dialog";
+import { EVAL_NAME_MAX } from "../helpers";
+import { ExpectationFields } from "../ExpectationFields";
+import { FrozenDiff } from "../FrozenDiff";
+import { s } from "../styles";
+
+interface Edits {
+  name: string;
+  expectations: AgentEvalExpectation[];
+}
+
+export function CasePreviewDialog({
+  findingId,
+  onClose,
+  onCreated,
+}: {
+  findingId: string;
+  /** Close button, Escape, Cancel, and after a successful save (after `onCreated`). */
+  onClose: () => void;
+  /** The saved case; fires before `onClose`. */
+  onCreated?: (created: AgentEvalCase) => void;
+}) {
+  const t = useTranslations("eval");
+  const preview = useEvalCasePreview(findingId);
+  const create = useCreateEvalCase(findingId);
+  // Null until the user edits. A refetch (window focus) replaces what was not touched, never an edit.
+  const [edits, setEdits] = React.useState<Edits | null>(null);
+  const data = preview.data;
+  const current: Edits | null = edits ?? (data ? { name: data.name, expectations: [data.expectation] } : null);
+
+  const trimmed = current?.name.trim() ?? "";
+  const canSave = current != null && trimmed !== "" && !create.isPending;
+  const save = () => {
+    if (!current || !canSave) return;
+    create.mutate(
+      { name: trimmed, expectations: current.expectations },
+      {
+        onSuccess: (created) => {
+          onCreated?.(created);
+          onClose();
+        },
+      },
+    );
+  };
+
+  const saveError = create.error;
+  const rejected = saveError ? expectationError(saveError) : null;
+  const existing = saveError ? existingCaseId(saveError) : null;
+
+  return (
+    <DialogPortal>
+      <Modal
+        width={760}
+        title={t("preview.title")}
+        subtitle={data ? t("preview.agent", { name: data.agent.name }) : undefined}
+        onClose={onClose}
+        footer={
+          <div style={s.footer}>
+            {saveError && !rejected && <ErrorLine error={saveError} />}
+            {existing && data && (
+              <Link href={`/agents/${data.agent.id}?tab=evals&case=${existing}`}>{t("preview.openExisting")}</Link>
+            )}
+            <div style={s.buttons}>
+              <Button kind="ghost" onClick={onClose}>
+                {t("common.cancel")}
+              </Button>
+              <Button kind="primary" disabled={!canSave} loading={create.isPending} onClick={save}>
+                {create.isPending ? t("preview.creating") : t("preview.create")}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div style={s.body}>
+          {!data && preview.isError && (
+            <div style={s.field}>
+              <ErrorLine error={preview.error} />
+              <div>
+                <Button kind="secondary" icon="RefreshCw" onClick={() => void preview.refetch()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            </div>
+          )}
+          {!data && !preview.isError && (
+            <div role="status" style={s.muted}>
+              {t("common.loading")}
+            </div>
+          )}
+          {data && current && (
+            <>
+              {data.warnings.length > 0 && (
+                <div role="status" style={s.warning}>
+                  {data.warnings.map((w) => (
+                    <div key={w}>{t(evalMessageKey("previewWarnings", w))}</div>
+                  ))}
+                  <div>{t("preview.checkExcerpt")}</div>
+                </div>
+              )}
+              <div style={s.field}>
+                <label htmlFor="eval-preview-name" style={s.label}>
+                  {t("preview.nameLabel")}
+                </label>
+                <input
+                  id="eval-preview-name"
+                  autoFocus
+                  style={s.input}
+                  value={current.name}
+                  maxLength={EVAL_NAME_MAX}
+                  disabled={create.isPending}
+                  onChange={(e) => setEdits({ ...current, name: e.target.value })}
+                />
+              </div>
+              <div style={s.chips}>
+                <span style={s.chip}>
+                  {t("preview.kindLabel")}: {t(evalMessageKey("kinds", data.kind))}
+                </span>
+                <span style={s.chip}>
+                  {t("preview.stateLabel")}: {t(`states.${data.state}`)}
+                </span>
+              </div>
+              <div style={s.note}>{data.state === "draft" ? t("preview.draftNote") : t("preview.confirmedNote")}</div>
+              <section style={s.field}>
+                <h3 style={s.heading}>{t("preview.prHeading")}</h3>
+                <div>{data.pr.title}</div>
+                {data.pr.author && <div style={s.muted}>{t("caseDialog.authorLabel", { author: data.pr.author })}</div>}
+              </section>
+              <section style={s.field}>
+                <h3 style={s.heading}>{t("preview.expectationsHeading")}</h3>
+                <ExpectationFields
+                  value={current.expectations}
+                  onChange={(next) => setEdits({ ...current, expectations: next })}
+                  error={rejected}
+                  disabled={create.isPending}
+                  fixedCount
+                />
+              </section>
+              <section style={s.field}>
+                <h3 style={s.heading}>{t("preview.diffHeading")}</h3>
+                <FrozenDiff diff={data.diff} expectations={current.expectations} />
+              </section>
+            </>
+          )}
+        </div>
+      </Modal>
+    </DialogPortal>
+  );
+}

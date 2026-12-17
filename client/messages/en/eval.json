@@ -35,7 +35,9 @@
     "expectationsHeading": "Expectations",
     "create": "Create case",
     "creating": "Creating…",
-    "loadFailed": "The preview could not be loaded."
+    "loadFailed": "The preview could not be loaded.",
+    "openExisting": "View the existing case",
+    "checkExcerpt": "The lines may not be the ones the agent reviewed. Check the diff excerpt before you create the case."
   },
   "caseDialog": {
     "title": "Eval case · {name}",
@@ -43,14 +45,17 @@
     "prLabel": "PR #{number} · {title}",
     "prNoNumber": "{title}",
     "authorLabel": "Author: {author}",
-    "provenanceLabel": "Made from a {decision} finding in {repo}",
+    "provenanceLabel": "Made from {decision, select, accepted {an accepted} dismissed {a dismissed} other {a}} finding in {repo}",
     "diffHeading": "Frozen diff",
     "expectationsHeading": "Expectations",
     "draftNote": "Draft: not part of full runs until confirmed.",
     "deleteQuestion": "Delete this eval case? Past run results keep their copy of it.",
     "deleteConfirm": "Yes, delete",
     "loadFailed": "The eval case could not be loaded.",
-    "gone": "This case no longer exists."
+    "gone": "This case no longer exists.",
+    "titleShort": "Eval case",
+    "nameLabel": "Name",
+    "prHeading": "Pull request"
   },
   "expectations": {
     "file": "File",
@@ -68,7 +73,9 @@
   "diff": {
     "expected": "expected",
     "added": "Added line",
-    "removed": "Removed line"
+    "removed": "Removed line",
+    "noChanges": "No changed lines in this file.",
+    "empty": "The diff is empty."
   },
   "tab": {
     "casesHeading": "Eval cases",
@@ -276,5 +283,9 @@
     "text_changed": "text changed",
     "reordered_and_changed": "reordered and text changed",
     "unknown": "changed"
+  },
+  "states": {
+    "draft": "Draft",
+    "confirmed": "Confirmed"
   }
 }
