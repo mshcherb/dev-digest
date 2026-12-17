@@ -2,6 +2,8 @@
    run page. Public surface only. */
 export { EvalState } from "./EvalState";
 export type { EvalStateProps } from "./EvalState";
+export { MetricTile } from "./MetricTile";
+export type { MetricTileProps } from "./MetricTile";
 export { RunStatus } from "./RunStatus";
 export { RunTable } from "./RunTable";
 export type { RunSelection, RunTableProps } from "./RunTable";

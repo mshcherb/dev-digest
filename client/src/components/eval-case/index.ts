@@ -5,6 +5,6 @@ export { CasePreviewDialog } from "./CasePreviewDialog";
 export { ExpectationFields } from "./ExpectationFields";
 export type { ExpectationFieldsProps } from "./ExpectationFields";
 export { FrozenDiff } from "./FrozenDiff";
-export { DialogPortal, PendingButton } from "./dialog";
+export { DialogPortal, ErrorLine, PendingButton } from "./dialog";
 export { splitFrozenDiff } from "./helpers";
 export type { FrozenFile } from "./helpers";

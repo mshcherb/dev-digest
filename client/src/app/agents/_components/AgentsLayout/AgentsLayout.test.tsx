@@ -210,13 +210,13 @@ describe("AgentsLayout", () => {
     nav.state.url = "/agents/ag1?tab=evals&case=c1";
     render();
     expect(await screen.findByText("This case no longer exists.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Eval cases" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Eval cases/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Skills" }));
     expect(nav.state.url).toBe("/agents/ag1?tab=skills");
     expect(nav.state.visited).toEqual(["/agents/ag1?tab=skills"]);
     fireEvent.click(screen.getByRole("button", { name: "Evals" }));
     expect(nav.state.url).toBe("/agents/ag1?tab=evals");
-    expect(await screen.findByRole("heading", { name: "Eval cases" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^Eval cases/ })).toBeInTheDocument();
     expect(screen.queryByText("This case no longer exists.")).toBeNull();
   });
 });

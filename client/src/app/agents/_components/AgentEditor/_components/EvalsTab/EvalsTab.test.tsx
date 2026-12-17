@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Agent, AgentEvalCase, AgentEvalCaseRow, AgentEvalRunSummary } from "@devdigest/shared";
 import { mockApi, renderWithProviders, type ApiReply } from "@/test/render";
-import { runSummary } from "@/test/eval-run-fixture";
+import { METRICS, runSummary } from "@/test/eval-run-fixture";
 
 /* A tiny router: the URL lives in a store the navigation hooks read, and every `replace` is
    recorded, so a test sees how often and where the tab moved the URL. */
@@ -91,6 +91,11 @@ const run = (id: string, started: string, over: Partial<AgentEvalRunSummary> = {
 interface World {
   cases: AgentEvalCaseRow[];
   runs: AgentEvalRunSummary[];
+  /** Newest usable runs, newest first (tiles read `usable[0]`). */
+  usable?: AgentEvalRunSummary[];
+  newer?: { id: string; status: AgentEvalRunSummary["status"] } | null;
+  /** The server's X of "Eval cases · X/Y passing". */
+  passing?: number;
 }
 
 function server(world: World, extra: Record<string, () => ApiReply> = {}) {
@@ -98,12 +103,12 @@ function server(world: World, extra: Record<string, () => ApiReply> = {}) {
     body: {
       cases: world.cases,
       confirmed: world.cases.filter((c) => c.state === "confirmed").length,
-      passing: 0,
+      passing: world.passing ?? 0,
     },
   });
   const http = mockApi({
     "GET /agents/ag1/eval-cases": list,
-    "GET /agents/ag1/eval-runs": () => ({ body: { runs: world.runs, usable: [], newer_full: null } }),
+    "GET /agents/ag1/eval-runs": () => ({ body: { runs: world.runs, usable: world.usable ?? [], newer_full: world.newer ?? null } }),
     "GET /eval-cases/c1": () => ({ body: full(CONFIRMED) }),
     "GET /eval-cases/c2": () => ({ body: full(DRAFT) }),
     "GET /eval-cases/gone": () => err(404, "not_found"),
@@ -201,10 +206,10 @@ describe("EvalsTab: ?case= deep link", () => {
     expect(http.sent("GET", "/eval-cases/c1").length).toBeGreaterThan(0);
   });
 
-  it("AC-17: Open on a row puts the case id in the URL and opens the dialog, tab kept", async () => {
+  it("AC-17: Edit on a row puts the case id in the URL and opens the dialog, tab kept", async () => {
     server({ cases: [CONFIRMED], runs: [] });
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Open case Null check" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit case Null check" }));
     expect(nav.state.url).toBe("/agents/ag1?tab=evals&case=c1");
     expect(await screen.findByText("Eval case · Null check")).toBeInTheDocument();
   });
@@ -259,14 +264,14 @@ describe("EvalsTab: Run all evals", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("AC-93: after Confirm in the case list the focus goes to Open of that row, not to <body>", async () => {
+  it("AC-93: after Confirm in the case list the focus goes to Edit of that row, not to <body>", async () => {
     server({ cases: [DRAFT], runs: [] });
     mount();
     const confirm = await screen.findByRole("button", { name: "Confirm case Dismissed one" });
     confirm.focus();
     fireEvent.click(confirm);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm case Dismissed one" })).toBeNull());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Open case Dismissed one" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit case Dismissed one" })).toHaveFocus());
   });
 
   it("AC-70: after Start the dialog closes, the user stays on the tab and the runs are read again", async () => {
@@ -449,5 +454,292 @@ describe("EvalsTab: states", () => {
     mount();
     expect(await screen.findByText("The runs could not be loaded.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});
+
+const PASSED = (over: Partial<NonNullable<AgentEvalCaseRow["latest"]>> = {}) => ({
+  run_id: "r1",
+  status: "scored" as const,
+  error_reason: null,
+  passed: true,
+  expected: 1,
+  got: 1,
+  edited_since: false,
+  started_at: "2026-12-17T12:00:00.000Z",
+  ...over,
+});
+
+describe("EvalsTab: tiles", () => {
+  const LATEST = run("r-usable", "2026-12-17T10:00:00.000Z", {
+    metrics: { ...METRICS, recall: 0.8, precision: 0.5, grounding: 0.75, dropped: 3, passed: 4, total: 5 },
+  });
+  const tile = (name: string) => screen.getByRole("group", { name });
+
+  it("AC-65: the tiles show recall, precision, grounding pass rate with invalid citations, and passed X/Y of the latest usable run", async () => {
+    server({ cases: [CONFIRMED], runs: [LATEST], usable: [LATEST] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(tile("Recall")).toHaveTextContent("80%");
+    expect(tile("Precision")).toHaveTextContent("50%");
+    expect(tile("Grounding pass rate")).toHaveTextContent("75%");
+    expect(tile("Grounding pass rate")).toHaveTextContent("3 invalid citations");
+    // Y is every case of the run, not only the scored ones.
+    expect(tile("Passed")).toHaveTextContent("4/5");
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("AC-65: a newer single run and a newer failed run in the list do not change the tiles; a failed newer full run is named in a note", async () => {
+    const single = run("r-single", "2026-12-17T13:00:00.000Z", {
+      scope: "single",
+      metrics: { ...METRICS, recall: 0, precision: 0, grounding: 0, passed: 0, total: 1 },
+    });
+    const failed = run("r-failed", "2026-12-17T14:00:00.000Z", { status: "failed", metrics: null });
+    server({
+      cases: [CONFIRMED],
+      runs: [failed, single, LATEST],
+      usable: [LATEST],
+      newer: { id: "r-failed", status: "failed" },
+    });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(tile("Recall")).toHaveTextContent("80%");
+    expect(tile("Passed")).toHaveTextContent("4/5");
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("The newest full run failed.");
+    expect(within(note).getByRole("link", { name: "Open that run" })).toHaveAttribute("href", "/eval/runs/r-failed");
+  });
+
+  it("AC-65: a newer full run that is running is named in a note, and the tiles stay on the last finished run", async () => {
+    const live = run("r-live", "2026-12-17T14:00:00.000Z", { status: "running", metrics: null, done: 0, finished_at: null });
+    server({ cases: [CONFIRMED], runs: [live, LATEST], usable: [LATEST], newer: { id: "r-live", status: "running" } });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(screen.getByRole("note")).toHaveTextContent("A newer full run is in progress.");
+    expect(tile("Recall")).toHaveTextContent("80%");
+  });
+
+  it("AC-65: an unknown ratio reads n/a, not 0%", async () => {
+    const nulls = run("r-null", "2026-12-17T10:00:00.000Z", {
+      metrics: { ...METRICS, recall: null, precision: null, grounding: null, passed: 0, total: 2 },
+    });
+    server({ cases: [CONFIRMED], runs: [nulls], usable: [nulls] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(tile("Recall")).toHaveTextContent("n/a");
+    expect(tile("Precision")).toHaveTextContent("n/a");
+    expect(tile("Grounding pass rate")).toHaveTextContent("n/a");
+    expect(tile("Passed")).toHaveTextContent("0/2");
+  });
+
+  it("AC-74: without a usable run the tiles say so and name the next step; the link to the full dashboard is there", async () => {
+    server({ cases: [CONFIRMED], runs: [], usable: [] });
+    mount();
+    expect(await screen.findByText("No finished full run yet.")).toBeInTheDocument();
+    expect(screen.getByText(/Run all evals once/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Recall" })).toBeNull();
+    expect(screen.getByRole("link", { name: "View full dashboard" })).toHaveAttribute("href", "/eval/ag1");
+  });
+});
+
+describe("EvalsTab: heading and row results", () => {
+  it("AC-66: the heading counts the passing of the confirmed cases, as the server counts them", async () => {
+    // A draft is not in Y; an edited or not-passed case is not in X: the server decides, the tab shows it.
+    const cases = [
+      row({ id: "a", name: "A", latest: PASSED() }),
+      row({ id: "b", name: "B", latest: PASSED({ passed: false, expected: 2, got: 1 }) }),
+      row({ id: "c", name: "C", latest: PASSED({ edited_since: true }) }),
+      row({ id: "d", name: "D", state: "draft" }),
+    ];
+    server({ cases, runs: [], passing: 1 });
+    mount();
+    expect(await screen.findByRole("heading", { name: "Eval cases · 1/3 passing" })).toBeInTheDocument();
+  });
+
+  it("AC-67: each state of a row reads as text: passed, not passed with the count, error with its reason, never run", async () => {
+    const cases = [
+      row({ id: "a", name: "Found", kind: "must_find", latest: PASSED({ expected: 2, got: 2 }) }),
+      row({ id: "b", name: "Clean", kind: "must_not_flag", latest: PASSED({ passed: false, expected: 0, got: 2 }) }),
+      row({ id: "c", name: "Broken", latest: PASSED({ status: "error", error_reason: "timeout", passed: null, expected: null, got: null }) }),
+      row({ id: "d", name: "Fresh" }),
+    ];
+    server({ cases, runs: [] });
+    mount();
+    const li = async (name: string) => (await screen.findByText(name)).closest("li")!;
+    expect(within(await li("Found")).getByText("Passed · expected 2, got 2")).toBeInTheDocument();
+    // must_not_flag: expected 0, got = the number of violated expectations.
+    expect(within(await li("Clean")).getByText("Not passed · expected 0, got 2")).toBeInTheDocument();
+    expect(within(await li("Clean")).getByText("Must not flag")).toBeInTheDocument();
+    expect(within(await li("Broken")).getByText("Error · The model did not answer in time.")).toBeInTheDocument();
+    expect(within(await li("Fresh")).getByText("never run")).toBeInTheDocument();
+  });
+
+  it("AC-68: a case edited after its latest result says so; a renamed one does not", async () => {
+    const cases = [
+      row({ id: "a", name: "Edited", latest: PASSED({ edited_since: true }) }),
+      row({ id: "b", name: "Renamed", latest: PASSED({ edited_since: false }) }),
+    ];
+    server({ cases, runs: [] });
+    mount();
+    expect(within((await screen.findByText("Edited")).closest("li")!).getByText("Edited since last result")).toBeInTheDocument();
+    expect(within(screen.getByText("Renamed").closest("li")!).queryByText("Edited since last result")).toBeNull();
+  });
+});
+
+describe("EvalsTab: row actions", () => {
+  const LONG = "a-very-long-case-name-".repeat(8);
+
+  it("AC-69: every row has Run, Edit and Delete as buttons named with the case; Run is off for a draft, which has Confirm", async () => {
+    server({ cases: [CONFIRMED, DRAFT], runs: [] });
+    mount();
+    await screen.findByText("Null check");
+    for (const name of ["Null check", "Dismissed one"]) {
+      for (const verb of ["Run", "Edit", "Delete"]) {
+        expect(screen.getByRole("button", { name: `${verb} case ${name}` })).toBeInTheDocument();
+      }
+    }
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run case Null check" })).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Run case Dismissed one" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirm case Dismissed one" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Confirm case Null check" })).toBeNull();
+  });
+
+  it("AC-69: while a run is running every Run is off, Edit and Delete stay on; at its end Run is on again with fresh tiles and row results", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const live = run("r1", "2026-12-17T12:00:00.000Z", { status: "running", metrics: null, done: 1, case_count: 2, finished_at: null });
+    const world: World = { cases: [CONFIRMED], runs: [live], usable: [], newer: { id: "r1", status: "running" } };
+    server(world);
+    mount();
+    await screen.findByText("1 of 2 cases done");
+    expect(screen.getByRole("button", { name: "Run case Null check" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Edit case Null check" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Delete case Null check" })).toBeEnabled();
+    expect(screen.queryByRole("group", { name: "Recall" })).toBeNull();
+
+    const done = run("r1", "2026-12-17T12:00:00.000Z", { metrics: { ...METRICS, recall: 0.25, passed: 1, total: 2 } });
+    world.runs = [done];
+    world.usable = [done];
+    world.newer = null;
+    world.cases = [row({ latest: PASSED({ expected: 1, got: 1 }) })];
+    world.passing = 1;
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run case Null check" })).toBeEnabled());
+    expect(await screen.findByRole("group", { name: "Recall" })).toHaveTextContent("25%");
+    expect(within(screen.getByText("Null check").closest("li")!).getByText("Passed · expected 1, got 1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Eval cases · 1/1 passing" })).toBeInTheDocument();
+  });
+
+  it("AC-25: Run on a row asks first about this one case and the model, sends nothing before Start, then starts a single run of it", async () => {
+    const world: World = { cases: [CONFIRMED, row({ id: "c3", name: "Other" })], runs: [] };
+    const http = server(world, { "POST /agents/ag1/eval-runs": () => ({ status: 202, body: { run_id: "new" } }) });
+    mount();
+    const opener = await screen.findByRole("button", { name: "Run case Null check" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "Run one eval case" });
+    expect(dialog).toHaveTextContent('The case "Null check" (1 case) will be sent to openai / gpt-4.1.');
+    expect(dialog).toHaveTextContent("costs money");
+    await tick();
+    expect(http.sent("POST", "/agents/ag1/eval-runs")).toHaveLength(0);
+    // Cancel sends nothing and gives the focus back to the row's Run.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(http.sent("POST", "/agents/ag1/eval-runs")).toHaveLength(0);
+    expect(opener).toHaveFocus();
+
+    fireEvent.click(opener);
+    await screen.findByRole("dialog");
+    world.runs = [run("new", "2026-12-17T12:00:00.000Z", { scope: "single", status: "running", metrics: null, done: 0, case_count: 1, finished_at: null })];
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
+    await waitFor(() => expect(http.sent("POST", "/agents/ag1/eval-runs")).toHaveLength(1));
+    expect(http.sent("POST", "/agents/ag1/eval-runs")[0]!.body).toEqual({ case_id: "c1" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Every Run is off now; the focus must not fall to <body>.
+    await screen.findByText("0 of 1 cases done");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Runs" })).toHaveFocus());
+  });
+
+  it("AC-25: a refused start of one case shows our text in the dialog, which stays open", async () => {
+    server(
+      { cases: [CONFIRMED], runs: [] },
+      { "POST /agents/ag1/eval-runs": () => err(409, "eval_case_not_confirmed") },
+    );
+    mount();
+    const opener = await screen.findByRole("button", { name: "Run case Null check" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    fireEvent.click(opener);
+    fireEvent.click(await screen.findByRole("button", { name: "Start run" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).not.toHaveTextContent("server text");
+    expect(alert.textContent!.length).toBeGreaterThan(10);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("AC-21: Delete on a row asks first, says what is lost, and sends nothing before Yes; No keeps the case and the focus", async () => {
+    const http = server({ cases: [CONFIRMED], runs: [] });
+    mount();
+    const opener = await screen.findByRole("button", { name: "Delete case Null check" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "Delete eval case" });
+    expect(dialog).toHaveTextContent('Delete the case "Null check"?');
+    expect(dialog).toHaveTextContent("expectations and frozen diff are removed");
+    expect(dialog).toHaveTextContent("Results of earlier runs keep their own copy");
+    await tick();
+    expect(http.sent("DELETE", "/eval-cases/c1")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(http.sent("DELETE", "/eval-cases/c1")).toHaveLength(0);
+    expect(screen.getByText("Null check")).toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  it("AC-21: Yes deletes the case, the row goes, the other rows stay, and the focus lands on the cases heading, not <body>", async () => {
+    const http = server({ cases: [CONFIRMED, row({ id: "c3", name: "Other" })], runs: [] }, {
+      "GET /eval-cases/c3": () => ({ body: full(row({ id: "c3", name: "Other" })) }),
+    });
+    mount();
+    const opener = await screen.findByRole("button", { name: "Delete case Null check" });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, delete" }));
+    await waitFor(() => expect(http.sent("DELETE", "/eval-cases/c1")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText("Null check")).toBeNull());
+    expect(screen.getByText("Other")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("heading", { name: /^Eval cases/ })).toHaveFocus());
+    expect(nav.state.replaced).toEqual([]);
+  });
+
+  it("AC-21: a failed delete from a row shows our text inside the dialog, which stays; the case stays", async () => {
+    server({ cases: [CONFIRMED], runs: [] }, { "DELETE /eval-cases/c1": () => err(500, "internal_error") });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete case Null check" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, delete" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).not.toHaveTextContent("server text");
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toBe(alert);
+    expect(screen.getByText("Null check")).toBeInTheDocument();
+  });
+
+  it("AC-21: deleting from the case dialog also leaves the focus on the cases heading", async () => {
+    nav.state.url = "/agents/ag1?tab=evals&case=c1";
+    server({ cases: [CONFIRMED], runs: [] });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+    await waitFor(() => expect(screen.queryByText("Null check")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /^Eval cases/ })).toHaveFocus());
+  });
+
+  it("AC-69: a row with a long name wraps its text and its actions instead of widening the pane", async () => {
+    // jsdom has no layout: this checks the style contract that keeps a 686 px pane free of a scroll bar.
+    server({ cases: [row({ name: LONG })], runs: [] });
+    mount();
+    const li = (await screen.findByText(LONG)).closest("li")!;
+    expect(li.style.flexWrap).toBe("wrap");
+    expect((screen.getByText(LONG) as HTMLElement).style.overflowWrap).toBe("anywhere");
+    expect((screen.getByText(LONG).parentElement as HTMLElement).style.minWidth).toBe("0");
+    expect(within(li).getByRole("button", { name: `Delete case ${LONG}` })).toBeInTheDocument();
   });
 });

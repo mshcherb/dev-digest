@@ -1,5 +1,9 @@
-/* CaseList — the cases of one agent: name, kind, Draft badge, latest result, Confirm (a draft) and
-   Open (AC-04, AC-05, AC-17, AC-20). A failed Confirm is shown above the list, with the case name. */
+/* CaseList — the cases of one agent: name, kind, Draft badge, latest result ("expected N, got M",
+   error with its reason, "never run", "Edited since last result"), and the row actions Confirm (a
+   draft), Run, Edit and Delete (AC-04, AC-05, AC-17, AC-20, AC-67, AC-68, AC-69). Run needs a
+   confirmed case and no running run. Run and Delete only ask the parent to open their dialog. A
+   failed Confirm is shown above the list, with the case name. The row wraps instead of scrolling:
+   the name breaks anywhere, and the actions drop under the text when the pane is narrow. */
 "use client";
 
 import React from "react";
@@ -14,10 +18,17 @@ import { s } from "./styles";
 
 export function CaseList({
   cases,
-  onOpen,
+  runBlocked,
+  onEdit,
+  onRun,
+  onDelete,
 }: {
   cases: readonly AgentEvalCaseRow[];
-  onOpen: (caseId: string) => void;
+  /** Why no run can start now (a run is in progress, or it is not known yet); null when one can. */
+  runBlocked: string | null;
+  onEdit: (caseId: string) => void;
+  onRun: (c: AgentEvalCaseRow) => void;
+  onDelete: (c: AgentEvalCaseRow) => void;
 }) {
   const t = useTranslations("eval");
   const confirm = useConfirmEvalCase();
@@ -31,14 +42,18 @@ export function CaseList({
     if (!row || row.state === "draft") return;
     focusOpenOf.current = null;
     if (focusIsLost()) {
-      document.querySelector<HTMLElement>(`li[data-case-id="${id}"] [data-role=open]`)?.focus();
+      document.querySelector<HTMLElement>(`li[data-case-id="${id}"] [data-role=edit]`)?.focus();
     }
   }, [cases]);
 
   const latestText = (c: AgentEvalCaseRow): string => {
     const latest = c.latest;
     if (!latest) return t("tab.neverRun");
-    if (latest.status === "error") return t("tab.latestError");
+    if (latest.status === "error") {
+      return latest.error_reason == null
+        ? t("tab.latestError")
+        : t("tab.latestErrorWith", { reason: t(evalMessageKey("caseErrors", latest.error_reason)) });
+    }
     if (latest.passed == null) return t("tab.neverRun");
     const verdict = latest.passed ? t("tab.latestPassed") : t("tab.latestFailed");
     return `${verdict} · ${t("tab.expectedGot", { expected: latest.expected ?? 0, got: latest.got ?? 0 })}`;
@@ -74,7 +89,7 @@ export function CaseList({
                     pending={confirming}
                     disabled={confirm.isPending && !confirming}
                     onClick={() => {
-                      // The button goes away once the case is confirmed; Open takes its focus then.
+                      // The button goes away once the case is confirmed; Edit takes its focus then.
                       focusOpenOf.current = c.id;
                       confirm.mutate(c.id, {
                         onError: () => {
@@ -88,13 +103,33 @@ export function CaseList({
                   </PendingButton>
                 )}
                 <Button
+                  kind="secondary"
+                  size="sm"
+                  data-role="run"
+                  disabled={c.state === "draft" || runBlocked != null}
+                  title={c.state === "draft" ? t("tab.runDraftHint") : (runBlocked ?? undefined)}
+                  onClick={() => onRun(c)}
+                  aria-label={t("tab.runCase", { name: c.name })}
+                >
+                  {t("tab.run")}
+                </Button>
+                <Button
                   kind="ghost"
                   size="sm"
-                  data-role="open"
-                  onClick={() => onOpen(c.id)}
-                  aria-label={t("tab.openCase", { name: c.name })}
+                  data-role="edit"
+                  onClick={() => onEdit(c.id)}
+                  aria-label={t("tab.editCase", { name: c.name })}
                 >
-                  {t("common.open")}
+                  {t("common.edit")}
+                </Button>
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  data-role="delete"
+                  onClick={() => onDelete(c)}
+                  aria-label={t("tab.deleteCase", { name: c.name })}
+                >
+                  {t("common.delete")}
                 </Button>
               </div>
             </li>
