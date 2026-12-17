@@ -125,6 +125,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** Chrome blurs a button that turns `disabled`; jsdom does not, it only reproduces removal, so tests with `disabled={isPending}` stay green.
 **Do instead:** use `PendingButton` (`aria-disabled` plus a click guard) while a request runs, and `DialogPortal`, which returns lost focus to `[data-focus-fallback]` or the dialog. Check the focus in a real browser.
 
+### 2026-12-17 — a visually hidden `position: absolute` label in a scroll area makes the whole page scroll into blank space
+**Where:** `client/src/components/eval-runs/RunTable/styles.ts:62` (`position: "absolute"`), `client/src/components/eval-runs/RunTable/styles.ts:6` (`position: "relative"` on the scroll box), `client/src/components/eval-compare/PromptDiff/styles.ts:8`
+**Symptom:** with a few rows below the fold, the mouse wheel or a focus change moved the top bar and sidebar off screen (document height 1569 in a 900 px window); all jsdom tests passed.
+**Cause:** an absolute element without a positioned ancestor is laid out against the page, so the `overflow` of the pane does not clip it and it stretches the document.
+**Do instead:** put `position: relative` on the scroll box that holds such labels, and in a browser check that `document.documentElement.scrollHeight` equals the window height on a long list.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
