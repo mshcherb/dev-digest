@@ -131,6 +131,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** an absolute element without a positioned ancestor is laid out against the page, so the `overflow` of the pane does not clip it and it stretches the document.
 **Do instead:** put `position: relative` on the scroll box that holds such labels, and in a browser check that `document.documentElement.scrollHeight` equals the window height on a long list.
 
+### 2026-12-17 — a silent mutation whose dialog was closed fails without any message
+**Where:** `client/src/lib/providers.tsx:42` (`observerAdded` / `observerRemoved`), `client/src/lib/hooks/evals.ts` (`shownByScreen`), `client/src/lib/eval-toast.ts` (`evalClosedMessage`)
+**Symptom:** with `meta: { silent: true }` the error is shown only by the dialog; close it before the answer and the failure is invisible. A toast in the per-call `mutate(…, { onError })` does not help.
+**Cause:** per-call `mutate` callbacks do not run after the component unmounts; only hook-level and `MutationCache` callbacks do.
+**Do instead:** give a silent mutation `meta.closedMessage` as well: the cache counts observers and shows one toast only when no screen is left.
+
+### 2026-12-17 — under `next dev` StrictMode takes the focus from an `autoFocus` button in a `Modal` footer
+**Where:** `client/src/components/eval-case/dialog.tsx:32` (`DialogPortal`), `client/src/vendor/ui/kit/useDialogFocus.ts:25` (`useDialogFocus`)
+**Symptom:** Enter on a confirm question does nothing in `next dev`, while the production build and the tests are fine.
+**Cause:** the replayed effect returns focus to the opener and then focuses the dialog instead of the `autoFocus` button. `renderWithProviders` does not reproduce it.
+**Do instead:** open confirm dialogs through `DialogPortal`, which restores the first focus on a replay; test with `<StrictMode>` as the outermost wrapper (`eval-case/dialog.test.tsx`).
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 

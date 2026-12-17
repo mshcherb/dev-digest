@@ -141,6 +141,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the empty string after the last `\n` falls into the context-line branch.
 **Do instead:** drop one trailing newline before parsing when line sets are compared or stored (`ParsedDiffInspector.files` in `modules/evals` does it).
 
+### 2026-12-17 — `parseUnifiedDiff` reads content lines as headers and needs `diff --git`
+**Where:** `server/src/adapters/git/diff-parser.ts:39` (`line.startsWith('+++ ')`), `server/src/modules/evals/infrastructure/parsed-diff.inspector.ts` (`normalizePastedDiff`)
+**Symptom:** two files pasted without `diff --git` become one; an added line `++ y` (printed `+++ y`) inside a hunk renames the file.
+**Cause:** the parser starts a file only at `diff --git` and never counts the lines that the `@@` header announces.
+**Do instead:** pass pasted text through `normalizePastedDiff` first (it inserts the headers and counts hunk lines). The rename by a `+++ y` content line is still open in the parser itself.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
