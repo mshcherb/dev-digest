@@ -14,7 +14,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "arch:check": "depcruise src --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known-violations.json",
-    "verify:l06": "vitest run test/evals-scoring.test.ts test/evals-run-snapshot.test.ts test/evals-run-failures.test.ts test/evals-model-transport.test.ts test/shared-evals-copies.test.ts test/evals-verify-l06.test.ts",
+    "verify:l06": "vitest run test/evals-scoring.test.ts test/evals-run-snapshot.test.ts test/evals-run-failures.test.ts test/evals-model-transport.test.ts test/shared-evals-copies.test.ts test/evals-verify-l06.test.ts test/evals-migration.it.test.ts test/evals-routes.it.test.ts && node scripts/verify-l06-extra.mjs",
     "arch:baseline": "depcruise src --config .dependency-cruiser.cjs --output-type baseline --output-to .dependency-cruiser-known-violations.json"
   },
   "dependencies": {
