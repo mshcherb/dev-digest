@@ -1,0 +1,50 @@
+import type { CSSProperties } from "react";
+
+/** Border longhands only; colours are CSS variables. */
+export const s = {
+  scroll: {
+    overflowX: "auto",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border)",
+    borderRadius: 10,
+    background: "var(--bg-elevated)",
+  } satisfies CSSProperties,
+  table: { width: "100%", borderCollapse: "collapse", fontSize: 13 } satisfies CSSProperties,
+  th: {
+    textAlign: "left",
+    padding: "8px 12px",
+    fontSize: 12,
+    fontWeight: 700,
+    color: "var(--text-muted)",
+    whiteSpace: "nowrap",
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: "var(--border)",
+    background: "var(--bg-surface)",
+  } satisfies CSSProperties,
+  td: {
+    padding: "9px 12px",
+    verticalAlign: "top",
+    color: "var(--text-primary)",
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: "var(--border)",
+  } satisfies CSSProperties,
+  num: { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" } satisfies CSSProperties,
+  link: { color: "var(--accent-text)", textDecoration: "underline", whiteSpace: "nowrap" } satisfies CSSProperties,
+  progress: { display: "block", marginTop: 2, fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
+  deleted: {
+    marginLeft: 8,
+    fontSize: 11,
+    fontWeight: 600,
+    padding: "1px 6px",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border-strong)",
+    color: "var(--text-secondary)",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  mono: { fontSize: 12, whiteSpace: "nowrap" } satisfies CSSProperties,
+};

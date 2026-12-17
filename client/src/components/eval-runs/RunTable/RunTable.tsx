@@ -1,0 +1,119 @@
+/* RunTable — runs of an agent or of all agents (AC-54, AC-71): start time linking to the run, status,
+   scope, version, dataset, model, metrics, passed X/Y, cost. `showAgent` adds the agent column with the
+   "deleted agent" mark; `selection` adds a checkbox per row (comparison). A running row says
+   "N of M cases done" (AC-53). Everything is rendered as text. */
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import type { AgentEvalRunSummary } from "@devdigest/shared";
+import { formatDateTime } from "@/lib/format";
+import {
+  formatDatasetLabel,
+  formatEvalCost,
+  formatMetric,
+  formatVersionLabel,
+  NOT_AVAILABLE,
+} from "@/lib/eval-format";
+import { RunStatus } from "../RunStatus";
+import { s } from "./styles";
+
+export interface RunSelection {
+  selected: readonly string[];
+  onToggle: (runId: string) => void;
+  /** A row that cannot be picked (a failed or running run) gets a disabled checkbox. */
+  isSelectable?: (run: AgentEvalRunSummary) => boolean;
+}
+
+export interface RunTableProps {
+  runs: readonly AgentEvalRunSummary[];
+  showAgent?: boolean;
+  selection?: RunSelection;
+}
+
+export function RunTable({ runs, showAgent = false, selection }: RunTableProps) {
+  const t = useTranslations("eval");
+  const col = (key: string) => t(`runs.columns.${key}`);
+  return (
+    <div style={s.scroll}>
+      <table style={s.table} aria-label={t("runs.caption")}>
+        <thead>
+          <tr>
+            {selection && (
+              <th style={s.th} scope="col">{col("select")}</th>
+            )}
+            <th style={s.th} scope="col">{col("started")}</th>
+            {showAgent && <th style={s.th} scope="col">{col("agent")}</th>}
+            <th style={s.th} scope="col">{col("status")}</th>
+            <th style={s.th} scope="col">{col("scope")}</th>
+            <th style={s.th} scope="col">{col("version")}</th>
+            <th style={s.th} scope="col">{col("dataset")}</th>
+            <th style={s.th} scope="col">{col("model")}</th>
+            <th style={s.th} scope="col">{col("recall")}</th>
+            <th style={s.th} scope="col">{col("precision")}</th>
+            <th style={s.th} scope="col">{col("grounding")}</th>
+            <th style={s.th} scope="col">{col("passed")}</th>
+            <th style={s.th} scope="col">{col("cost")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((run) => {
+            const started = formatDateTime(run.started_at);
+            const m = run.metrics;
+            const running = run.status === "running";
+            return (
+              <tr key={run.id} data-run-id={run.id}>
+                {selection && (
+                  <td style={s.td}>
+                    <input
+                      type="checkbox"
+                      aria-label={t("runs.select", { name: started })}
+                      checked={selection.selected.includes(run.id)}
+                      disabled={selection.isSelectable ? !selection.isSelectable(run) : false}
+                      onChange={() => selection.onToggle(run.id)}
+                    />
+                  </td>
+                )}
+                <td style={s.td}>
+                  <Link href={`/eval/runs/${run.id}`} style={s.link} aria-label={t("runs.startedLink", { time: started })}>
+                    {started}
+                  </Link>
+                </td>
+                {showAgent && (
+                  <td style={s.td}>
+                    {run.agent_name}
+                    {run.agent_deleted && <span style={s.deleted}>{t("runs.deletedAgent")}</span>}
+                  </td>
+                )}
+                <td style={s.td}>
+                  <RunStatus status={run.status} />
+                  {running && (
+                    <span style={s.progress}>{t("runs.progress", { done: run.done, total: run.case_count })}</span>
+                  )}
+                </td>
+                <td style={s.td}>{t(`runs.scope.${run.scope}`)}</td>
+                <td className="mono" style={{ ...s.td, ...s.mono }}>
+                  {formatVersionLabel(run.agent_version, run.fingerprint)}
+                </td>
+                <td className="mono" style={{ ...s.td, ...s.mono }}>
+                  {formatDatasetLabel(run.dataset_version, run.case_count)}
+                </td>
+                <td style={s.td}>
+                  {run.provider} / {run.model}
+                </td>
+                <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.recall)}</td>
+                <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.precision)}</td>
+                <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.grounding)}</td>
+                <td style={{ ...s.td, ...s.num }}>
+                  {m ? t("runs.passedValue", { passed: m.passed, total: m.total }) : NOT_AVAILABLE}
+                </td>
+                <td style={{ ...s.td, ...s.num }}>{formatEvalCost(run.cost_usd, run.cost_complete)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
