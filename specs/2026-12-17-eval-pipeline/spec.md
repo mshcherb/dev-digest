@@ -175,6 +175,8 @@ answer, is the same):
 - `EVAL_MAX_OUTPUT_TOKENS`, `EVAL_MAX_INPUT_TOKENS` and `EVAL_CASE_TIMEOUT` apply;
 - `EVAL_MAX_HTTP_REQUESTS` caps requests, transport retries included, and a timeout aborts the request in flight; a
   review has neither bound. The provider may still bill an aborted request;
+- for Anthropic, a re-ask answers the rejected tool call with a `tool_result` error block carrying the same text; the
+  review adapter sends plain text there, which the Messages API may reject;
 - a separate provider session label; no review, finding, agent run or "reviewed" mark is stored.
 
 ## User stories
@@ -208,259 +210,259 @@ ranges such as "AC-01 – AC-16" do not include them:
 
 Case from a finding
 
-- AC-01 (P1): WHILE a finding is accepted or dismissed, its card shall offer an enabled "Turn into eval case" action
+- AC-01: (P1) WHILE a finding is accepted or dismissed, its card shall offer an enabled "Turn into eval case" action
   in the action row next to Accept and Dismiss, wherever the card is shown.
   Verify: component — action on an accepted and a dismissed finding; browser — Findings and Files changed.
-- AC-02 (P2): WHILE a finding is neither accepted nor dismissed, or its review has no existing agent, the card shall
+- AC-02: (P2) WHILE a finding is neither accepted nor dismissed, or its review has no existing agent, the card shall
   show the action as unavailable with the reason as text.
   Verify: component — both reasons.
-- AC-03 (P1): WHEN the user activates the action, the system shall open a preview with the proposed name, kind,
+- AC-03: (P1) WHEN the user activates the action, the system shall open a preview with the proposed name, kind,
   expectation (file, lines, severity, category, title), PR title, and a diff excerpt with the expected lines marked,
   and shall store nothing.
   Verify: browser — preview; integration — no case stored after the preview request.
-- AC-04 (P1): WHEN the preview of an accepted finding is saved, the system shall create a confirmed `must_find` case
+- AC-04: (P1) WHEN the preview of an accepted finding is saved, the system shall create a confirmed `must_find` case
   for the agent that produced the finding.
   Verify: unit — created case; browser — case in the Evals tab.
-- AC-05 (P1): WHEN the preview of a dismissed finding is saved, the system shall create a `must_not_flag` case in
+- AC-05: (P1) WHEN the preview of a dismissed finding is saved, the system shall create a `must_not_flag` case in
   state `draft`, and the preview shall say that it must be confirmed before it runs.
   Verify: unit — kind and state; browser — text and Draft badge.
-- AC-06 (P1): The preview shall let the user change the name and the expectation's file and lines before saving.
+- AC-06: (P1) The preview shall let the user change the name and the expectation's file and lines before saving.
   Verify: component — saved values equal the edited ones.
-- AC-07 (P1): WHEN a case is created from a finding, the system shall freeze only the finding's file section of the
+- AC-07: (P1) WHEN a case is created from a finding, the system shall freeze only the finding's file section of the
   PR diff, matched by exact path, taken from the same source a review uses (the clone's diff, else the stored PR
   file patches), together with the PR number, title, author and body, and shall record which source was used.
   Verify: unit — PR with `a.ts` and `a.tsx`: only the requested file is frozen; the recorded source for both paths.
-- AC-90 (P2): WHEN the diff comes from the stored patches, or the PR head differs from the last reviewed commit, the
+- AC-90: (P2) WHEN the diff comes from the stored patches, or the PR head differs from the last reviewed commit, the
   preview shall warn that the lines may not be those the agent reviewed and ask the user to check the excerpt. (A
   repository sync can move the head without refreshing the stored patches.)
   Verify: component — each warning; unit — both conditions.
-- AC-08 (P1): IF no diff for the finding's file can be obtained, THEN the system shall refuse with
+- AC-08: (P1) IF no diff for the finding's file can be obtained, THEN the system shall refuse with
   `eval_diff_unavailable` and store nothing.
   Verify: unit — no clone and a file without a stored patch.
-- AC-09 (P1): IF the file's diff is longer than `EVAL_MAX_DIFF_CHARS`, THEN the system shall refuse with
+- AC-09: (P1) IF the file's diff is longer than `EVAL_MAX_DIFF_CHARS`, THEN the system shall refuse with
   `eval_diff_too_large` and shall not truncate it.
   Verify: unit — limit and limit + 1.
-- AC-10 (P1): IF the lines of a finding that grounding ties to a hunk no longer intersect one in the current diff, THEN
+- AC-10: (P1) IF the lines of a finding that grounding ties to a hunk no longer intersect one in the current diff, THEN
   the system shall refuse with `eval_finding_not_in_diff`, explaining that the PR has changed since the review.
   Verify: unit — moved hunk.
-- AC-91 (P1): WHEN the finding is of a kind that grounding keeps without a hunk (`secret_leak`, `lethal_trifecta`,
+- AC-91: (P1) WHEN the finding is of a kind that grounding keeps without a hunk (`secret_leak`, `lethal_trifecta`,
   `phantom`, `hook`) and its lines intersect no hunk, the system shall not refuse it and shall propose a whole-file
   expectation.
   Verify: unit — `secret_leak` outside every hunk.
-- AC-12 (P1): IF a case for the same finding already exists, THEN the system shall not create a second one and shall
+- AC-12: (P1) IF a case for the same finding already exists, THEN the system shall not create a second one and shall
   answer `eval_case_exists` with the existing case id, also for two simultaneous requests.
   Verify: integration — two overlapping saves leave one case.
-- AC-13 (P2): WHILE a case exists for a finding, its card shall show "View eval case", which opens that case, instead
+- AC-13: (P2) WHILE a case exists for a finding, its card shall show "View eval case", which opens that case, instead
   of "Turn into eval case".
   Verify: component — label and target.
-- AC-14 (P1): WHEN the PR, review or finding is deleted or changed after conversion, the system shall keep the case's
+- AC-14: (P1) WHEN the PR, review or finding is deleted or changed after conversion, the system shall keep the case's
   frozen input, expectations and provenance unchanged.
   Verify: integration — delete the PR, read and run the case.
-- AC-16 (P2): WHILE the preview loads, saves or fails, the dialog shall show a loading state, a disabled Save button,
+- AC-16: (P2) WHILE the preview loads, saves or fails, the dialog shall show a loading state, a disabled Save button,
   or the error reason with Retry, and shall keep the user's edits after a failed save.
   Verify: component — the three states.
 
 Managing cases
 
-- AC-17 (P1): WHEN the user opens a saved case, the system shall show its kind, state, expectations, frozen diff,
+- AC-17: (P1) WHEN the user opens a saved case, the system shall show its kind, state, expectations, frozen diff,
   PR meta and provenance.
   Verify: browser — case dialog.
-- AC-18 (P1): WHEN the user edits a case, the system shall let them change the name, note and expectations (add,
+- AC-18: (P1) WHEN the user edits a case, the system shall let them change the name, note and expectations (add,
   change, remove within 1 to `EVAL_MAX_EXPECTATIONS`) and keep its state and kind.
   Verify: unit — edited values stored, state and kind kept; browser — edit.
-- AC-19 (P1): IF an expectation names a file outside the frozen diff, has only one null line, a line below 1, a start
+- AC-19: (P1) IF an expectation names a file outside the frozen diff, has only one null line, a line below 1, a start
   after its end, a range that intersects no hunk, or the same normalised file and range as another expectation of the
   case, THEN the system shall reject the save with `validation_error` naming the expectation.
   Verify: unit — one example of each; a whole-file expectation is accepted.
-- AC-20 (P1): WHEN the user confirms a draft, the system shall set it to `confirmed`, so that the next full run
+- AC-20: (P1) WHEN the user confirms a draft, the system shall set it to `confirmed`, so that the next full run
   includes it.
   Verify: unit — state; browser — Confirm on a draft row.
-- AC-21 (P2): WHEN the user deletes a case and confirms the question, the system shall remove it and keep every
+- AC-21: (P2) WHEN the user deletes a case and confirms the question, the system shall remove it and keep every
   earlier run and result.
   Verify: integration — run detail unchanged after the deletion.
-- AC-22 (P2): WHEN an agent is deleted, the system shall delete its cases and keep its runs.
+- AC-22: (P2) WHEN an agent is deleted, the system shall delete its cases and keep its runs.
   Verify: integration — cases gone, runs readable.
-- AC-23 (P1): The system shall compute the dataset version as defined, so that it changes on a content change of a
+- AC-23: (P1) The system shall compute the dataset version as defined, so that it changes on a content change of a
   confirmed case and not on a rename, a note, a draft or a different order.
   Verify: unit — one example of each.
 
 Starting a run and its snapshot
 
-- AC-24 (P1): WHEN the client requests `POST /agents/:id/eval-runs`, the system shall store a `full` run of all
+- AC-24: (P1) WHEN the client requests `POST /agents/:id/eval-runs`, the system shall store a `full` run of all
   confirmed cases and answer 202 with the run id before any case finishes.
   Verify: integration — 202 while the stub provider is held.
-- AC-25 (P2): WHERE the request names one case, the system shall start a `single` run of that case only, if the case
+- AC-25: (P2) WHERE the request names one case, the system shall start a `single` run of that case only, if the case
   is confirmed and belongs to the agent.
   Verify: unit — one case in the snapshot.
-- AC-26 (P1): WHEN a run starts, the system shall store its complete snapshot before the first model call, from one
+- AC-26: (P1) WHEN a run starts, the system shall store its complete snapshot before the first model call, from one
   consistent read of cases, agent and skills.
   Verify: unit — every snapshot field present when the provider is first called.
-- AC-27 (P1): WHEN a case, the agent or a skill is edited or deleted after the start, the run shall use and show its
+- AC-27: (P1) WHEN a case, the agent or a skill is edited or deleted after the start, the run shall use and show its
   snapshot unchanged.
   Verify: unit — edit and delete during a held run: input, expectations and results come from the snapshot.
-- AC-28 (P1): The system shall store and show for every run the provider, model, prompt version, dataset version with
+- AC-28: (P1) The system shall store and show for every run the provider, model, prompt version, dataset version with
   case count, strategy, start time, duration, tokens and cost.
   Verify: integration — stored fields; browser — run detail.
-- AC-29 (P1): WHEN a skill's text, order, link or enabled state changes the rendered skills, the next run shall have
+- AC-29: (P1) WHEN a skill's text, order, link or enabled state changes the rendered skills, the next run shall have
   a different fingerprint even if the agent version is the same; a rename of the agent shall not change it.
   Verify: unit — same version with another skill body; renamed agent.
-- AC-30 (P1): The eval run shall send exactly the inputs listed in "What an eval run sends to the model" and shall
+- AC-30: (P1) The eval run shall send exactly the inputs listed in "What an eval run sends to the model" and shall
   create no review, finding or agent run.
   Verify: unit — recorded request holds no intent, project document or repo intel section.
-- AC-31 (P1): IF a run of the same agent is already running, of either scope, THEN the system shall answer
+- AC-31: (P1) IF a run of the same agent is already running, of either scope, THEN the system shall answer
   `eval_run_in_progress` with its id and make no model call, also for two simultaneous requests.
   Verify: integration — two overlapping starts give one 202 and one 409.
-- AC-32 (P1): IF the agent has no confirmed case, or the named case is a draft, THEN the system shall answer
+- AC-32: (P1) IF the agent has no confirmed case, or the named case is a draft, THEN the system shall answer
   `eval_no_confirmed_cases` or `eval_case_not_confirmed` and create no run.
   Verify: unit — both codes, 0 provider calls.
-- AC-33 (P1): IF the agent has more than `EVAL_MAX_CASES_PER_RUN` confirmed cases, THEN the system shall answer
+- AC-33: (P1) IF the agent has more than `EVAL_MAX_CASES_PER_RUN` confirmed cases, THEN the system shall answer
   `eval_too_many_cases` with the limit and create no run.
   Verify: unit — 50 and 51 cases.
-- AC-92 (P1): WHEN a run is requested, the system shall check in this order and answer only the first failure:
+- AC-92: (P1) WHEN a run is requested, the system shall check in this order and answer only the first failure:
   malformed id; agent or named case not found; draft named case, no confirmed case or too many cases; missing API
   key; run already in progress.
   Verify: unit — requests with two failures at once answer the earlier one.
-- AC-34 (P2): WHILE an agent is disabled, a run request for it shall be accepted like any other (202).
+- AC-34: (P2) WHILE an agent is disabled, a run request for it shall be accepted like any other (202).
   Verify: unit — run of a disabled agent.
 
 Scoring
 
-- AC-35 (P1): The system shall score by rules 1–8 with no model call, no database and no network access.
+- AC-35: (P1) The system shall score by rules 1–8 with no model call, no database and no network access.
   Verify: unit — the provider double receives only the case requests and none during scoring.
-- AC-36 (P1): WHEN a kept finding is in the same file and overlaps a `must_find` expectation, the system shall count
+- AC-36: (P1) WHEN a kept finding is in the same file and overlaps a `must_find` expectation, the system shall count
   the expectation as matched, including a touch on a single boundary line.
   Verify: unit — equal boundary matches, next line does not, other file does not.
-- AC-37 (P1): WHEN findings and expectations overlap in several ways, the system shall pair them one to one with the
+- AC-37: (P1) WHEN findings and expectations overlap in several ways, the system shall pair them one to one with the
   largest possible number of pairs and the same labels on every call.
   Verify: unit — a set where a greedy choice would lose a pair; one finding over two expectations matches one.
-- AC-38 (P1): WHEN any kept finding overlaps a `must_not_flag` expectation, the system shall count that expectation
+- AC-38: (P1) WHEN any kept finding overlaps a `must_not_flag` expectation, the system shall count that expectation
   as one false positive, which lowers precision.
   Verify: unit — one finding over two expectations gives 2; two findings on one expectation give 1.
-- AC-39 (P1): The system shall normalise paths and reversed or null ranges by rules 2 and 3.
+- AC-39: (P1) The system shall normalise paths and reversed or null ranges by rules 2 and 3.
   Verify: unit — `./src/a.ts`, `src\a.ts`, a reversed range, a whole-file expectation.
-- AC-40 (P1): The system shall set passed or not passed for each scored case by rule 8, regardless of duplicate,
+- AC-40: (P1) The system shall set passed or not passed for each scored case by rule 8, regardless of duplicate,
   unlabelled or dropped findings.
   Verify: unit — passing case with an unlabelled finding.
-- AC-41 (P1): The system shall label duplicates and unlabelled findings, show their counts, and leave them out of
+- AC-41: (P1) The system shall label duplicates and unlabelled findings, show their counts, and leave them out of
   recall and precision.
   Verify: unit — metrics equal with and without them; browser — labels in run detail.
-- AC-42 (P1): The system shall compute recall, precision and grounding pass rate over all scored cases of a run by
+- AC-42: (P1) The system shall compute recall, precision and grounding pass rate over all scored cases of a run by
   the formulas above.
   Verify: unit — the worked example gives 50 %, 33 % and 80 %.
-- AC-43 (P1): IF a metric's denominator is zero, THEN the system shall store null and show "n/a".
+- AC-43: (P1) IF a metric's denominator is zero, THEN the system shall store null and show "n/a".
   Verify: unit — no findings at all; no `must_find` case; component — "n/a".
-- AC-44 (P1): The system shall show the grounding pass rate together with the number of invalid citations, and in run
+- AC-44: (P1) The system shall show the grounding pass rate together with the number of invalid citations, and in run
   detail each dropped finding with its reason.
   Verify: unit — counts; browser — run detail.
-- AC-45 (P1): WHILE a run page is shown, the system shall state that intent, project documents and repo intel are not
+- AC-45: (P1) WHILE a run page is shown, the system shall state that intent, project documents and repo intel are not
   measured and that precision ignores unlabelled findings.
   Verify: component — both statements.
 
 Failures and progress
 
-- AC-46 (P1): IF the model call of a case fails, gives no valid answer within its re-asks or `EVAL_MAX_HTTP_REQUESTS`,
+- AC-46: (P1) IF the model call of a case fails, gives no valid answer within its re-asks or `EVAL_MAX_HTTP_REQUESTS`,
   or exceeds `EVAL_CASE_TIMEOUT`, THEN the system shall store the case as `error` with its reason, go on with the
   other cases and leave the case out of every metric; a timed-out case is bounded by NFR-03.
   Verify: unit — one failing case of three; metrics equal those of the two others.
-- AC-47 (P1): WHEN the model validly answers with no findings, the system shall store the case as scored, distinct
+- AC-47: (P1) WHEN the model validly answers with no findings, the system shall store the case as scored, distinct
   from an error in the API and the UI.
   Verify: unit — scored with 0 findings; component — "got 0" versus "Error".
-- AC-48 (P1): WHEN the last case ends, the system shall set `completed`, `completed_with_errors` or `failed` as
+- AC-48: (P1) WHEN the last case ends, the system shall set `completed`, `completed_with_errors` or `failed` as
   defined, and show "N of M cases scored" whenever N is below M.
   Verify: unit — none, some and all cases in error; component — coverage text.
-- AC-49 (P1): WHILE a run is `failed`, its metrics shall be null and shown as "n/a", with the reason.
+- AC-49: (P1) WHILE a run is `failed`, its metrics shall be null and shown as "n/a", with the reason.
   Verify: unit — null metrics; component — reason.
-- AC-50 (P1): IF the server starts and finds a run still `running`, THEN it shall set the run to `failed` with reason
+- AC-50: (P1) IF the server starts and finds a run still `running`, THEN it shall set the run to `failed` with reason
   `interrupted`, its unfinished cases to `error` / `interrupted`, keep finished results, and allow a new run.
   Verify: integration — leftover run before boot.
-- AC-51 (P1): IF the agent's provider has no API key, THEN the system shall answer the existing `config_error` naming
+- AC-51: (P1) IF the agent's provider has no API key, THEN the system shall answer the existing `config_error` naming
   the provider, create no run, and the UI shall link to Settings.
   Verify: unit — no run stored; component — message and link.
-- AC-52 (P1): IF storing a result fails or an unexpected error occurs, THEN the system shall start no further case and
+- AC-52: (P1) IF storing a result fails or an unexpected error occurs, THEN the system shall start no further case and
   set the run to `failed`; if that write fails too, AC-50 closes the run at the next server start.
   Verify: unit — store double that throws once: no later case sent, status `failed`.
-- AC-53 (P1): WHILE a run is running, the UI shall read its state every `EVAL_POLL_INTERVAL`, show "N of M cases
+- AC-53: (P1) WHILE a run is running, the UI shall read its state every `EVAL_POLL_INTERVAL`, show "N of M cases
   done", continue after a page reload, and stop polling when the run ends.
   Verify: component — polling starts and stops; browser — reload during a run.
 
 History and comparison
 
-- AC-54 (P1): The system shall list an agent's newest 50 runs, newest first, with start time, status, scope, prompt
+- AC-54: (P1) The system shall list an agent's newest 50 runs, newest first, with start time, status, scope, prompt
   version, model, dataset version, recall, precision, grounding pass rate, passed X/Y and cost.
   Verify: integration — list content and order; browser — table.
-- AC-55 (P1): WHEN the user opens a run, the system shall show its metrics, configuration and every case result with
+- AC-55: (P1) WHEN the user opens a run, the system shall show its metrics, configuration and every case result with
   expectations, labelled findings, dropped findings or error reason.
   Verify: browser — run detail.
-- AC-56 (P1): WHEN exactly two usable runs of one agent are selected, the system shall enable Compare and treat the run
+- AC-56: (P1) WHEN exactly two usable runs of one agent are selected, the system shall enable Compare and treat the run
   with the earlier start time as old, whatever the order of selection.
   Verify: component — Compare state and order.
-- AC-57 (P1): The comparison shall show old → new with deltas for recall, precision, grounding pass rate, passed
+- AC-57: (P1) The comparison shall show old → new with deltas for recall, precision, grounding pass rate, passed
   cases and cost, computed on the shared cases only, and separately each run's own totals, each block labelled.
   Verify: unit — runs with partly different cases; browser — both blocks.
-- AC-58 (P1): IF the dataset versions differ, or either run has cases in error, THEN the comparison shall show
+- AC-58: (P1) IF the dataset versions differ, or either run has cases in error, THEN the comparison shall show
   a warning that names the cause and "Compared on N shared cases (old M, new K)".
   Verify: component — each cause.
-- AC-59 (P1): IF the runs have no shared case, THEN the comparison shall show no deltas and say why, and still show
+- AC-59: (P1) IF the runs have no shared case, THEN the comparison shall show no deltas and say why, and still show
   the configuration differences.
   Verify: component — no shared case.
-- AC-60 (P1): IF a metric is null in either run, or the cost of any shared case is unknown in either run, THEN the
+- AC-60: (P1) IF a metric is null in either run, or the cost of any shared case is unknown in either run, THEN the
   comparison shall show no delta for it, and "n/a" for a null value.
   Verify: unit — null precision on one side; one unknown case cost.
-- AC-61 (P1): The comparison shall show a line diff of the two system prompts, and changes of provider, model,
+- AC-61: (P1) The comparison shall show a line diff of the two system prompts, and changes of provider, model,
   strategy and skills (added, removed, reordered, text changed).
   Verify: unit — configuration differences; browser — prompt diff.
-- AC-62 (P1): WHILE both runs have the same fingerprint, the comparison shall say "Same configuration" and that
+- AC-62: (P1) WHILE both runs have the same fingerprint, the comparison shall say "Same configuration" and that
   differences on the shared cases are most likely model noise.
   Verify: component — text.
-- AC-63 (P1): IF a comparison is requested for runs of different agents, or for a run that is not usable, THEN the
+- AC-63: (P1) IF a comparison is requested for runs of different agents, or for a run that is not usable, THEN the
   system shall answer `eval_run_not_comparable`.
   Verify: unit — different agents; running, failed and single runs.
 
 Evals tab and dashboard
 
-- AC-64 (P1): The agent editor shall have an Evals tab, addressable by URL like the other tabs, with the cases, the
+- AC-64: (P1) The agent editor shall have an Evals tab, addressable by URL like the other tabs, with the cases, the
   run history and the comparison of two runs.
   Verify: browser — tab and deep link.
-- AC-65 (P2): The Evals tab shall show tiles for recall, precision, grounding pass rate with invalid citations, and
+- AC-65: (P2) The Evals tab shall show tiles for recall, precision, grounding pass rate with invalid citations, and
   passed X/Y, taken from the latest usable run, where Y is every case of that run; and a note if a newer full run is
   running or failed.
   Verify: component — a newer single run and a newer failed run do not change the tiles.
-- AC-66 (P2): The Evals tab shall head the list "Eval cases · X/Y passing", where Y is the number of confirmed cases
+- AC-66: (P2) The Evals tab shall head the list "Eval cases · X/Y passing", where Y is the number of confirmed cases
   and X those whose latest result passed on the current content.
   Verify: unit — draft, edited, failed and passed cases.
-- AC-67 (P2): The Evals tab shall show for each case its latest result from any run that is no longer `running`, full or
+- AC-67: (P2) The Evals tab shall show for each case its latest result from any run that is no longer `running`, full or
   single, including results scored before an interruption: passed,
   not passed, error with reason, or "never run", with "expected N, got M" — for `must_find` the number of
   expectations and of matched ones, for `must_not_flag` 0 and the number of violated ones.
   Verify: component — each state and both kinds.
-- AC-68 (P2): WHEN a case's content was edited after its latest result, its row shall say "Edited since last result"
+- AC-68: (P2) WHEN a case's content was edited after its latest result, its row shall say "Edited since last result"
   and shall not count as passing.
   Verify: component — edited case; renamed case does not show it.
-- AC-69 (P2): The Evals tab shall offer run, edit and delete on each row, with run unavailable for drafts and while
+- AC-69: (P2) The Evals tab shall offer run, edit and delete on each row, with run unavailable for drafts and while
   the agent has a running run, and a Confirm action on drafts.
   Verify: component — availability per state.
-- AC-70 (P1): WHEN the user chooses "Run all evals", the UI shall state how many cases will be sent to which model
+- AC-70: (P1) WHEN the user chooses "Run all evals", the UI shall state how many cases will be sent to which model
   and start only after the user agrees.
   Verify: component — text and no request before agreement.
-- AC-71 (P1): The sidebar section Skills Lab shall have an Eval Dashboard entry that opens the recent runs of all
+- AC-71: (P1) The sidebar section Skills Lab shall have an Eval Dashboard entry that opens the recent runs of all
   agents with agent, start time, agent version, recall, precision, grounding pass rate, passed X/Y and status,
   including runs of deleted agents marked "deleted agent", each opening its run detail.
   Verify: browser — entry, table; integration — run of a deleted agent listed and readable.
-- AC-72 (P2): The dashboard shall list every agent with its model and, from its latest usable run, the prompt version,
+- AC-72: (P2) The dashboard shall list every agent with its model and, from its latest usable run, the prompt version,
   date, passed X/Y, recall, precision and grounding pass rate, or "never run"; a newer full run that is running or
   failed shall be shown as a separate status. Each entry opens the agent's eval page.
   Verify: component — with and without runs, newer failed run; the metrics equal the Evals tab tiles.
-- AC-73 (P2): The agent's eval page shall show three metric tiles of the latest usable run, each with the delta to the
+- AC-73: (P2) The agent's eval page shall show three metric tiles of the latest usable run, each with the delta to the
   previous usable run, or the reason for no delta when the two differ in dataset version, have errors or a null
   value; and the run table with checkboxes and Compare.
   Verify: component — delta, different dataset, errors.
-- AC-74 (P1): The Evals tab, dashboard, run detail and comparison shall each have a loading state, an empty state that
+- AC-74: (P1) The Evals tab, dashboard, run detail and comparison shall each have a loading state, an empty state that
   names the next step, and an error state with Retry.
   Verify: component — each state of each screen.
-- AC-93 (P1): WHILE an eval dialog is open, the system shall keep keyboard focus inside it, close it on Escape and make
+- AC-93: (P1) WHILE an eval dialog is open, the system shall keep keyboard focus inside it, close it on Escape and make
   every control in it usable by keyboard.
   Verify: browser — keyboard walk through preview, run and compare.
-- AC-94 (P1): The system shall give every eval action and status a text name, and shall mark added and removed lines and
+- AC-94: (P1) The system shall give every eval action and status a text name, and shall mark added and removed lines and
   passed, not passed and error states by text or sign, not by colour alone.
   Verify: component — accessible names and signs.
 
@@ -471,25 +473,25 @@ NFR-07) are
 checked by the ordinary server integration suite, which is mandatory and stays outside `verify:l06`. AC-89 only adds
 integration checks to that command.
 
-- AC-75 (P1): `cd server && pnpm verify:l06` shall run Vitest tests for scoring (AC-35 – AC-43), snapshot immutability
+- AC-75: (P1) `cd server && pnpm verify:l06` shall run Vitest tests for scoring (AC-35 – AC-43), snapshot immutability
   (AC-27), error handling (AC-46 – AC-48) and contract copies (AC-76), and exit 0.
   Verify: manual — exit code.
-- AC-76 (P1): The eval contracts shall be one new contract file, byte-identical in the server and client copies of
+- AC-76: (P1) The eval contracts shall be one new contract file, byte-identical in the server and client copies of
   `@devdigest/shared` and exported by both.
   Verify: unit — byte comparison.
-- AC-77 (P1): WHILE Docker, the development database, the network and API keys are unavailable, the mandatory part of
+- AC-77: (P1) WHILE Docker, the development database, the network and API keys are unavailable, the mandatory part of
   `verify:l06` shall still pass and shall write nothing to the development database.
   Verify: manual — run with an unreachable database address and no keys.
-- AC-78 (P1): WHEN the new migration is applied to a database at the previous migration, the system shall have the
+- AC-78: (P1) WHEN the new migration is applied to a database at the previous migration, the system shall have the
   tables `eval_cases`, `eval_runs` and `eval_run_results`, with all non-eval data unchanged and no earlier migration
   edited.
   Verify: integration (outside `verify:l06`) — migrate from the previous state.
-- AC-79 (P1, delivery, done by hand with paid runs): The delivered dataset of one agent shall hold at least 8 curated
+- AC-79: (P1, delivery, done by hand with paid runs) The delivered dataset of one agent shall hold at least 8 curated
   confirmed cases, at least 3 of each kind. This needs enough decided findings of that agent with an available diff;
   if there are fewer, cases from the Case Editor (AC-81) fill the gap, so the plan must check the data before it
   defers the Case Editor.
   Verify: manual — Evals tab.
-- AC-80 (P1, delivery, done by hand with paid runs): WHEN the same dataset version is run with a baseline, a changed
+- AC-80: (P1, delivery, done by hand with paid runs) WHEN the same dataset version is run with a baseline, a changed
   and a deliberately bad prompt, the bad prompt shall, against the baseline, change the outcome of at least two
   expectations (matched or violated) in the direction predicted below, and change at least one metric by 20
   percentage points or more or to n/a. All three runs stay in the history. One flipped expectation is not enough: it
@@ -505,44 +507,44 @@ integration checks to that command.
 
 Optional: Case Editor
 
-- AC-81 (P3): WHEN the user creates a case by hand, the system shall accept a name, kind, unified diff, optional PR
+- AC-81: (P3) WHEN the user creates a case by hand, the system shall accept a name, kind, unified diff, optional PR
   title and body, and expectations, under the rules of AC-09, AC-19 and the draft rule for `must_not_flag`.
   Verify: unit — both kinds; browser — create and run.
-- AC-82 (P3): IF a pasted diff has no readable file with a hunk, or more than 5 files, THEN the system shall reject
+- AC-82: (P3) IF a pasted diff has no readable file with a hunk, or more than 5 files, THEN the system shall reject
   it with `validation_error`.
   Verify: unit — plain text, 6 files.
-- AC-83 (P3): WHEN the user edits the diff of a case, the system shall check all expectations against the new diff.
+- AC-83: (P3) WHEN the user edits the diff of a case, the system shall check all expectations against the new diff.
   Verify: unit — an expectation that lost its hunk is rejected.
-- AC-96 (P3): WHILE a confirmed case is open in the Case Editor, the dialog shall offer "Run case" (a `single` run of
+- AC-96: (P3) WHILE a confirmed case is open in the Case Editor, the dialog shall offer "Run case" (a `single` run of
   the saved case) and show the case's latest result.
   Verify: component — unavailable for a draft or unsaved edits; result after the run.
 
 Optional: trends
 
-- AC-84 (P3): The agent's eval page shall chart recall, precision and grounding pass rate over the latest 30 usable
+- AC-84: (P3) The agent's eval page shall chart recall, precision and grounding pass rate over the latest 30 usable
   runs in time order, with null values as gaps, not zeros, and the full 0–100 % range visible.
   Verify: component — null point; browser — chart.
-- AC-85 (P3): WHEN a point is focused or hovered, the chart shall show model, prompt version, dataset version, cost
+- AC-85: (P3) WHEN a point is focused or hovered, the chart shall show model, prompt version, dataset version, cost
   and trials (1).
   Verify: browser — tooltip by mouse and keyboard.
-- AC-86 (P3): WHILE the charted runs have different dataset versions, the chart shall mark each change of dataset and
+- AC-86: (P3) WHILE the charted runs have different dataset versions, the chart shall mark each change of dataset and
   show a warning that points across it are not comparable.
   Verify: component — two versions.
-- AC-87 (P3): WHEN a metric of the latest usable run is 2 percentage points or more below the previous usable run, both
+- AC-87: (P3) WHEN a metric of the latest usable run is 2 percentage points or more below the previous usable run, both
   have the same dataset version and neither has errors, the page shall show a banner naming the metric and the drop.
   Verify: component — 1.9 and 2 points; different dataset.
 
 Optional: Promote, integration checks, extended checks (three independent groups)
 
-- AC-88 (P3): WHEN the user promotes a compared run and confirms, the system shall save its provider, model, system
+- AC-88: (P3) WHEN the user promotes a compared run and confirms, the system shall save its provider, model, system
   prompt and strategy as a new agent version, and say that skills are not restored, naming those that differ.
   IF these four values are already the agent's current ones, or the agent was deleted, THEN Promote shall be
   unavailable.
   Verify: integration — new version with these values; component — both unavailable cases.
-- AC-89 (P3): WHERE the integration checks are enabled, `verify:l06` shall also test that the eval migration applies
+- AC-89: (P3) WHERE the integration checks are enabled, `verify:l06` shall also test that the eval migration applies
   and the eval routes answer, and shall skip this test without Docker.
   Verify: manual — with Docker, and without it: skipped, exit 0.
-- AC-95 (P3): WHERE the extended checks are enabled, `verify:l06` shall also run the server typecheck, check that
+- AC-95: (P3) WHERE the extended checks are enabled, `verify:l06` shall also run the server typecheck, check that
   `specs/2026-12-17-eval-pipeline/spec.md` exists and run `pnpm eval:quality` (file checks only, no model).
   Verify: manual — exit code; a missing spec file fails the command.
 
@@ -659,29 +661,29 @@ UX proposals (not decided)
 
 ## Non-functional requirements
 
-- NFR-01 (P1): The system shall ask for one model answer per case, or one per file of a manual multi-file case reviewed
+- NFR-01: (P1) The system shall ask for one model answer per case, or one per file of a manual multi-file case reviewed
   file by file, and send at most `EVAL_MAX_HTTP_REQUESTS` (5) HTTP requests per answer, re-asks and transport retries
   included: at most 250 for a full run of 50 single-file cases. It shall make 0 model calls for preview, saving,
   scoring, reading and comparing.
   Verify: unit — HTTP requests counted at transport level for each provider: valid answer 1, always invalid 3, always
   failing at most 5; 0 for the rest.
-- NFR-02 (P1): IF the first request of a case is estimated above 60 000 input tokens, THEN the system shall store
+- NFR-02: (P1) IF the first request of a case is estimated above 60 000 input tokens, THEN the system shall store
   `input_too_large` without a call. Every request shall carry an output limit of 16 000 tokens, 4 096 for Anthropic.
   Verify: unit — at and above the limit; output limit in the recorded request.
-- NFR-03 (P1): The system shall have at most 3 model requests of a run in flight at any moment. WHEN a case reaches
+- NFR-03: (P1) The system shall have at most 3 model requests of a run in flight at any moment. WHEN a case reaches
   180 s, its request in flight shall be aborted, no further request of that case (re-ask, retry, next file) shall
   start, and a later answer shall change nothing. An aborted request may still be billed, so its cost is unknown.
   Verify: unit — fake clock and transport double: abort observed, no request after the timeout, never more than 3 open.
-- NFR-05 (P1): The system shall store the cost of every case as reported or estimated, null when unknown, and show a
+- NFR-05: (P1) The system shall store the cost of every case as reported or estimated, null when unknown, and show a
   run's cost as "≥ $x" when part of it is unknown and "n/a" when all of it is, never $0.00 for unknown.
   Verify: unit — sums; component — three forms.
-- NFR-06 (P1): The system shall render diffs, PR text and finding text with zero execution of embedded HTML or
+- NFR-06: (P1) The system shall render diffs, PR text and finding text with zero execution of embedded HTML or
   script, and shall send the diff and PR body only inside the engine's untrusted-data delimiters.
   Verify: browser — `<script>` and `<img onerror>` in a case; unit — recorded request.
-- NFR-07 (P1): The eval routes shall answer 422 for a malformed id and 404 for an id outside the workspace, in 100 %
+- NFR-07: (P1) The eval routes shall answer 422 for a malformed id and 404 for an id outside the workspace, in 100 %
   of the routes above.
   Verify: integration — both per route.
-- NFR-08 (P2): WHEN a run ends, the system shall write exactly one log line with run id, agent id, scope, status, case
+- NFR-08: (P2) WHEN a run ends, the system shall write exactly one log line with run id, agent id, scope, status, case
   counts, duration, tokens and cost, and 0 characters of diff, prompt, PR or finding text, also when a store fails.
   Verify: unit — captured log with sentinel text in the inputs.
 
