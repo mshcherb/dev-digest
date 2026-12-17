@@ -165,6 +165,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `nodeid` starts with the absolute test path, and delta matches tests by it.
 **Do instead:** replace the copy's root with the repository root in `evals/results/repeat-<label>.json` (`sed`) before `eval:delta`.
 
+### 2026-12-17 — `sdd.mjs coverage` does not see an AC whose id is followed by a priority tag
+**Where:** `.claude/skills/run-plan/scripts/lib.mjs:30` (`ID_DEF`)
+**Symptom:** every step "covers AC-NN, which the spec does not define", exit 1, although the spec has all of them.
+**Cause:** an id counts as defined only when `:`, `.`, a dash or a cell border follows it; `- AC-01 (P1): …` does not match.
+**Do instead:** write the tag after the colon, `- AC-01: (P1) …`, and run the coverage command on the spec before approving it.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
