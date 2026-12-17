@@ -291,6 +291,7 @@
       "check_failed": "The current state could not be read, so Promote is off. Close and reopen the comparison to try again."
     },
     "changedSince": "The agent changed since this comparison was opened. Nothing was saved; the comparison now shows the current state.",
+    "skillsChanged": "The skills that differ have changed since you opened this question. The list above is now up to date. Nothing was saved; check it and confirm again.",
     "recheckFailed": "The current state of the agent could not be read, so nothing was saved. Try again.",
     "title": "Promote {version}?",
     "intro": "This saves the configuration of the {which} run ({version}, started {time}) as the next version of {agent}.",

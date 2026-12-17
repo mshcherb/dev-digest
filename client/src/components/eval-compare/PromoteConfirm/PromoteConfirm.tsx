@@ -31,6 +31,10 @@ export interface PromoteConfirmProps {
   recheck?: () => Promise<AgentEvalPromote | null>;
 }
 
+/** The same skill names, in any order. */
+const sameNames = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && [...a].sort().join("\u0000") === [...b].sort().join("\u0000");
+
 export function PromoteConfirm({ run, which, promote, onClose, onPromoted, recheck }: PromoteConfirmProps) {
   const t = useTranslations("eval");
   const detail = useEvalRunDetail(run.id);
@@ -40,7 +44,7 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
   const ready = data != null && prompt != null;
   const version = `v${run.agent_version}`;
   const [checking, setChecking] = React.useState(false);
-  const [problem, setProblem] = React.useState<"changed" | "unread" | null>(null);
+  const [problem, setProblem] = React.useState<"changed" | "skills" | "unread" | null>(null);
   const alive = React.useRef(true);
   React.useEffect(() => {
     alive.current = true;
@@ -49,6 +53,8 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
     };
   }, []);
 
+  // The list as it stood when the question was read; the prop moves on when the comparison is refetched.
+  const shownSkills = promote.skills_not_restored;
   const confirm = async () => {
     if (!data || prompt == null || save.isPending || checking) return;
     setProblem(null);
@@ -64,6 +70,11 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
       setChecking(false);
       if (!now || !now.available) {
         setProblem(now ? "changed" : "unread");
+        return;
+      }
+      // The list the user read must be the list that applies: otherwise show the new one and ask again.
+      if (!sameNames(now.skills_not_restored, shownSkills)) {
+        setProblem("skills");
         return;
       }
     }
@@ -159,7 +170,7 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
           <div style={s.footer}>
             {problem && (
               <p role="alert" style={s.text}>
-                {t(problem === "changed" ? "promote.changedSince" : "promote.recheckFailed")}
+                {t(problem === "changed" ? "promote.changedSince" : problem === "skills" ? "promote.skillsChanged" : "promote.recheckFailed")}
               </p>
             )}
             {save.isError && (

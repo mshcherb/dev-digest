@@ -18,6 +18,7 @@ import {
   formatDeltaUsd,
   formatEvalCost,
   formatMetric,
+  formatMetricPrecise,
   formatVersionLabel,
   runningRunId,
   type EvalReasonGroup,
@@ -196,5 +197,19 @@ describe("error details", () => {
     expect(existingCaseId(err(409, "eval_run_in_progress", { run_id: "r1" }))).toBeNull();
     expect(existingCaseId(err(409, "eval_case_exists"))).toBeNull();
     expect(runningRunId(err(409, "eval_run_in_progress", { run_id: "r1" }))).toBe("r1");
+  });
+});
+
+describe("formatMetricPrecise", () => {
+  it("AC-86: one decimal only when the value is not whole; no float noise; n/a for null", () => {
+    expect(formatMetricPrecise(0.745)).toBe("74.5%");
+    expect(formatMetricPrecise(0.8)).toBe("80%");
+    expect(formatMetricPrecise(0.7000000000000001)).toBe("70%");
+    expect(formatMetricPrecise(0.30000000000000004)).toBe("30%");
+    expect(formatMetricPrecise(0)).toBe("0%");
+    expect(formatMetricPrecise(1)).toBe("100%");
+    expect(formatMetricPrecise(null)).toBe("n/a");
+    // the tiles keep whole numbers
+    expect(formatMetric(0.745)).toBe("75%");
   });
 });

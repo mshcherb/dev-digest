@@ -335,4 +335,36 @@ describe("PromoteConfirm: state that is never stale", () => {
     expect(within(block).getByRole("button", { name: "Promote v6, old run" })).toBeInTheDocument();
     expect(line).toHaveAttribute("role", "status");
   });
+
+  const skillsFlow = async (shown: string[], later: string[]) => {
+    let answer = comparison({ old: avail(shown), new: avail() });
+    const api = mockApi({
+      "GET /eval-runs/compare": () => ({ body: answer }),
+      "GET /eval-runs/old1": () => ({ body: OLD_DETAIL }),
+      "PUT /agents/ag1": () => ({ body: { id: "ag1", name: "General Reviewer", version: 8 } }),
+    });
+    renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={() => undefined} />);
+    fireEvent.click(await promoteBtn("old"));
+    const dlg = await screen.findByRole("dialog", { name: "Promote v6?" });
+    await within(dlg).findByText("Provider: anthropic");
+    answer = comparison({ old: avail(later), new: avail() });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    return { api, dlg };
+  };
+
+  it("AC-88: the skills that are not restored changed since the question opened: nothing is saved, the list is updated, a second confirm saves", async () => {
+    // Shown: Security. At confirm the server says: Security and Style.
+    const { api, dlg } = await skillsFlow(["Security"], ["Security", "Style"]);
+    expect(await within(dlg).findByText(/The skills that differ have changed/)).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(0);
+    await within(dlg).findByText("Style");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+  });
+
+  it("AC-88: the same skills in another order do not stop the save", async () => {
+    const { api, dlg } = await skillsFlow(["Security", "Style"], ["Style", "Security"]);
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+    expect(within(dlg).queryByText(/The skills that differ have changed/)).toBeNull();
+  });
 });

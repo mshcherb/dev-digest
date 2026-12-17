@@ -29,6 +29,17 @@ export function formatMetric(ratio: number | null | undefined): string {
 }
 
 /**
+ * A ratio as a percentage with one decimal when it is not whole: 0.745 → "74.5%", 0.8 → "80%". Used where
+ * two values are shown next to their difference, so the text adds up. Rounded to tenths first, so
+ * float noise (0.7000000000000001) never shows.
+ */
+export function formatMetricPrecise(ratio: number | null | undefined): string {
+  if (ratio == null || !Number.isFinite(ratio)) return NOT_AVAILABLE;
+  const tenths = Math.round(ratio * 1000);
+  return tenths % 10 === 0 ? `${tenths / 10}%` : `${(tenths / 10).toFixed(1)}%`;
+}
+
+/**
  * Cost of a run or a case: `$x` when every part is known, `≥ $x` when only part of it is, `n/a`
  * when none is. Never `$0.00` for an unknown cost (NFR-05).
  */

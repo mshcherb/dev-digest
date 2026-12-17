@@ -28,6 +28,15 @@ describe("DropBanner", () => {
     expect(text).not.toMatch(/fell by [−-]/);
   });
 
+  it("AC-86: the banner values add up: 80% to 74.5% falls by 5.5, whole values stay whole, no float noise", () => {
+    mount([run("new", { precision: 0.745 }), run("old", { precision: 0.8 })]);
+    expect(screen.getByRole("region", { name: HEADING })).toHaveTextContent("fell by 5.5 percentage points (80% to 74.5%)");
+    cleanup();
+    // 0.7000000000000001 is 70%, not 70.0% or 70.00000000000001%.
+    mount([run("new", { precision: 0.7000000000000001 }), run("old", { precision: 0.9 })]);
+    expect(screen.getByRole("region", { name: HEADING })).toHaveTextContent("(90% to 70%)");
+  });
+
   it("AC-87: a drop of 1.9 points shows no banner", () => {
     mount([run("new", { precision: 0.481 }), run("old", { precision: 0.5 })]);
     expect(screen.queryByRole("region", { name: HEADING })).toBeNull();

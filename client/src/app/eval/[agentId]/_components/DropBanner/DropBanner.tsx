@@ -8,7 +8,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import type { AgentEvalRunSummary } from "@devdigest/shared";
 import { metricDrops } from "@/lib/eval-delta";
-import { formatMetric } from "@/lib/eval-format";
+import { formatMetricPrecise } from "@/lib/eval-format";
 import { s } from "./styles";
 
 export function DropBanner({ runs }: { runs: readonly AgentEvalRunSummary[] }) {
@@ -24,8 +24,8 @@ export function DropBanner({ runs }: { runs: readonly AgentEvalRunSummary[] }) {
             {t("drop.line", {
               metric: t(`trend.metric.${d.metric}`),
               points: (d.tenths / 10).toFixed(1),
-              from: formatMetric(d.from),
-              to: formatMetric(d.to),
+              from: formatMetricPrecise(d.from),
+              to: formatMetricPrecise(d.to),
             })}
           </li>
         ))}
