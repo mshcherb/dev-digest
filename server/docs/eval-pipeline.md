@@ -289,6 +289,15 @@ One line per finished run, at `info`, with no content (no diff, prompt, PR or fi
   with `already_current` or `agent_deleted`, and the names of the skills that differ from the agent now
   (`server/src/modules/evals/domain/promote.ts:20`, `promoteState`). Skills are **not** restored. The save is the
   ordinary `PUT /agents/:id` (see the client page).
+  Each `promote` object carries `agent_version`, the agent's version when the comparison was read (null when it
+  was deleted). The client sends the version the user saw as `expected_version` in the PUT body: an optional
+  positive integer, a precondition that is never stored and never versioned. The agents repository `update`
+  runs in one transaction that locks the agent row, checks the version, updates and writes the
+  `agent_versions` snapshot (`server/src/modules/agents/repository.ts`, `update`). With `expected_version` and
+  another version now the answer is 409 `agent_version_conflict` (details `current_version`) and nothing is
+  written. Without it a concurrent update waits for the other one and then goes second, so version numbers stay
+  consecutive and no `agent_versions` row is lost. Linking skills does not raise the version, so the client
+  still re-checks the skills list on confirm.
 
 ## What `pnpm verify:l06` proves
 

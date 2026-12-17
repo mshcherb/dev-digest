@@ -294,13 +294,14 @@ export function toComparisonDto(c: RunComparison): AgentEvalComparison {
       skills: c.config.skills.map((s) => ({ id: s.id, name: s.name, change: s.change })),
     },
     prompt_diff: c.config.promptDiff.map((l) => ({ kind: l.kind, text: l.text })),
-    promote: { old: toPromoteDto(c.promote.old), new: toPromoteDto(c.promote.new) },
+    promote: { old: toPromoteDto(c.promote.old, c.agentVersion), new: toPromoteDto(c.promote.new, c.agentVersion) },
   };
 }
 
-const toPromoteDto = (p: PromoteState): AgentEvalPromote => ({
+const toPromoteDto = (p: PromoteState, agentVersion: number | null): AgentEvalPromote => ({
   available: p.available,
   reason: p.reason,
+  agent_version: agentVersion,
   skills_not_restored: [...p.skillsNotRestored],
 });
 

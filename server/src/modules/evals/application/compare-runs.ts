@@ -12,6 +12,8 @@ export interface RunComparison extends Comparison {
   new: RunSummary;
   /** Can the run's configuration be saved as the agent's next version (AC-88). */
   promote: { old: PromoteState; new: PromoteState };
+  /** The agent's version now, what a promote must name as `expected_version`; null when it was deleted. */
+  agentVersion: number | null;
 }
 
 export class CompareRuns {
@@ -38,6 +40,7 @@ export class CompareRuns {
       old,
       new: next,
       promote: { old: promoteState(configOf(old.id), now), new: promoteState(configOf(next.id), now) },
+      agentVersion: current ? current.agent.version : null,
     };
   }
 }

@@ -49,6 +49,9 @@ export const evalKeys = {
   dashboard: ["agent-evals", "dashboard"] as const,
 };
 
+/** An id from a URL or a parameter as one path segment: `../agents/x` must not climb out of its route. */
+const seg = (id: string | null): string => encodeURIComponent(id ?? "");
+
 /** A 4xx answer will not change on a retry (a deleted case, a malformed id). */
 function retryUnlessClientError(count: number, error: unknown): boolean {
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
@@ -61,7 +64,7 @@ function retryUnlessClientError(count: number, error: unknown): boolean {
 export function useEvalCasePreview(findingId: string | null, enabled = true) {
   return useQuery({
     queryKey: evalKeys.preview(findingId),
-    queryFn: () => api.get<AgentEvalCasePreview>(`/findings/${findingId}/eval-case`),
+    queryFn: () => api.get<AgentEvalCasePreview>(`/findings/${seg(findingId)}/eval-case`),
     enabled: findingId != null && enabled,
     staleTime: 0,
     gcTime: 0,
@@ -74,7 +77,7 @@ export function useEvalCasePreview(findingId: string | null, enabled = true) {
 export function usePrEvalCases(prId: string | null) {
   return useQuery({
     queryKey: evalKeys.prCases(prId),
-    queryFn: () => api.get<AgentEvalPrCases>(`/pulls/${prId}/eval-cases`),
+    queryFn: () => api.get<AgentEvalPrCases>(`/pulls/${seg(prId)}/eval-cases`),
     enabled: prId != null,
     meta: { silent: true },
   });
@@ -83,7 +86,7 @@ export function usePrEvalCases(prId: string | null) {
 export function useAgentEvalCases(agentId: string | null) {
   return useQuery({
     queryKey: evalKeys.cases(agentId),
-    queryFn: () => api.get<AgentEvalCaseList>(`/agents/${agentId}/eval-cases`),
+    queryFn: () => api.get<AgentEvalCaseList>(`/agents/${seg(agentId)}/eval-cases`),
     enabled: agentId != null,
     meta: { silent: true },
   });
@@ -93,7 +96,7 @@ export function useAgentEvalCases(agentId: string | null) {
 export function useEvalCase(caseId: string | null) {
   return useQuery({
     queryKey: evalKeys.case(caseId),
-    queryFn: () => api.get<AgentEvalCase>(`/eval-cases/${caseId}`),
+    queryFn: () => api.get<AgentEvalCase>(`/eval-cases/${seg(caseId)}`),
     enabled: caseId != null,
     retry: retryUnlessClientError,
     meta: { silent: true },
@@ -111,7 +114,7 @@ export function useCreateEvalCase(findingId: string | null) {
   return useMutation({
     meta: shownByScreen("createFromFinding"),
     mutationFn: (body: AgentEvalCaseFromFinding) =>
-      api.post<AgentEvalCase>(`/findings/${findingId}/eval-case`, body),
+      api.post<AgentEvalCase>(`/findings/${seg(findingId)}/eval-case`, body),
     onSuccess: (saved) => {
       afterCaseChange(qc, saved);
       void qc.invalidateQueries({ queryKey: evalKeys.prCasesAll });
@@ -130,7 +133,7 @@ export function useCreateManualEvalCase(agentId: string | null) {
   const qc = useQueryClient();
   return useMutation({
     meta: shownByScreen("createManual"),
-    mutationFn: (body: AgentEvalCaseCreate) => api.post<AgentEvalCase>(`/agents/${agentId}/eval-cases`, body),
+    mutationFn: (body: AgentEvalCaseCreate) => api.post<AgentEvalCase>(`/agents/${seg(agentId)}/eval-cases`, body),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
 }
@@ -139,7 +142,7 @@ export function useUpdateEvalCase(caseId: string | null) {
   const qc = useQueryClient();
   return useMutation({
     meta: shownByScreen("update"),
-    mutationFn: (body: AgentEvalCaseUpdate) => api.patch<AgentEvalCase>(`/eval-cases/${caseId}`, body),
+    mutationFn: (body: AgentEvalCaseUpdate) => api.patch<AgentEvalCase>(`/eval-cases/${seg(caseId)}`, body),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
 }
@@ -148,7 +151,7 @@ export function useConfirmEvalCase() {
   const qc = useQueryClient();
   return useMutation({
     meta: shownByScreen("confirm"),
-    mutationFn: (caseId: string) => api.post<AgentEvalCase>(`/eval-cases/${caseId}/confirm`),
+    mutationFn: (caseId: string) => api.post<AgentEvalCase>(`/eval-cases/${seg(caseId)}/confirm`),
     onSuccess: (saved) => afterCaseChange(qc, saved),
   });
 }
@@ -157,7 +160,7 @@ export function useDeleteEvalCase() {
   const qc = useQueryClient();
   return useMutation({
     meta: shownByScreen("delete"),
-    mutationFn: (caseId: string) => api.del<{ ok: true }>(`/eval-cases/${caseId}`),
+    mutationFn: (caseId: string) => api.del<{ ok: true }>(`/eval-cases/${seg(caseId)}`),
     onSuccess: (_ok, caseId) => {
       qc.removeQueries({ queryKey: evalKeys.case(caseId), exact: true });
       void qc.invalidateQueries({ queryKey: evalKeys.casesAll });
@@ -178,7 +181,7 @@ export function useStartEvalRun(agentId: string | null) {
   return useMutation({
     meta: shownByScreen("start"),
     mutationFn: (caseId?: string) =>
-      api.post<AgentEvalRunStarted>(`/agents/${agentId}/eval-runs`, caseId ? { case_id: caseId } : undefined),
+      api.post<AgentEvalRunStarted>(`/agents/${seg(agentId)}/eval-runs`, caseId ? { case_id: caseId } : undefined),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: evalKeys.runs(agentId) });
       void qc.invalidateQueries({ queryKey: evalKeys.cases(agentId) });
@@ -207,7 +210,7 @@ export function useAgentEvalRuns(agentId: string | null) {
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: evalKeys.runs(agentId),
-    queryFn: () => api.get<AgentEvalRunList>(`/agents/${agentId}/eval-runs`),
+    queryFn: () => api.get<AgentEvalRunList>(`/agents/${seg(agentId)}/eval-runs`),
     enabled: agentId != null,
     refetchInterval: (q) => (anyRunning(q.state.data?.runs) ? EVAL_POLL_INTERVAL_MS : false),
     meta: { silent: true },
@@ -253,7 +256,7 @@ export function useEvalRun(runId: string | null) {
   const qc = useQueryClient();
   const progress = useQuery({
     queryKey: evalKeys.runProgress(runId),
-    queryFn: () => api.get<AgentEvalRunDetail>(`/eval-runs/${runId}?view=progress`),
+    queryFn: () => api.get<AgentEvalRunDetail>(`/eval-runs/${seg(runId)}?view=progress`),
     enabled: runId != null,
     staleTime: 0,
     retry: retryUnlessClientError,
@@ -264,7 +267,7 @@ export function useEvalRun(runId: string | null) {
   const agentId = progress.data?.agent_id ?? null;
   const detail = useQuery({
     queryKey: evalKeys.runDetail(runId),
-    queryFn: () => api.get<AgentEvalRunDetail>(`/eval-runs/${runId}`),
+    queryFn: () => api.get<AgentEvalRunDetail>(`/eval-runs/${seg(runId)}`),
     enabled: runId != null && status != null && status !== "running",
     retry: retryUnlessClientError,
     meta: { silent: true },
@@ -311,7 +314,7 @@ export function useEvalComparison(oldId: string | null, newId: string | null) {
 export function useEvalRunDetail(runId: string | null) {
   return useQuery({
     queryKey: evalKeys.runDetail(runId),
-    queryFn: () => api.get<AgentEvalRunDetail>(`/eval-runs/${runId}`),
+    queryFn: () => api.get<AgentEvalRunDetail>(`/eval-runs/${seg(runId)}`),
     enabled: runId != null,
     retry: retryUnlessClientError,
     meta: { silent: true },

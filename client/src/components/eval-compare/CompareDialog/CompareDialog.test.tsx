@@ -53,8 +53,8 @@ function comparison(over: Partial<AgentEvalComparison> = {}): AgentEvalCompariso
       { kind: "added", text: "Be thorough." },
     ],
     promote: {
-      old: { available: true, reason: null, skills_not_restored: [] },
-      new: { available: false, reason: "already_current", skills_not_restored: [] },
+      old: { available: true, reason: null, agent_version: 7, skills_not_restored: [] },
+      new: { available: false, reason: "already_current", agent_version: 7, skills_not_restored: [] },
     },
     ...over,
   };

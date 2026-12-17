@@ -44,6 +44,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   eval_run_not_comparable: 409,
   eval_diff_too_large: 422,
   eval_too_many_cases: 422,
+  agent_version_conflict: 409,
 };
 
 /** Status for an `AppError` code; an unmapped code falls back to 400. */

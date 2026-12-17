@@ -52,7 +52,7 @@ describe("DialogPortal focus under StrictMode", () => {
       <PromoteConfirm
         run={runSummary({ id: "old1", agent_version: 6 })}
         which="old"
-        promote={{ available: true, reason: null, skills_not_restored: [] }}
+        promote={{ available: true, reason: null, agent_version: 7, skills_not_restored: [] }}
         onClose={() => undefined}
         onPromoted={() => undefined}
       />,

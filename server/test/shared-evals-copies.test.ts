@@ -127,8 +127,8 @@ describe('shared agent-evals contract', () => {
       },
       prompt_diff: [{ kind: 'same', text: 'a' }, { kind: 'added', text: 'b' }, { kind: 'removed', text: 'c' }],
       promote: {
-        old: { available: true, reason: null, skills_not_restored: ['s'] },
-        new: { available: false, reason: 'already_current', skills_not_restored: [] },
+        old: { available: true, reason: null, agent_version: 3, skills_not_restored: ['s'] },
+        new: { available: false, reason: 'already_current', agent_version: 3, skills_not_restored: [] },
       },
     };
     expect(AgentEvalComparison.parse(comparison).prompt_diff).toHaveLength(3);
@@ -137,7 +137,7 @@ describe('shared agent-evals contract', () => {
     const { promote: _promote, ...withoutPromote } = comparison;
     expect(AgentEvalComparison.safeParse(withoutPromote).success).toBe(false);
     expect(AgentEvalComparison.safeParse({
-      ...comparison, promote: { ...comparison.promote, new: { available: false, reason: 'other', skills_not_restored: [] } },
+      ...comparison, promote: { ...comparison.promote, new: { available: false, reason: 'other', agent_version: 3, skills_not_restored: [] } },
     }).success).toBe(false);
     expect(AgentEvalDashboard.parse({
       agents: [{ id: UUID, name: 'A', provider: 'openai', model: 'm', latest: summary, newer_full: null }],

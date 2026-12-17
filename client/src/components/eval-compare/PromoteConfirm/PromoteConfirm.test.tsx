@@ -12,7 +12,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const avail = (skills: string[] = []): AgentEvalPromote => ({ available: true, reason: null, skills_not_restored: skills });
+const avail = (skills: string[] = [], version = 7): AgentEvalPromote => ({ available: true, reason: null, agent_version: version, skills_not_restored: skills });
 const delta = { old: 1, new: 1, delta: 0, reason: null };
 
 function comparison(promote: AgentEvalComparison["promote"]): AgentEvalComparison {
@@ -43,7 +43,14 @@ const OLD_DETAIL = runDetail({
   snapshot: { system_prompt: "OLD PROMPT", skills: [] },
 });
 
+/** What the server says once the old run's values are the agent's own (version 8). */
+const current = (version: number): AgentEvalPromote => ({ available: false, reason: "already_current", agent_version: version, skills_not_restored: [] });
+
 interface Opts {
+  /** Called when the PUT arrives. */
+  afterPut?: () => void;
+  /** Overrides the comparison's promote data for a read, when it returns something. */
+  promoteNow?: () => AgentEvalComparison["promote"] | undefined;
   promote?: AgentEvalComparison["promote"];
   detail?: ApiReply;
   put?: ApiReply;
@@ -56,10 +63,13 @@ function open(o: Opts = {}) {
   const api = mockApi({
     "GET /eval-runs/compare": () => {
       compareCalls += 1;
-      return { body: comparison(promote) };
+      return { body: comparison(o.promoteNow?.() ?? promote) };
     },
     "GET /eval-runs/old1": () => o.detail ?? { body: OLD_DETAIL },
-    "PUT /agents/ag1": () => o.put ?? { body: { id: "ag1", name: "General Reviewer", version: 8 } },
+    "PUT /agents/ag1": () => {
+      o.afterPut?.();
+      return o.put ?? { body: { id: "ag1", name: "General Reviewer", version: 8 } };
+    },
   });
   const onClose = vi.fn();
   const view = renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={onClose} />, { client: o.client });
@@ -73,7 +83,7 @@ const puts = (api: ReturnType<typeof open>["api"]) => api.requests.filter((r) =>
 describe("PromoteConfirm", () => {
   it("AC-88: Promote is unavailable for the current values and says why, in text, and stays focusable", async () => {
     // The new run is already the agent's configuration: a click opens nothing and sends nothing.
-    const { api } = open({ promote: { old: avail(), new: { available: false, reason: "already_current", skills_not_restored: [] } } });
+    const { api } = open({ promote: { old: avail(), new: { available: false, reason: "already_current", agent_version: 7, skills_not_restored: [] } } });
     const btn = await promoteBtn("new");
     expect(btn).toHaveAttribute("aria-disabled", "true");
     expect(btn).not.toBeDisabled();
@@ -90,8 +100,8 @@ describe("PromoteConfirm", () => {
     // A deleted agent has nothing to save a version on.
     const { api } = open({
       promote: {
-        old: { available: false, reason: "agent_deleted", skills_not_restored: [] },
-        new: { available: false, reason: "agent_deleted", skills_not_restored: [] },
+        old: { available: false, reason: "agent_deleted", agent_version: null, skills_not_restored: [] },
+        new: { available: false, reason: "agent_deleted", agent_version: null, skills_not_restored: [] },
       },
     });
     const btn = await promoteBtn("old");
@@ -140,13 +150,15 @@ describe("PromoteConfirm", () => {
     fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
     await waitFor(() => expect(puts(api)).toHaveLength(1));
     expect(puts(api)[0]!.path).toBe("/agents/ag1");
+    // `expected_version` is the version the comparison showed when the question opened (a precondition).
     expect(puts(api)[0]!.body).toEqual({
       provider: "anthropic",
       model: "model-old",
       strategy: "multi-pass",
       system_prompt: "OLD PROMPT",
+      expected_version: 7,
     });
-    expect(Object.keys(puts(api)[0]!.body as object).sort()).toEqual(["model", "provider", "strategy", "system_prompt"]);
+    expect(Object.keys(puts(api)[0]!.body as object).sort()).toEqual(["expected_version", "model", "provider", "strategy", "system_prompt"]);
   });
 
   it("AC-88: Confirm before the run detail is read sends nothing; a failed read shows the error", async () => {
@@ -190,7 +202,8 @@ describe("PromoteConfirm", () => {
 
   it("AC-88: after a save the confirmation names the new version, the run becomes already current, queries are invalidated and focus stays", async () => {
     // The agent, the list and the eval queries are stale; the comparison is read again.
-    const { view, compareCalls } = open();
+    let saved = false;
+    const { view, compareCalls } = open({ afterPut: () => (saved = true), promoteNow: () => (saved ? { old: current(8), new: avail([], 8) } : undefined) });
     const spy = vi.spyOn(view.client, "invalidateQueries");
     const btn = await promoteBtn("old");
     btn.focus();
@@ -237,8 +250,8 @@ describe("PromoteConfirm", () => {
 
 describe("PromoteConfirm: state that is never stale", () => {
   const unavailable = (): AgentEvalComparison["promote"] => ({
-    old: { available: false, reason: "already_current", skills_not_restored: [] },
-    new: { available: false, reason: "already_current", skills_not_restored: [] },
+    old: { available: false, reason: "already_current", agent_version: 7, skills_not_restored: [] },
+    new: { available: false, reason: "already_current", agent_version: 7, skills_not_restored: [] },
   });
 
   it("AC-88: reopening a comparison reads it again and offers no Promote on the cached answer meanwhile", async () => {
@@ -312,7 +325,7 @@ describe("PromoteConfirm: state that is never stale", () => {
 
   it("AC-88: an unavailable Promote looks disabled, an available one does not; the reason keeps full strength", async () => {
     // Same look as a disabled Button (opacity .6, not-allowed); the reason text is not dimmed.
-    open({ promote: { old: avail(), new: { available: false, reason: "already_current", skills_not_restored: [] } } });
+    open({ promote: { old: avail(), new: { available: false, reason: "already_current", agent_version: 7, skills_not_restored: [] } } });
     const on = await promoteBtn("old");
     const off = await promoteBtn("new");
     expect(on.style.opacity).not.toBe("0.6");
@@ -366,5 +379,70 @@ describe("PromoteConfirm: state that is never stale", () => {
     const { api, dlg } = await skillsFlow(["Security", "Style"], ["Style", "Security"]);
     await waitFor(() => expect(puts(api)).toHaveLength(1));
     expect(within(dlg).queryByText(/The skills that differ have changed/)).toBeNull();
+  });
+  it("AC-88: the agent became a third configuration while the question was open: nothing is overwritten, the user is told, a second confirm saves against the fresh version", async () => {
+    // Shown at open: version 7. At confirm the agent is at version 8 (same availability, same skills):
+    // the old check saw no difference and overwrote it.
+    let answer = comparison({ old: avail([], 7), new: avail([], 7) });
+    const api = mockApi({
+      "GET /eval-runs/compare": () => ({ body: answer }),
+      "GET /eval-runs/old1": () => ({ body: OLD_DETAIL }),
+      "PUT /agents/ag1": () => ({ body: { id: "ag1", name: "General Reviewer", version: 9 } }),
+    });
+    renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={() => undefined} />);
+    fireEvent.click(await promoteBtn("old"));
+    const dlg = await screen.findByRole("dialog", { name: "Promote v6?" });
+    await within(dlg).findByText("Provider: anthropic");
+    answer = comparison({ old: avail([], 8), new: avail([], 8) });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    expect(await within(dlg).findByText(/The agent changed since this comparison was opened/)).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(0);
+    // The user has seen the fresh state; the second confirm names the version it now shows.
+    await waitFor(() => expect(within(dlg).getByRole("button", { name: "Save as new version" })).not.toHaveAttribute("aria-busy"));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+    expect((puts(api)[0]!.body as { expected_version: number }).expected_version).toBe(8);
+  });
+
+  it("AC-88: the server answers 409 agent_version_conflict: one plain message, no second error line, a second confirm works", async () => {
+    // The agent changed between the re-read and the PUT: the PUT refuses and nothing is saved.
+    let conflict = true;
+    const api = mockApi({
+      "GET /eval-runs/compare": () => ({ body: comparison({ old: avail(), new: avail() }) }),
+      "GET /eval-runs/old1": () => ({ body: OLD_DETAIL }),
+      "PUT /agents/ag1": () =>
+        conflict
+          ? { status: 409, body: { error: { code: "agent_version_conflict", message: "SERVER TEXT", details: { current_version: 8 } } } }
+          : { body: { id: "ag1", name: "General Reviewer", version: 9 } },
+    });
+    renderWithProviders(<CompareDialog oldId="old1" newId="new1" onClose={() => undefined} />);
+    fireEvent.click(await promoteBtn("old"));
+    const dlg = await screen.findByRole("dialog", { name: "Promote v6?" });
+    await within(dlg).findByText("Provider: anthropic");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    expect(await within(dlg).findByText(/The agent changed since this comparison was opened/)).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(1);
+    expect(within(dlg).queryByText("Nothing was saved.")).toBeNull();
+    expect(screen.queryByText(/SERVER TEXT/)).toBeNull();
+    conflict = false;
+    await waitFor(() => expect(within(dlg).getByRole("button", { name: "Save as new version" })).not.toHaveAttribute("aria-busy"));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    expect(await screen.findByText("Saved as version 9 of General Reviewer. Skills were not restored.")).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(2);
+  });
+
+  it("AC-88: after a save the override 'already current' holds only while the comparison is being read again", async () => {
+    // The agent is edited right after the save: the refetched comparison says the run may be promoted
+    // again, and Promote must follow it instead of staying off.
+    let saved = false;
+    open({ afterPut: () => (saved = true), promoteNow: () => (saved ? { old: avail([], 9), new: avail([], 9) } : undefined) });
+    fireEvent.click(await promoteBtn("old"));
+    const dlg = await screen.findByRole("dialog", { name: "Promote v6?" });
+    await within(dlg).findByText("Provider: anthropic");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save as new version" }));
+    await screen.findByText("Saved as version 8 of General Reviewer. Skills were not restored.");
+    await waitFor(() => expect(screen.queryByText(/^Checking whether/)).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Promote v6, old run" })).not.toHaveAttribute("aria-disabled"));
+    expect(screen.queryByText(/^Already current:/)).toBeNull();
   });
 });

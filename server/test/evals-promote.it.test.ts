@@ -93,11 +93,13 @@ d('eval promote (integration)', () => {
       systemPrompt: agent.systemPrompt,
     });
 
+    const versionNow = (await h.get(`/agents/${agent.id}`)).body.version;
     const before = await h.get(`/eval-runs/compare?old=${newRun}&new=${oldRun}`);
     expect(before.status).toBe(200);
     // the earlier start is "old" whatever the order of the ids
     expect(before.body.old.id).toBe(oldRun);
-    expect(before.body.promote.new).toEqual({ available: false, reason: 'already_current', skills_not_restored: [] });
+    expect(before.body.promote.new).toEqual({ available: false, reason: 'already_current', agent_version: versionNow, skills_not_restored: [] });
+    expect(before.body.promote.old.agent_version).toBe(versionNow);
     expect(before.body.promote.old.available).toBe(true);
     expect(before.body.promote.old.reason).toBeNull();
     expect([...before.body.promote.old.skills_not_restored].sort()).toEqual([fresh!.name, goneName].sort());
@@ -121,7 +123,7 @@ d('eval promote (integration)', () => {
 
     const after = await h.get(`/eval-runs/compare?old=${oldRun}&new=${newRun}`);
     expect(after.status).toBe(200);
-    expect(after.body.promote.old).toEqual({ available: false, reason: 'already_current', skills_not_restored: [] });
+    expect(after.body.promote.old).toEqual({ available: false, reason: 'already_current', agent_version: versionBefore + 1, skills_not_restored: [] });
     // the other run now differs from the agent and may be promoted
     expect(after.body.promote.new.available).toBe(true);
   });
@@ -136,8 +138,8 @@ d('eval promote (integration)', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.promote).toEqual({
-      old: { available: false, reason: 'agent_deleted', skills_not_restored: [] },
-      new: { available: false, reason: 'agent_deleted', skills_not_restored: [] },
+      old: { available: false, reason: 'agent_deleted', agent_version: null, skills_not_restored: [] },
+      new: { available: false, reason: 'agent_deleted', agent_version: null, skills_not_restored: [] },
     });
   });
 });

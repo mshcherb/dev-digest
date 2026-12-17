@@ -92,6 +92,7 @@ export class AgentsService {
     workspaceId: string,
     id: string,
     patch: UpdateAgentInput,
+    expectedVersion?: number,
   ): Promise<Agent | undefined> {
     const row = await this.repo.update(workspaceId, id, {
       ...(patch.name !== undefined ? { name: patch.name } : {}),
@@ -104,7 +105,7 @@ export class AgentsService {
       ...(patch.ci_fail_on !== undefined ? { ciFailOn: patch.ci_fail_on } : {}),
       ...(patch.repo_intel !== undefined ? { repoIntel: patch.repo_intel } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
-    });
+    }, expectedVersion !== undefined ? { expectedVersion } : {});
     return row ? toAgentDto(row) : undefined;
   }
 

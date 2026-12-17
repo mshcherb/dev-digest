@@ -219,6 +219,7 @@ describe('evals DTOs equal their own schema parse', () => {
         old: { available: true, reason: null, skillsNotRestored: ['Skill'] },
         new: { available: false, reason: 'already_current', skillsNotRestored: [] },
       },
+      agentVersion: 7,
     };
     const dto = toComparisonDto(comparison);
     // nothing is dropped or added
@@ -232,8 +233,8 @@ describe('evals DTOs equal their own schema parse', () => {
       same_configuration: false,
       // AC-88: the promote data keeps its names and snake_case keys
       promote: {
-        old: { available: true, reason: null, skills_not_restored: ['Skill'] },
-        new: { available: false, reason: 'already_current', skills_not_restored: [] },
+        old: { available: true, reason: null, agent_version: 7, skills_not_restored: ['Skill'] },
+        new: { available: false, reason: 'already_current', agent_version: 7, skills_not_restored: [] },
       },
     });
   });

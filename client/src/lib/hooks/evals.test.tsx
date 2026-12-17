@@ -19,6 +19,7 @@ import {
   useEvalComparison,
   useEvalDashboard,
   useEvalRun,
+  useEvalRunDetail,
   usePrEvalCases,
   useStartEvalRun,
   useUpdateEvalCase,
@@ -404,5 +405,57 @@ describe("routes", () => {
     // one request, and an error to show "no longer exists"
     expect(http.count("GET", "/eval-cases/gone")).toBe(1);
     expect(view.result.current.isError).toBe(true);
+  });
+});
+
+describe("ids taken from a URL are encoded into API paths", () => {
+  it("S: ?case=../agents/x stays one path segment in every case request", async () => {
+    // `/agents/<id>?case=../agents/x` puts the raw text into the hooks: unencoded, `new URL` would
+    // resolve `/eval-cases/../agents/x` to `/agents/x`, a different resource.
+    const hostile = "../agents/x";
+    const encoded = "..%2Fagents%2Fx";
+    const http = stubFetch({
+      [`GET /eval-cases/${encoded}`]: { status: 404, body: { error: { code: "not_found", message: "none" } } },
+      [`PATCH /eval-cases/${encoded}`]: { status: 404, body: { error: { code: "not_found", message: "none" } } },
+      [`POST /eval-cases/${encoded}/confirm`]: { status: 404, body: { error: { code: "not_found", message: "none" } } },
+      [`DELETE /eval-cases/${encoded}`]: { status: 404, body: { error: { code: "not_found", message: "none" } } },
+      [`POST /agents/${encoded}/eval-runs`]: { status: 404, body: { error: { code: "not_found", message: "none" } } },
+      [`GET /agents/${encoded}/eval-cases`]: { status: 404, body: { error: { code: "not_found", message: "none" } } },
+      [`GET /eval-runs/${encoded}`]: { status: 404, body: { error: { code: "not_found", message: "none" } } },
+    });
+    const view = renderHook(
+      () => ({
+        one: useEvalCase(hostile),
+        cases: useAgentEvalCases(hostile),
+        update: useUpdateEvalCase(hostile),
+        remove: useDeleteEvalCase(),
+        confirm: useConfirmEvalCase(),
+        start: useStartEvalRun(hostile),
+        detail: useEvalRunDetail(hostile),
+      }),
+      { wrapper: wrapperFor(createQueryClient()) },
+    );
+    await tick(0);
+    await act(async () => {
+      view.result.current.update.mutate({ name: "m" });
+      view.result.current.remove.mutate(hostile);
+      view.result.current.confirm.mutate(hostile);
+      view.result.current.start.mutate(hostile);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await tick(0);
+    const seen = http.calls.map((c) => `${c.method} ${c.url}`);
+    expect(seen.filter((u) => /^\w+ \/agents\/x(\/|$)/.test(u))).toEqual([]);
+    for (const expected of [
+      `GET /eval-cases/${encoded}`,
+      `PATCH /eval-cases/${encoded}`,
+      `POST /eval-cases/${encoded}/confirm`,
+      `DELETE /eval-cases/${encoded}`,
+      `POST /agents/${encoded}/eval-runs`,
+      `GET /agents/${encoded}/eval-cases`,
+      `GET /eval-runs/${encoded}`,
+    ]) {
+      expect(seen).toContain(expected);
+    }
   });
 });

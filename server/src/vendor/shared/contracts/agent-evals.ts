@@ -357,6 +357,8 @@ export type AgentEvalPromptDiffLine = z.infer<typeof AgentEvalPromptDiffLine>;
 export const AgentEvalPromote = z.object({
   available: z.boolean(),
   reason: z.enum(['already_current', 'agent_deleted']).nullable(),
+  /** The agent's version when the comparison was read (null: deleted). Send it as `expected_version` when saving. */
+  agent_version: z.number().int().positive().nullable(),
   /** Names of the skills that differ between the run and the agent now; never skill text. */
   skills_not_restored: z.array(z.string()),
 });

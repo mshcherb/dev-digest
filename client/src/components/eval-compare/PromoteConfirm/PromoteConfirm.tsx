@@ -10,6 +10,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Modal } from "@devdigest/ui";
+import { ApiError } from "@/lib/api";
 import type { Agent, AgentEvalPromote, AgentEvalRunSummary, Provider, ReviewStrategy } from "@devdigest/shared";
 import { DialogPortal, ErrorLine } from "@/components/eval-case";
 import { useEvalRunDetail, usePromoteEvalRun } from "@/lib/hooks/evals";
@@ -53,11 +54,14 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
     };
   }, []);
 
-  // The list as it stood when the question was read; the prop moves on when the comparison is refetched.
+  // The list and the agent's version as they stood when the question was read; the prop moves on when
+  // the comparison is refetched, but this closure belongs to the render the user clicked in.
   const shownSkills = promote.skills_not_restored;
+  const shownVersion = promote.agent_version;
   const confirm = async () => {
     if (!data || prompt == null || save.isPending || checking) return;
     setProblem(null);
+    save.reset();
     if (recheck) {
       setChecking(true);
       let now: AgentEvalPromote | null = null;
@@ -70,6 +74,12 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
       setChecking(false);
       if (!now || !now.available) {
         setProblem(now ? "changed" : "unread");
+        return;
+      }
+      // Another version: the agent was edited (a third configuration may be current now). The user looks
+      // at the fresh state and confirms again.
+      if (now.agent_version !== shownVersion) {
+        setProblem("changed");
         return;
       }
       // The list the user read must be the list that applies: otherwise show the new one and ask again.
@@ -87,9 +97,16 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
           model: data.model,
           strategy: data.strategy as ReviewStrategy,
           system_prompt: prompt,
+          // The version the user saw; the server refuses (409) when the agent is at another one.
+          ...(shownVersion != null ? { expected_version: shownVersion } : {}),
         },
       },
-      { onSuccess: (agent) => onPromoted(agent) },
+      {
+        onSuccess: (agent) => onPromoted(agent),
+        onError: (error) => {
+          if (alive.current && error instanceof ApiError && error.code === "agent_version_conflict") setProblem("changed");
+        },
+      },
     );
   };
 
@@ -173,7 +190,7 @@ export function PromoteConfirm({ run, which, promote, onClose, onPromoted, reche
                 {t(problem === "changed" ? "promote.changedSince" : problem === "skills" ? "promote.skillsChanged" : "promote.recheckFailed")}
               </p>
             )}
-            {save.isError && (
+            {save.isError && problem !== "changed" && (
               <div>
                 <ErrorLine error={save.error} />
                 <p style={s.muted}>{t("promote.saveFailedHint")}</p>

@@ -203,12 +203,14 @@ function Body({
   t,
   promoted,
   unsure,
+  refetching,
   onPromote,
 }: {
   cmp: AgentEvalComparison;
   t: T;
   promoted: { which: Side; agent: Agent } | null;
   unsure: Unsure;
+  refetching: boolean;
   onPromote: (which: Side) => void;
 }) {
   const noShared = cmp.shared_cases === 0 || cmp.warnings.includes("no_shared_cases");
@@ -216,9 +218,12 @@ function Body({
   const warnings = noShared ? cmp.warnings.filter((w) => w !== "no_shared_cases") : cmp.warnings;
   const old = cmp.old;
   const neu = cmp.new;
-  // The run just promoted is the agent's current one, before the refetched comparison says so.
+  // The run just promoted is the agent's current one while the comparison is read again; once that read
+  // is in, its answer rules (the agent may have been edited since).
   const promoteOf = (which: Side): AgentEvalPromote =>
-    promoted?.which === which ? { available: false, reason: "already_current", skills_not_restored: [] } : cmp.promote[which];
+    promoted?.which === which && refetching
+      ? { available: false, reason: "already_current", agent_version: promoted.agent.version, skills_not_restored: [] }
+      : cmp.promote[which];
   const action = (which: Side, run: AgentEvalRunSummary) => (
     <PromoteAction
       which={which}
@@ -301,7 +306,7 @@ export function CompareDialog({ oldId, newId, onClose }: CompareDialogProps) {
         }
       >
         {cmp ? (
-          <Body cmp={cmp} t={t} promoted={promoted} unsure={unsure} onPromote={setPromoting} />
+          <Body cmp={cmp} t={t} promoted={promoted} unsure={unsure} refetching={q.isFetching} onPromote={setPromoting} />
         ) : (
           <div style={s.body}>
             {q.isError ? (

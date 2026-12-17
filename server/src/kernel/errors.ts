@@ -43,7 +43,8 @@ export type ErrorCode =
   | 'eval_run_in_progress'
   | 'eval_run_not_comparable'
   | 'eval_diff_too_large'
-  | 'eval_too_many_cases';
+  | 'eval_too_many_cases'
+  | 'agent_version_conflict';
 
 export class AppError extends Error {
   constructor(

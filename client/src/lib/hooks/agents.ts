@@ -68,7 +68,10 @@ export interface UpdateAgentInput {
       | "repo_intel"
       | "enabled"
     >
-  >;
+  > & {
+    /** Precondition, never stored: the version the caller read. Another version now → 409 `agent_version_conflict`. */
+    expected_version?: number;
+  };
 }
 
 export interface UpdateAgentOptions {
@@ -76,6 +79,8 @@ export interface UpdateAgentOptions {
   meta?: Record<string, unknown>;
   /** Runs after the list and detail caches are updated. */
   onSuccess?: (agent: Agent) => void;
+  /** Runs after a failed save, once the comparisons are marked stale (the agent may have changed under the caller). */
+  onError?: (error: unknown) => void;
 }
 
 export function useUpdateAgent(options?: UpdateAgentOptions) {
@@ -88,6 +93,11 @@ export function useUpdateAgent(options?: UpdateAgentOptions) {
       qc.setQueryData(agentKeys.detail(data.id), data);
       qc.invalidateQueries({ queryKey: EVAL_COMPARE_KEY });
       options?.onSuccess?.(data);
+    },
+    onError: (error) => {
+      // A refused or failed save may mean the agent is not what a comparison showed.
+      qc.invalidateQueries({ queryKey: EVAL_COMPARE_KEY });
+      options?.onError?.(error);
     },
   });
 }
