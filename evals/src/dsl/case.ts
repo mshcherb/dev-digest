@@ -14,7 +14,7 @@ import { skillTask, agentTask, workflowTask } from "../tasks.js";
 import { runClaude, type Result, type RunOptions } from "../runtime/run-claude.js";
 import { patternMatch } from "../scoring/pattern-match.js";
 import { llmJudge, type Verdict } from "../scoring/llm-judge.js";
-import type { CodeCheck } from "../scoring/code-checks.js";
+import { runCodeChecks, type CodeCheck } from "../scoring/code-checks.js";
 import { logTrace, logVerdict } from "../logging/log.js";
 import { record } from "../records/record.js";
 
@@ -98,7 +98,7 @@ function runQualityCases(artifact: string, cases: QualityCase[], task: Task): vo
       // (e.g. baseline: grounding gate fails, judge skipped) still leaves a record.
       let grounded: number | undefined;
       let verdict: Verdict | undefined;
-      const checks = (c.checks ?? []).map((k) => ({ practice: `[code] ${k.name}`, passed: k.passed(result.text), evidence: "" }));
+      const checks = runCodeChecks(c.checks ?? [], result.text);
       try {
         // Cheap deterministic tier first — the grounding gate. When it fails the judge is skipped.
         if (c.grounding?.length) grounded = patternMatch(result.text, c.grounding);

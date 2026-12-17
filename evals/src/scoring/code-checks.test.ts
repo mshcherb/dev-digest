@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { importsOf, outputFiles } from "./code-checks.js";
+import { importsOf, outputFiles, stripComments } from "./code-checks.js";
 
 describe("outputFiles", () => {
   test("reads the path from the first comment line and skips blocks without one", () => {
@@ -58,5 +58,12 @@ describe("importsOf", () => {
     const code = "// was: import { A } from 'zod';\n/* import x from 'y'; */\nconst url = 'https://a.b';";
     // Mentioning the old import in a comment must not fail a layering check.
     expect(importsOf(code)).toEqual([]);
+  });
+});
+
+describe("stripComments", () => {
+  test("removes comments but keeps comment-like text in strings", () => {
+    // 'http://x' is a string; only the two real comments go.
+    expect(stripComments("const u = 'http://x'; // c\n/* d */ const v = 1;").replace(/\s+/g, " ").trim()).toBe("const u = 'http://x'; const v = 1;");
   });
 });

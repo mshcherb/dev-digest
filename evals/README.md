@@ -371,7 +371,9 @@ export const cases: SkillCase[] = [
 `checks` holds yes/no checks done by code on the answer (`{ name, passed: (output) => boolean }`). All must pass,
 whatever `threshold` says, and a case may have checks only, with no judge call. `outputFiles` and `importsOf`
 (`src/scoring/code-checks.ts`) read the files and imports of an answer that follows `FILE_FORMAT`. They are
-recorded as practices named `[code] …`, so `eval:repeat` and `eval:delta` list them. See
+recorded as practices named `[code] …`, so `eval:repeat` and `eval:delta` list them. The checks read code with the
+TypeScript parser, not regexes; a file given twice counts as its last block, and a check that throws is a failed
+check with the message as `evidence` (`runCodeChecks`). See
 `skills/onion-architecture/`.
 
 ### Workflow case (`WorkflowCase`)

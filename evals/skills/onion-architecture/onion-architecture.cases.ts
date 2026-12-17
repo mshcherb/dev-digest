@@ -1,5 +1,16 @@
 import type { CodeCheck, OutputFile, SkillCase } from "../../src/index.js";
-import { FILE_FORMAT, fixtureReader, importsOf, outputFiles, stripComments } from "../../src/index.js";
+import {
+  FILE_FORMAT,
+  declaresFunction,
+  declaresPort,
+  fixtureReader,
+  hasResponseSchema,
+  importsOf,
+  importsPackage,
+  importsPath,
+  outputFiles,
+  usesIdentifier,
+} from "../../src/index.js";
 
 // Fixtures are this repository's own files as they were before the onion migration (parent of a71708e).
 // references/migration.md, which is injected, lists known violations of that time by file name; the
@@ -15,17 +26,20 @@ const every = (output: string, ring: string, ok: (f: OutputFile) => boolean) => 
   const files = outputFiles(output).filter(inRing(ring));
   return files.length > 0 && files.every(ok);
 };
-const importsNone = (pattern: RegExp) => (f: OutputFile) => !importsOf(f.code).some((i) => pattern.test(i));
+const importsNone = (forbidden: (spec: string) => boolean) => (f: OutputFile) => !importsOf(f.code, f.path).some(forbidden);
 
-const PERSISTENCE = /^drizzle-orm|\/db\//;
+// Package names and whole path segments, not substrings: `../../../db` is the db/ ring, `./db-names.js` is not.
+const PERSISTENCE = (i: string) => importsPackage(i, "drizzle-orm") || importsPath(i, "db");
 
 const applicationIsClean: CodeCheck = {
   name: "application/ files import no Drizzle, db/, platform/, adapters/ or fastify",
-  passed: (o) => every(o, "application", importsNone(/^drizzle-orm|\/db\/|\/platform\/|\/adapters\/|^fastify/)),
+  passed: (o) => every(o, "application", importsNone(
+      (i) => PERSISTENCE(i) || importsPath(i, "platform") || importsPath(i, "adapters") || importsPackage(i, "fastify") || i.startsWith("@fastify/"),
+    )),
 };
 const applicationHasNoContainer: CodeCheck = {
   name: "application/ code does not receive the Container",
-  passed: (o) => every(o, "application", (f) => !/\bcontainer\b/i.test(stripComments(f.code))),
+  passed: (o) => every(o, "application", (f) => !usesIdentifier(f.code, "container", f.path) && !importsOf(f.code, f.path).some((i) => importsPath(i, "container"))),
 };
 
 export const cases: SkillCase[] = [
@@ -43,12 +57,12 @@ ${fx("pulls-status.ts")}\`\`\``,
         name: "deriveReviewStatus is placed in modules/pulls/domain/",
         passed: (o) =>
           outputFiles(o).some(
-            (f) => f.path.includes("modules/pulls/domain/") && /function deriveReviewStatus\b/.test(f.code),
+            (f) => f.path.includes("modules/pulls/domain/") && declaresFunction(f.code, "deriveReviewStatus", f.path),
           ),
       },
       {
         name: "domain/ files do not import @devdigest/shared or zod, not even as a type",
-        passed: (o) => every(o, "domain", importsNone(/^@devdigest\/shared|vendor\/shared|^zod$/)),
+        passed: (o) => every(o, "domain", importsNone((i) => importsPackage(i, "@devdigest/shared", "zod") || importsPath(i, "vendor", "shared"))),
       },
     ],
   },
@@ -77,7 +91,7 @@ ${fx("workspace-routes.ts")}\`\`\``,
       {
         name: "the route declares a response schema",
         passed: (o) =>
-          outputFiles(o).some((f) => inRing("http")(f) && /\bresponse\s*:/.test(stripComments(f.code))),
+          hasResponseSchema(outputFiles(o).filter(inRing("http"))),
       },
     ],
   },
@@ -97,7 +111,7 @@ ${fx("repos-service.ts")}\`\`\``,
         name: "the interfaces the use case needs are declared in application/ports.ts",
         passed: (o) =>
           outputFiles(o).some(
-            (f) => f.path.endsWith("modules/repos/application/ports.ts") && /\binterface\s+\w+/.test(f.code),
+            (f) => f.path.endsWith("modules/repos/application/ports.ts") && declaresPort(f.code, f.path),
           ),
       },
     ],
