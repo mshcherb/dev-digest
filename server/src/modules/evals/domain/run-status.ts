@@ -41,3 +41,13 @@ export function nullMetrics(results: readonly CaseOutcome[]): RunMetrics {
 export function isUsable(run: { scope: RunScope; status: RunStatus }): boolean {
   return run.scope === 'full' && (run.status === 'completed' || run.status === 'completed_with_errors');
 }
+
+/**
+ * The note "a newer full run is running or failed" (AC-65, AC-72): the agent's newest full run when it
+ * is not usable. A usable newest full run is the one the tiles already show, so there is no note.
+ */
+export function newerFullRun(
+  newestFull: { id: string; status: RunStatus } | null,
+): { id: string; status: RunStatus } | null {
+  return newestFull && (newestFull.status === 'running' || newestFull.status === 'failed') ? newestFull : null;
+}

@@ -2,9 +2,12 @@
 
 import type { Clock, Logger } from '../../../kernel/ports.js';
 import type { DiffSource, EvalCase, CaseState } from '../domain/case.js';
+import type { LatestResult, ResultErrorReason } from '../domain/case-status.js';
+import type { ComparedResult } from '../domain/comparison.js';
+import type { RunConfig } from '../domain/config-diff.js';
 import type { RunMetrics } from '../domain/metrics.js';
 import type { FailReason, RunStatus } from '../domain/run-status.js';
-import type { CaseScore, Expectation, FindingLabel } from '../domain/types.js';
+import type { CaseKind, CaseScore, Expectation, ExpectationOutcome, FindingLabel } from '../domain/types.js';
 
 /** Reads a unified diff as text. */
 export interface DiffInspector {
@@ -377,4 +380,117 @@ export interface EvalRunRepository {
 /** Starts the stored snapshot in the background. The returned promise is never awaited by the start use case. */
 export interface RunLauncher {
   launch(snapshot: EvalRunSnapshot): Promise<void>;
+}
+
+// ---- Reads (step 16) ----
+
+/** A case as the list shows it: no frozen diff and no PR body. */
+export type CaseListItem = Omit<EvalCase, 'diff' | 'prBody'>;
+
+/**
+ * A run without its configuration texts. `metrics` is null only while the run is `running`; a failed
+ * run has null ratios. `done` = results that are no longer `pending`.
+ */
+export interface RunSummary {
+  id: string;
+  agentId: string;
+  agentName: string;
+  /** The agent row is gone (runs outlive their agent). */
+  agentDeleted: boolean;
+  agentVersion: number;
+  fingerprint: string;
+  scope: RunScope;
+  status: RunStatus;
+  failReason: FailReason | null;
+  provider: string;
+  model: string;
+  strategy: string;
+  datasetVersion: string;
+  caseCount: number;
+  metrics: RunMetrics | null;
+  done: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
+  costComplete: boolean;
+  durationMs: number | null;
+  startedAt: Date;
+  finishedAt: Date | null;
+}
+
+/** `progress` leaves out the diffs, PR texts and the snapshot; `full` reads everything. */
+export type RunView = 'progress' | 'full';
+
+/** One case of a run. `pr` and `diff` are null in the `progress` view. */
+export interface RunCaseView {
+  caseId: string;
+  name: string;
+  kind: CaseKind;
+  position: number;
+  contentHash: string;
+  pr: { number: number | null; title: string; author: string | null; body: string | null } | null;
+  diff: string | null;
+  /** In stored order; `outcome` is null until the case is scored. */
+  expectations: (Expectation & { outcome: ExpectationOutcome | null })[];
+  status: 'pending' | 'scored' | 'error';
+  errorReason: ResultErrorReason | null;
+  passed: boolean | null;
+  expected: number | null;
+  got: number | null;
+  kept: LabelledReviewedFinding[];
+  dropped: DroppedReviewedFinding[];
+  durationMs: number | null;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
+}
+
+export interface RunDetail {
+  run: RunSummary;
+  /** Null in the `progress` view. */
+  snapshot: { systemPrompt: string; skills: RunSkill[] } | null;
+  /** By position. */
+  cases: RunCaseView[];
+}
+
+/** What the comparison needs of one run: the run, its stored configuration and its results without any text. */
+export interface ComparisonSide {
+  run: RunSummary;
+  config: RunConfig;
+  results: ComparedResult[];
+}
+
+export interface DashboardAgent {
+  id: string;
+  name: string;
+  provider: string;
+  model: string;
+}
+
+/**
+ * Read side of runs and cases (step 16). Every method is scoped by workspace. Lists never select a
+ * diff, a system prompt or skill texts; only `runDetail('full')` and `comparisonSide` read those.
+ */
+export interface EvalReadModel {
+  /** The agent's cases, oldest first, without diff and PR body. */
+  caseList(workspaceId: string, agentId: string): Promise<CaseListItem[]>;
+  /** Per case of the agent the newest result of a run that is not `running` (any scope, interrupted runs included). */
+  latestResults(workspaceId: string, agentId: string): Promise<Map<string, LatestResult>>;
+  /** Newest first. Works for an agent that no longer exists. */
+  runs(workspaceId: string, agentId: string, limit: number): Promise<RunSummary[]>;
+  /** The newest usable runs (full, completed or completed with errors), newest first. */
+  usableRuns(workspaceId: string, agentId: string, limit: number): Promise<RunSummary[]>;
+  /** The agent's newest full run, whatever its status. */
+  newestFullRun(workspaceId: string, agentId: string): Promise<{ id: string; status: RunStatus } | null>;
+  run(workspaceId: string, runId: string): Promise<RunSummary | null>;
+  runDetail(workspaceId: string, runId: string, view: RunView): Promise<RunDetail | null>;
+  comparisonSide(workspaceId: string, runId: string): Promise<ComparisonSide | null>;
+  /** Agents of the workspace by name. */
+  dashboardAgents(workspaceId: string): Promise<DashboardAgent[]>;
+  /** Each agent's latest usable run, keyed by agent id. */
+  latestUsableByAgent(workspaceId: string): Promise<Map<string, RunSummary>>;
+  /** Each agent's newest full run, keyed by agent id. */
+  newestFullByAgent(workspaceId: string): Promise<Map<string, { id: string; status: RunStatus }>>;
+  /** The newest runs of every agent, deleted ones included. */
+  recentRuns(workspaceId: string, limit: number): Promise<RunSummary[]>;
 }
