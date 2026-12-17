@@ -23,7 +23,7 @@ import type {
 import type { PgFixture } from './pg.js';
 import { ManualTimer } from './manual-timer.js';
 import { RecordingLogger, reviewAnswer } from './evals-fakes.js';
-import { FAKE_KEYS, Transport, abortError, ok, successResponse, type Seen } from './evals-transport.js';
+import { FAKE_KEYS, Transport, abortError, ok, successResponse, type Seen, type WireOptions } from './evals-transport.js';
 import { buildApp } from '../../src/app.js';
 import { loadConfig } from '../../src/platform/config.js';
 import * as t from '../../src/db/schema.js';
@@ -74,8 +74,8 @@ export interface HeldRequest {
   aborted: boolean;
   /** Settled: answered, failed or aborted. */
   settled: boolean;
-  /** Answers with a review answer in the wire shape of the request's provider. */
-  release(answer?: unknown): void;
+  /** Answers with a review answer in the wire shape of the request's provider; `wire` sets usage and cost. */
+  release(answer?: unknown, wire?: WireOptions): void;
   /** Answers with an HTTP error status. */
   fail(status?: number): void;
 }
@@ -99,10 +99,10 @@ export class HeldTransport extends Transport {
           seen,
           aborted: false,
           settled: false,
-          release: (body) => {
+          release: (body, wire) => {
             if (entry.settled) return;
             entry.settled = true;
-            resolve(successResponse(seen, body ?? answer(seen)));
+            resolve(successResponse(seen, body ?? answer(seen), wire));
           },
           fail: (status = 500) => {
             if (entry.settled) return;
@@ -145,10 +145,10 @@ export class HeldTransport extends Transport {
   }
 
   /** Releases the oldest open request; throws when there is none. */
-  releaseNext(answer?: unknown): HeldRequest {
+  releaseNext(answer?: unknown, wire?: WireOptions): HeldRequest {
     const next = this.open[0];
     if (!next) throw new Error('no held request to release');
-    next.release(answer);
+    next.release(answer, wire);
     return next;
   }
 
@@ -252,6 +252,8 @@ export interface EvalsAppOptions {
   gitDiff?: string;
   /** Keys the secrets provider knows; default all three fakes. */
   keys?: Partial<Record<string, string>>;
+  /** The clock of the evals module (run start, case and run durations); default the real one. */
+  clock?: { now(): Date };
 }
 
 export async function buildEvalsApp(opts: EvalsAppOptions): Promise<EvalsHarness> {
@@ -275,7 +277,7 @@ export async function buildEvalsApp(opts: EvalsAppOptions): Promise<EvalsHarness
       github,
       secrets: new MockSecretsProvider(opts.keys ?? SECRETS),
       llm,
-      evals: { fetch: transport.fetch, timer, logger },
+      evals: { fetch: transport.fetch, timer, logger, ...(opts.clock ? { clock: opts.clock } : {}) },
     },
   });
   await app.ready();

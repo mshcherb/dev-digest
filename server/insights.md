@@ -29,6 +29,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `waitForPending(n)` only proves the timer is registered; the SDK issues the request a few microtasks later.
 **Do instead:** `await vi.waitFor(() => expect(seen).toHaveLength(1))` on the recording `fetch`, then `waitForPending(n)`, then `advance`; for backoff tests wait for `waitForPending(2)` and advance each backoff step (`brief-transport.it.test.ts`).
 
+### 2026-12-17 — overlap two writers that meet on a unique index with a table lock
+**Where:** `server/test/helpers/evals-harness.ts:552` (`holdTableLock`), `server/test/helpers/evals-harness.ts:537` (`waitForUngrantedRelationLocks`)
+**Symptom:** two parallel POSTs under `Promise.all` usually run one after the other, so the 409 comes from the pre-check and the unique-index path is never tested.
+**Cause:** there is no row or advisory lock to queue behind before an insert.
+**Do instead:** in a test transaction take `LOCK TABLE <t> IN SHARE MODE` (reads pass, inserts wait), start both requests, wait for two ungranted `relation` locks in `pg_locks`, then commit. For a consistent-read test use `ACCESS EXCLUSIVE`, which also stops reads.
+
 ## What Doesn't Work
 <!-- Dead ends, rejected approaches, antipatterns: what was tried, why it failed, what to do instead. Most valuable section. -->
 
@@ -221,6 +227,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** every PR Brief generation with the default model ended `invalid_answer`: tokens out exactly 1 500, `finish_reason: length`, empty or cut JSON. Mocked tests never showed it.
 **Cause:** the model reasons by default (`default_effort: high`); reasoning tokens count against `max_tokens`. `isReasoningModel` in `adapters/llm/openai.ts` only knows OpenAI ids. Sending `reasoning` to every model is not an option: `openai/gpt-4.1-mini` does not list it in `supported_parameters`, and with `provider.require_parameters: true` it would get no provider.
 **Do instead:** for any tight output cap on OpenRouter, check `https://openrouter.ai/api/v1/models` (public) for `reasoning.mandatory` / `supported_efforts`, and add the model prefix to `REASONING_OPTIONAL_MODEL_PREFIXES` (or an equivalent per-feature list) so only those get `reasoning: { effort: 'none' }`.
+
+### 2026-12-17 — an optional JSON body needs `.nullish()`, and an empty JSON request is Fastify's own 400
+**Where:** `server/src/modules/evals/http/routes.ts:119` (`evalsRoutes`, `onRequest` hook)
+**Symptom:** a POST without a body answers 422 with `Schema.optional()`; with `content-type: application/json` and zero bytes it answers 400 before validation.
+**Cause:** Fastify 5 gives the validator `null` for an absent body, and its JSON parser rejects an empty one.
+**Do instead:** declare `body: Schema.nullish()` and drop the content type in `onRequest` when `content-length` is `0`.
+
+### 2026-12-17 — `MockGitClient.diff()` hides the stored-patches path
+**Where:** `server/src/adapters/mocks.ts:361` (`MockGitClient.diff`), `server/test/helpers/evals-harness.ts:252` (`gitDiff`)
+**Symptom:** a test that stores `pr_files` patches gets `diff_source: clone` and a diff of `src/config.ts`.
+**Cause:** without the `diff` option the mock returns a fake non-empty diff, so the fallback to stored patches never runs.
+**Do instead:** pass `new MockGitClient({ diff: '' })` when the test needs the stored patches.
 
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
