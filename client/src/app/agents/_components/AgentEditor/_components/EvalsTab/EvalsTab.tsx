@@ -12,9 +12,9 @@ import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { Agent, AgentEvalCaseRow } from "@devdigest/shared";
 import { CaseDialog } from "@/components/eval-case";
-import { CompareDialog, isUsableRun, selectComparable } from "@/components/eval-compare";
-import { EvalState, RunTable, StartRunDialog } from "@/components/eval-runs";
-import { focusIsLost } from "@/lib/eval-focus";
+import { RunHistory } from "@/components/eval-compare";
+import { EvalState, StartRunDialog } from "@/components/eval-runs";
+import { focusIsLost, useFocusAfterRunStart } from "@/lib/eval-focus";
 import { useAgentEvalCases, useAgentEvalRuns } from "@/lib/hooks/evals";
 import { CaseList } from "./_components/CaseList";
 import { DeleteCaseDialog } from "./_components/DeleteCaseDialog";
@@ -31,23 +31,11 @@ export function EvalsTab({ agent }: { agent: Agent }) {
   const [starting, setStarting] = React.useState(false);
   const [startingCase, setStartingCase] = React.useState<AgentEvalCaseRow | null>(null);
   const [deleting, setDeleting] = React.useState<AgentEvalCaseRow | null>(null);
-  const [comparing, setComparing] = React.useState(false);
-  const [picked, setPicked] = React.useState<string[]>([]);
 
   const runList = runs.data?.runs;
-  // After a start the dialog closes and "Run all evals" turns disabled (a run is in progress), so
-  // the focus would fall to <body>. The history heading is stable and receives it instead, once the
-  // run list shows the new run.
-  const historyHeading = React.useRef<HTMLHeadingElement>(null);
-  const focusAfterStart = React.useRef(false);
   const running = runList?.some((r) => r.status === "running") ?? false;
   const startOpen = starting || startingCase != null;
-  React.useEffect(() => {
-    if (startOpen) focusAfterStart.current = false;
-    if (!focusAfterStart.current || startOpen || !running) return;
-    focusAfterStart.current = false;
-    if (focusIsLost()) historyHeading.current?.focus();
-  }, [running, startOpen]);
+  const { headingRef: historyHeading, onStarted } = useFocusAfterRunStart(running, startOpen);
   // A deleted row takes the focused button (Edit or Delete, or the opener of a dialog) with it, once
   // the list is read again. The stable cases heading receives the focus then.
   const casesHeading = React.useRef<HTMLHeadingElement>(null);
@@ -59,16 +47,6 @@ export function EvalsTab({ agent }: { agent: Agent }) {
     deletedId.current = null;
     if (focusIsLost()) casesHeading.current?.focus();
   }, [caseRows]);
-  // Ids that left the list (a refetch past the newest 50) cannot be compared any more.
-  const selected = React.useMemo(
-    () => picked.filter((id) => runList?.some((r) => r.id === id)),
-    [picked, runList],
-  );
-  const comparable = React.useMemo(() => selectComparable(selected, runList ?? []), [selected, runList]);
-  const toggle = React.useCallback(
-    (runId: string) => setPicked((prev) => (prev.includes(runId) ? prev.filter((id) => id !== runId) : [...prev, runId])),
-    [],
-  );
 
   const replaceCase = (next: string | null) => {
     const params = new URLSearchParams(search.toString());
@@ -125,27 +103,7 @@ export function EvalsTab({ agent }: { agent: Agent }) {
         )}
       </section>
 
-      <section style={s.section} aria-label={t("tab.historyHeading")}>
-        <div style={s.head}>
-          <h2 ref={historyHeading} tabIndex={-1} style={{ ...s.h2, outline: "none" }}>
-            {t("tab.historyHeading")}
-          </h2>
-          <span style={s.spacer} />
-          <span style={s.hint}>{t(`compare.selection.${comparable.state}`)}</span>
-          <Button kind="secondary" size="sm" disabled={comparable.state !== "ready"} onClick={() => setComparing(true)}>
-            {t("tab.compare")}
-          </Button>
-        </div>
-        {runs.isPending ? (
-          <EvalState kind="loading" />
-        ) : runs.isError ? (
-          <EvalState kind="error" message={t("runs.loadFailed")} onRetry={() => void runs.refetch()} />
-        ) : runs.data.runs.length === 0 ? (
-          <EvalState kind="empty" message={t("tab.emptyRuns")} next={t("runs.emptyNext")} />
-        ) : (
-          <RunTable runs={runs.data.runs} selection={{ selected, onToggle: toggle, isSelectable: isUsableRun }} />
-        )}
-      </section>
+      <RunHistory runs={runs} headingRef={historyHeading} />
 
       {starting && (
         <StartRunDialog
@@ -153,9 +111,7 @@ export function EvalsTab({ agent }: { agent: Agent }) {
           caseCount={confirmed}
           provider={agent.provider}
           model={agent.model}
-          onStarted={() => {
-            focusAfterStart.current = true;
-          }}
+          onStarted={onStarted}
           onClose={() => setStarting(false)}
         />
       )}
@@ -166,9 +122,7 @@ export function EvalsTab({ agent }: { agent: Agent }) {
           single={{ id: startingCase.id, name: startingCase.name }}
           provider={agent.provider}
           model={agent.model}
-          onStarted={() => {
-            focusAfterStart.current = true;
-          }}
+          onStarted={onStarted}
           onClose={() => setStartingCase(null)}
         />
       )}
@@ -179,9 +133,6 @@ export function EvalsTab({ agent }: { agent: Agent }) {
           onDeleted={() => afterDelete(deleting.id)}
           onClose={() => setDeleting(null)}
         />
-      )}
-      {comparing && comparable.state === "ready" && (
-        <CompareDialog oldId={comparable.oldId} newId={comparable.newId} onClose={() => setComparing(false)} />
       )}
       {caseId && <CaseDialog key={caseId} caseId={caseId} onDeleted={() => afterDelete(caseId)} onClose={closeCase} />}
     </div>

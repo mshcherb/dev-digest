@@ -1,0 +1,46 @@
+/* eval-delta.ts — the change of a metric between the two latest usable runs of an agent (AC-73), or
+   the reason why none is shown. Pure. The tiles of the agent's eval page use it, and so will the
+   regression banner. The reason names are those of the shared contract (`metric_null`) and of the
+   comparison warnings (`dataset_differs`, `old_has_errors`, `new_has_errors`); `no_previous_run` is
+   the one case only a list of runs can have. An unknown value is never turned into 0: a real change
+   of zero is a delta, a missing one is a reason. */
+import type { AgentEvalMetrics, AgentEvalRunSummary } from "@devdigest/shared";
+
+export type DeltaMetric = "recall" | "precision" | "grounding";
+
+export type NoDeltaReason = "no_previous_run" | "dataset_differs" | "old_has_errors" | "new_has_errors" | "metric_null";
+
+export type MetricDelta =
+  /** `value` = new − old as a ratio; `direction` is read from the whole percentage points the screen shows. */
+  | { kind: "delta"; value: number; direction: "up" | "down" | "same" }
+  | { kind: "none"; reason: NoDeltaReason };
+
+type RunForDelta = Pick<AgentEvalRunSummary, "dataset_version" | "status" | "metrics">;
+
+const hasErrors = (run: RunForDelta): boolean => (run.metrics?.errors ?? 0) > 0 || run.status === "completed_with_errors";
+
+/**
+ * Delta of `metric` from `usable[1]` (previous) to `usable[0]` (latest); `usable` is newest first, as
+ * the server sends it. Reasons are checked in a fixed order: no previous run, dataset version,
+ * errors (the latest run first), then a null value.
+ */
+export function metricDelta(metric: DeltaMetric, usable: readonly RunForDelta[]): MetricDelta {
+  const latest = usable[0];
+  const previous = usable[1];
+  if (!latest || !previous) return { kind: "none", reason: "no_previous_run" };
+  if (latest.dataset_version !== previous.dataset_version) return { kind: "none", reason: "dataset_differs" };
+  if (hasErrors(latest)) return { kind: "none", reason: "new_has_errors" };
+  if (hasErrors(previous)) return { kind: "none", reason: "old_has_errors" };
+  const now = ratioOf(latest.metrics, metric);
+  const before = ratioOf(previous.metrics, metric);
+  if (now === null || before === null) return { kind: "none", reason: "metric_null" };
+  // Same rounding as the server's comparison: no float noise like 0.20000000000000007.
+  const value = Math.round((now - before) * 1e9) / 1e9;
+  const points = Math.round(value * 100);
+  return { kind: "delta", value, direction: points > 0 ? "up" : points < 0 ? "down" : "same" };
+}
+
+function ratioOf(metrics: AgentEvalMetrics | null, metric: DeltaMetric): number | null {
+  const v = metrics?.[metric];
+  return v == null || !Number.isFinite(v) ? null : v;
+}

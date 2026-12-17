@@ -9,8 +9,7 @@ import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { AgentEvalRunList } from "@devdigest/shared";
-import { EvalState, MetricTile } from "@/components/eval-runs";
-import { formatMetric } from "@/lib/eval-format";
+import { EvalState, NewerFullNote, RunMetricTiles } from "@/components/eval-runs";
 import { formatDateTimeShort } from "@/lib/format";
 import { s } from "./styles";
 
@@ -29,31 +28,12 @@ export function EvalTiles({ agentId, list }: { agentId: string; list: AgentEvalR
           {t("tab.dashboardLink")}
         </Link>
       </div>
-      {newer && (
-        <p role="note" style={s.note}>
-          {newer.status === "failed" ? t("tab.newerFullFailed") : t("tab.newerFullRunning")}{" "}
-          <Link href={`/eval/runs/${newer.id}`} style={s.link}>
-            {t("tab.newerFullOpen")}
-          </Link>
-        </p>
-      )}
+      {newer && <NewerFullNote run={newer} />}
       {latest == null ? (
         <EvalState kind="empty" message={t("tab.tilesEmpty")} next={t("tab.tilesEmptyNext")} />
       ) : (
         <>
-          <div style={s.tiles}>
-            <MetricTile label={t("runDetail.recall")} value={formatMetric(m?.recall)} />
-            <MetricTile label={t("runDetail.precision")} value={formatMetric(m?.precision)} />
-            <MetricTile
-              label={t("runDetail.grounding")}
-              value={formatMetric(m?.grounding)}
-              note={m ? t("runDetail.invalidCitations", { count: m.dropped }) : undefined}
-            />
-            <MetricTile
-              label={t("runs.columns.passed")}
-              value={m ? t("runs.passedValue", { passed: m.passed, total: m.total }) : formatMetric(null)}
-            />
-          </div>
+          <RunMetricTiles metrics={m} withPassed />
           <p style={s.muted}>{t("tab.tilesFromRun", { time: formatDateTimeShort(latest.started_at) })}</p>
         </>
       )}

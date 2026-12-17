@@ -272,7 +272,11 @@
     "recentRuns": "Recent runs",
     "empty": "No eval runs yet. Run the evals of an agent from its Evals tab.",
     "loadFailed": "The dashboard could not be loaded.",
-    "agentsHeading": "Agents"
+    "agentsHeading": "Agents",
+    "agentsEmpty": "No agents yet.",
+    "agentsEmptyNext": "Create an agent on the Agents page, then run its evals.",
+    "lastRun": "Last run {version} · {time}",
+    "newerFull": "Newer full run:"
   },
   "page": {
     "crumbSkillsLab": "Skills Lab",
@@ -390,5 +394,23 @@
   "states": {
     "draft": "Draft",
     "confirmed": "Confirmed"
+  },
+  "agentPage": {
+    "allAgents": "All agents",
+    "notFound": "This agent does not exist or was deleted.",
+    "loadFailed": "The agent could not be loaded.",
+    "runEval": "Run eval",
+    "delta": {
+      "up": "{points} · up from the previous run",
+      "down": "{points} · down from the previous run",
+      "same": "{points} · unchanged from the previous run"
+    },
+    "noDelta": {
+      "no_previous_run": "No change shown: there is no previous finished full run.",
+      "dataset_differs": "No change shown: the two runs used different dataset versions.",
+      "old_has_errors": "No change shown: the previous run has cases that ended in an error.",
+      "new_has_errors": "No change shown: the latest run has cases that ended in an error.",
+      "metric_null": "No change shown: this metric is n/a in one of the two runs."
+    }
   }
 }

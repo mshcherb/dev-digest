@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import React from "react";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { AgentEvalDashboard } from "@devdigest/shared";
+import type { AgentEvalDashboard, AgentEvalDashboardAgent } from "@devdigest/shared";
 import { mockApi, renderWithProviders } from "@/test/render";
-import { runSummary } from "@/test/eval-run-fixture";
+import { METRICS, runSummary } from "@/test/eval-run-fixture";
 import { EvalDashboard } from "./EvalDashboard";
 
 // The shell (sidebar, palette, shortcuts) is not part of this page's behaviour.
@@ -136,3 +136,95 @@ describe("EvalDashboard", () => {
     expect(http.sent("GET", "/eval-dashboard").length).toBeGreaterThan(before);
   });
 });
+
+const entry = (over: Partial<AgentEvalDashboardAgent> = {}): AgentEvalDashboardAgent => ({
+  id: "ag1",
+  name: "Security Reviewer",
+  provider: "openai",
+  model: "gpt-4.1",
+  latest: runSummary({
+    id: "r-last",
+    agent_version: 7,
+    started_at: "2026-12-17T10:00:00.000Z",
+    metrics: { ...METRICS, recall: 0.8, precision: 0.5, grounding: 0.75, dropped: 3, passed: 4, total: 5 },
+  }),
+  newer_full: null,
+  ...over,
+});
+const agentLink = (name: string) => screen.getByRole("link", { name: new RegExp(name) });
+
+describe("EvalDashboard: agents", () => {
+  it("AC-72: every agent is listed with its model, version, date, recall, precision, grounding and passed X/Y, and opens its eval page", async () => {
+    show({
+      agents: [entry(), entry({ id: "ag2", name: "General Reviewer", model: "gpt-4.1-mini", latest: null })],
+      runs: [DONE],
+    });
+    renderWithProviders(<EvalDashboard />);
+    const first = await screen.findByRole("link", { name: /Security Reviewer/ });
+    expect(first).toHaveAttribute("href", "/eval/ag1");
+    expect(first).toHaveTextContent("openai / gpt-4.1");
+    expect(first).toHaveTextContent("v7 · a1b2c3d4");
+    expect(first).toHaveTextContent("Recall 80%");
+    expect(first).toHaveTextContent("Precision 50%");
+    expect(first).toHaveTextContent("Grounding pass rate 75%");
+    expect(first).toHaveTextContent("Passed 4/5");
+    expect(agentLink("General Reviewer")).toHaveAttribute("href", "/eval/ag2");
+    expect(screen.getByRole("heading", { name: "Agents" })).toBeInTheDocument();
+  });
+
+  it("AC-72: an agent that never ran says 'never run', with no figures and no 0%", async () => {
+    show({ agents: [entry({ latest: null })], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    const link = await screen.findByRole("link", { name: /Security Reviewer/ });
+    expect(link).toHaveTextContent("never run");
+    expect(link).not.toHaveTextContent(/Recall|0%/);
+  });
+
+  it("AC-72: an unknown ratio reads n/a, not 0%", async () => {
+    show({ agents: [entry({ latest: runSummary({ metrics: { ...METRICS, recall: null, precision: null, grounding: null } }) })], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    const link = await screen.findByRole("link", { name: /Security Reviewer/ });
+    expect(link).toHaveTextContent("Recall n/a");
+    expect(link).toHaveTextContent("Grounding pass rate n/a");
+    expect(link).not.toHaveTextContent("0%");
+  });
+
+  it("AC-72: a newer full run that failed is a separate status next to the last finished run's figures", async () => {
+    show({ agents: [entry({ newer_full: { id: "r-bad", status: "failed" } })], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    const link = await screen.findByRole("link", { name: /Security Reviewer/ });
+    expect(link).toHaveTextContent("Newer full run: Failed");
+    expect(link).toHaveTextContent("Recall 80%");
+  });
+
+  it("AC-72: a newer full run that is running is a separate status", async () => {
+    show({ agents: [entry({ newer_full: { id: "r-live", status: "running" } })], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    const link = await screen.findByRole("link", { name: /Security Reviewer/ });
+    expect(link).toHaveTextContent("Newer full run: Running");
+    expect(link).toHaveTextContent("Passed 4/5");
+  });
+
+  it("AC-72: an agent without a newer run shows no status line", async () => {
+    show({ agents: [entry()], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    expect(await screen.findByRole("link", { name: /Security Reviewer/ })).not.toHaveTextContent("Newer full run");
+  });
+
+  it("AC-72: a long agent and model name wraps instead of widening the page", async () => {
+    show({ agents: [entry({ name: "N".repeat(150), model: "m".repeat(150) })], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    const link = await screen.findByRole("link", { name: /N{150}/ });
+    expect(link.firstElementChild!.children[0]).toHaveStyle({ overflowWrap: "anywhere" });
+    expect(link.firstElementChild!.children[1]).toHaveStyle({ overflowWrap: "anywhere" });
+    expect(link).toHaveStyle({ minWidth: "0" });
+  });
+
+  it("AC-74: with no agents the section says so and names the next step", async () => {
+    show(board([]));
+    renderWithProviders(<EvalDashboard />);
+    expect(await screen.findByText("No agents yet.")).toBeInTheDocument();
+    expect(screen.getByText(/Create an agent on the Agents page/)).toBeInTheDocument();
+  });
+});
+
