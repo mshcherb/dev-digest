@@ -1,6 +1,21 @@
 import type { CSSProperties } from "react";
 
 export const s = {
+  plain: { display: "flex", flexDirection: "column", gap: 10, minWidth: 0 } satisfies CSSProperties,
+  card: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+    minWidth: 0,
+    padding: "14px 16px",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border)",
+    borderRadius: 10,
+    background: "var(--bg-elevated)",
+  } satisfies CSSProperties,
+  cardHead: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "6px 18px" } satisfies CSSProperties,
+  cardTitle: { fontSize: 16, fontWeight: 700, margin: 0 } satisfies CSSProperties,
   wrap: { position: "relative", width: "100%", minWidth: 0 } satisfies CSSProperties,
   svg: { display: "block", width: "100%", height: "auto", overflow: "visible" } satisfies CSSProperties,
   axisText: { fontSize: 11, fill: "var(--text-muted)" } satisfies CSSProperties,

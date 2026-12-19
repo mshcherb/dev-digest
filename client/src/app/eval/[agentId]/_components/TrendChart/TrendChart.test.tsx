@@ -246,3 +246,28 @@ describe("TrendChart: readable and unambiguous", () => {
     expect(parseFloat(axis())).toBeCloseTo(11, 5);
   });
 });
+
+describe("TrendChart: card with a heading", () => {
+  it("M4: the heading and the legend share one header row; the legend keeps its name and entries", () => {
+    renderWithProviders(<TrendChart runs={[run("a", 1), run("b", 2)]} heading="Metric trend" />);
+    const title = screen.getByRole("heading", { name: "Metric trend" });
+    const legend = screen.getByRole("list", { name: "Lines in the chart" });
+    expect(title.parentElement).toBe(legend.parentElement);
+    expect(within(legend).getAllByRole("listitem")).toHaveLength(3);
+    expect(legend).toHaveTextContent("Precision: dashed line, squares");
+  });
+
+  it("M4: without a heading the legend stays under the chart, as on the first version", () => {
+    const { container } = mount([run("a", 1), run("b", 2)]);
+    expect(screen.queryByRole("heading")).toBeNull();
+    const svg = container.querySelector("svg")!;
+    const legend = screen.getByRole("list", { name: "Lines in the chart" });
+    expect(svg.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("M4: the tooltip still opens on focus in the card", () => {
+    renderWithProviders(<TrendChart runs={[run("a", 1), run("b", 2)]} heading="Metric trend" />);
+    fireEvent.focus(screen.getAllByRole("button", { name: /^Run of / })[0]!);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Prompt version");
+  });
+});

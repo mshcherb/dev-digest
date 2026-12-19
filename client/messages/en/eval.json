@@ -133,7 +133,8 @@
     "dashboardLink": "View full dashboard",
     "runInProgress": "A run is in progress.",
     "noConfirmed": "Confirm at least one case to run evals.",
-    "newCase": "New eval case"
+    "newCase": "New eval case",
+    "selectedCount": "{count} selected"
   },
   "runs": {
     "columns": {
@@ -176,7 +177,8 @@
       "single": "Single case"
     },
     "passedValue": "{passed}/{total}",
-    "startedLink": "Open run started {time}"
+    "startedLink": "Open run started {time}",
+    "versionLink": "Open run {version}, started {time}"
   },
   "runDetail": {
     "title": "Eval run",
@@ -283,7 +285,10 @@
   "promote": {
     "button": "Promote {version}",
     "buttonLabel": "Promote {version}, {which} run",
-    "which": { "old": "old", "new": "new" },
+    "which": {
+      "old": "old",
+      "new": "new"
+    },
     "unavailable": {
       "already_current": "Already current: this run's provider, model, strategy and system prompt are the agent's current ones.",
       "agent_deleted": "The agent was deleted, so this run cannot be promoted.",
@@ -463,7 +468,11 @@
       "old_has_errors": "No change shown: the previous run has cases that ended in an error.",
       "new_has_errors": "No change shown: the latest run has cases that ended in an error.",
       "metric_null": "No change shown: this metric is n/a in at least one of the two runs."
-    }
+    },
+    "subtitle": "Regression harness · {runs} on ds {dataset} · {cases, plural, one {# case} other {# cases}}",
+    "subtitleEmpty": "Regression harness · no runs yet",
+    "runCount": "{count, plural, one {# run} other {# runs}}",
+    "runCountCapped": "{count}+ runs"
   },
   "caseForm": {
     "newTitle": "New eval case",

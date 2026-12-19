@@ -51,6 +51,10 @@ export const s = {
   line: { fontSize: 12, color: "var(--text-secondary)", whiteSpace: "nowrap" } satisfies CSSProperties,
   /** The model is the long part: it wraps inside the column, so it is readable without hover. */
   model: { maxWidth: 150, whiteSpace: "normal", overflowWrap: "anywhere" } satisfies CSSProperties,
+  /** Date and version in the compact table: monospace, digits do not jump. */
+  mono: { fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12, whiteSpace: "nowrap" } satisfies CSSProperties,
+  /** One line cut with an ellipsis; the full text is the tooltip. */
+  cut: { maxWidth: 230, overflow: "hidden", textOverflow: "ellipsis" } satisfies CSSProperties,
   /** A disabled checkbox must not pass for an enabled one in the dark theme. */
   boxOff: { opacity: 0.35, cursor: "not-allowed" } satisfies CSSProperties,
   agentName: { overflowWrap: "anywhere" } satisfies CSSProperties,

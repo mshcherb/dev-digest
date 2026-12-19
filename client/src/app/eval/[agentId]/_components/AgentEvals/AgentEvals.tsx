@@ -12,9 +12,9 @@ import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { RunHistory } from "@/components/eval-compare";
-import { EvalState, NewerFullNote, RunMetricTiles, StartRunDialog } from "@/components/eval-runs";
+import { EvalState, NewerFullNote, RunMetricTiles, StartRunDialog, type DeltaDirection } from "@/components/eval-runs";
 import { PageContainer } from "@/components/page-shell";
-import { metricDelta, type DeltaMetric } from "@/lib/eval-delta";
+import { metricDelta, metricSeries, type DeltaMetric } from "@/lib/eval-delta";
 import { useFocusAfterRunStart } from "@/lib/eval-focus";
 import { formatDeltaPoints, isMissingId } from "@/lib/eval-format";
 import { formatDateTimeShort } from "@/lib/format";
@@ -24,6 +24,8 @@ import { DropBanner } from "../DropBanner";
 import { TrendChart } from "../TrendChart";
 import { s } from "./styles";
 
+/** The server sends the newest 50 runs (`AgentEvalRunList.runs`): at 50 the real count is unknown. */
+const RUN_LIST_LIMIT = 50;
 const DELTA_METRICS = ["recall", "precision", "grounding"] as const satisfies readonly DeltaMetric[];
 
 export function AgentEvals({ agentId }: { agentId: string }) {
@@ -43,6 +45,7 @@ export function AgentEvals({ agentId }: { agentId: string }) {
   ];
   const back = (
     <Link href="/eval" style={s.back}>
+      <span aria-hidden="true">‹ </span>
       {t("agentPage.allAgents")}
     </Link>
   );
@@ -78,23 +81,45 @@ export function AgentEvals({ agentId }: { agentId: string }) {
   const latest = list?.usable[0] ?? null;
 
   const deltas: Partial<Record<DeltaMetric, string>> = {};
+  const directions: Partial<Record<DeltaMetric, DeltaDirection>> = {};
+  const trends: Partial<Record<DeltaMetric, number[]>> = {};
   if (list && latest) {
     for (const metric of DELTA_METRICS) {
       const d = metricDelta(metric, list.usable);
+      if (d.kind === "delta") directions[metric] = d.direction;
       deltas[metric] =
         d.kind === "delta"
           ? t(`agentPage.delta.${d.direction}`, { points: formatDeltaPoints(d.value) })
           : t(`agentPage.noDelta.${d.reason}`);
+      trends[metric] = metricSeries(metric, list.usable);
     }
   }
+
+  // Header line from the lists already loaded: the dataset and size of the latest run.
+  const shown = latest ?? list?.runs[0] ?? null;
+  const subtitle =
+    list && shown
+      ? t("agentPage.subtitle", {
+          runs:
+            list.runs.length >= RUN_LIST_LIMIT
+              ? t("agentPage.runCountCapped", { count: RUN_LIST_LIMIT })
+              : t("agentPage.runCount", { count: list.runs.length }),
+          dataset: shown.dataset_version.slice(0, 8),
+          cases: shown.case_count,
+        })
+      : list
+        ? t("agentPage.subtitleEmpty")
+        : undefined;
 
   return (
     <AppShell crumb={crumb}>
       <PageContainer
+        back={back}
+        subtitle={subtitle}
         title={
           <span style={s.title}>
             {found.name}
-            <span style={s.model}>
+            <span style={s.model} title={`${found.provider} / ${found.model}`}>
               {found.provider} / {found.model}
             </span>
           </span>
@@ -109,7 +134,6 @@ export function AgentEvals({ agentId }: { agentId: string }) {
         }
       >
         <div style={s.page}>
-          {back}
           {list && <DropBanner runs={list.usable} />}
           {list && (
             <section style={s.section} aria-label={t("tab.tilesHeading")}>
@@ -119,7 +143,7 @@ export function AgentEvals({ agentId }: { agentId: string }) {
                 <EvalState kind="empty" message={t("tab.tilesEmpty")} next={t("tab.tilesEmptyNext")} />
               ) : (
                 <>
-                  <RunMetricTiles metrics={latest.metrics} deltas={deltas} />
+                  <RunMetricTiles metrics={latest.metrics} deltas={deltas} deltaDirections={directions} trends={trends} />
                   <p style={s.muted}>{t("tab.tilesFromRun", { time: formatDateTimeShort(latest.started_at) })}</p>
                 </>
               )}
@@ -127,11 +151,10 @@ export function AgentEvals({ agentId }: { agentId: string }) {
           )}
           {list && (
             <section style={s.section} aria-label={t("trend.heading")}>
-              <h2 style={s.h2}>{t("trend.heading")}</h2>
-              <TrendChart runs={list.usable} />
+              <TrendChart runs={list.usable} heading={t("trend.heading")} />
             </section>
           )}
-          <RunHistory runs={runs} headingRef={headingRef} />
+          <RunHistory runs={runs} headingRef={headingRef} wide />
         </div>
       </PageContainer>
       {starting && (

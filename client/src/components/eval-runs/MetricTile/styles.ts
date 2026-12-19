@@ -13,6 +13,8 @@ export const s = {
     borderRadius: 10,
     background: "var(--bg-elevated)",
   } satisfies CSSProperties,
+  valueRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 } satisfies CSSProperties,
+  trend: { flex: "none" } satisfies CSSProperties,
   label: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   value: { fontSize: 22, fontWeight: 700, color: "var(--text-primary)", fontVariantNumeric: "tabular-nums" } satisfies CSSProperties,
   note: { fontSize: 12, color: "var(--text-secondary)", overflowWrap: "anywhere" } satisfies CSSProperties,

@@ -14,8 +14,11 @@ export function PageContainer({
   title,
   subtitle,
   actions,
+  back,
   children,
 }: {
+  /** A link above the title (e.g. "‹ All agents"). */
+  back?: React.ReactNode;
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
@@ -26,6 +29,7 @@ export function PageContainer({
       {(title || actions) && (
         <div style={s.headerRow}>
           <div>
+            {back}
             {title && <h1 style={s.h1}>{title}</h1>}
             {subtitle && <p style={s.subtitle}>{subtitle}</p>}
           </div>

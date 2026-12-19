@@ -33,9 +33,11 @@ export interface RunTableProps {
   selection?: RunSelection;
   /** Metrics as coloured bars with the percentage. Off by default: the Evals tab has no room for them. */
   metricBars?: boolean;
+  /** Run details on two lines: version as the link, then dataset and a model that is cut with a tooltip. */
+  compactDetails?: boolean;
 }
 
-export function RunTable({ runs, showAgent = false, selection, metricBars = false }: RunTableProps) {
+export function RunTable({ runs, showAgent = false, selection, metricBars = false, compactDetails = false }: RunTableProps) {
   const t = useTranslations("eval");
   const metric = (ratio: number | null | undefined) => (metricBars ? <MetricBar ratio={ratio} /> : formatMetric(ratio));
   const col = (key: string) => t(`runs.columns.${key}`);
@@ -82,14 +84,20 @@ export function RunTable({ runs, showAgent = false, selection, metricBars = fals
                   </td>
                 )}
                 <td style={s.td}>
-                  <Link
-                    href={`/eval/runs/${run.id}`}
-                    style={s.link}
-                    title={started}
-                    aria-label={t("runs.startedLink", { time: started })}
-                  >
-                    {formatDateTimeShort(run.started_at)}
-                  </Link>
+                  {compactDetails ? (
+                    <span style={s.mono} title={started}>
+                      {formatDateTimeShort(run.started_at)}
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/eval/runs/${run.id}`}
+                      style={s.link}
+                      title={started}
+                      aria-label={t("runs.startedLink", { time: started })}
+                    >
+                      {formatDateTimeShort(run.started_at)}
+                    </Link>
+                  )}
                   <div style={s.status}>
                     <RunStatus status={run.status} />
                   </div>
@@ -104,6 +112,31 @@ export function RunTable({ runs, showAgent = false, selection, metricBars = fals
                   </td>
                 )}
                 <td style={s.td}>
+                  {compactDetails ? (
+                    <>
+                      <div style={s.line}>
+                        <Link
+                          href={`/eval/runs/${run.id}`}
+                          style={{ ...s.link, ...s.mono }}
+                          title={started}
+                          aria-label={t("runs.versionLink", { version: formatVersionLabel(run.agent_version, run.fingerprint), time: started })}
+                        >
+                          {formatVersionLabel(run.agent_version, run.fingerprint)}
+                        </Link>
+                        {" · "}
+                        <span style={s.hidden}>{col("scope")}: </span>
+                        <span>{t(`runs.scope.${run.scope}`)}</span>
+                      </div>
+                      <div style={{ ...s.line, ...s.cut }} title={`${formatDatasetLabel(run.dataset_version, run.case_count)} · ${model}`}>
+                        <span style={s.hidden}>{col("dataset")}: </span>
+                        {formatDatasetLabel(run.dataset_version, run.case_count)}
+                        {" · "}
+                        <span style={s.hidden}>{col("model")}: </span>
+                        {model}
+                      </div>
+                    </>
+                  ) : (
+                    <>
                   {/* Version, scope and dataset are short and always whole; the model wraps
                       inside the column. The labels are read by assistive technology only. */}
                   <div style={s.line}>
@@ -121,6 +154,8 @@ export function RunTable({ runs, showAgent = false, selection, metricBars = fals
                     <span style={s.hidden}>{col("model")}: </span>
                     {model}
                   </div>
+                    </>
+                  )}
                 </td>
                 <td style={{ ...s.td, ...s.num }}>{metric(m?.recall)}</td>
                 <td style={{ ...s.td, ...s.num }}>{metric(m?.precision)}</td>

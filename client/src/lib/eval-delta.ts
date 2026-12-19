@@ -77,3 +77,19 @@ export function metricDrops(usable: readonly RunForDelta[]): MetricDrop[] {
   }
   return drops;
 }
+
+/** A line needs two points. */
+export const MIN_SERIES_POINTS = 2;
+
+/**
+ * The known values of `metric` over the usable runs, oldest first (`usable` is newest first), for a
+ * sparkline. A run without a value is left out: a gap is not 0. Fewer than two points → empty.
+ */
+export function metricSeries(metric: DeltaMetric, usable: readonly RunForDelta[]): number[] {
+  const points: number[] = [];
+  for (const run of usable) {
+    const v = ratioOf(run.metrics, metric);
+    if (v !== null) points.push(v);
+  }
+  return points.length >= MIN_SERIES_POINTS ? points.reverse() : [];
+}

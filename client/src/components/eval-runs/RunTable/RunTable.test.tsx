@@ -203,4 +203,29 @@ describe("RunTable", () => {
     expect(screen.queryAllByTestId("metric-bar")).toHaveLength(0);
     expect(within(rowOf("run1")).getByText("75%")).toBeInTheDocument();
   });
+
+  it("M3: `compactDetails` makes the version the link, the date monospace text, and the details two lines with a model tooltip", () => {
+    renderWithProviders(<RunTable runs={[runSummary()]} compactDetails />);
+    const row = within(rowOf("run1"));
+    const link = row.getByRole("link", { name: /^Open run v7 · a1b2c3d4, started / });
+    expect(link).toHaveAttribute("href", "/eval/runs/run1");
+    expect(link).toHaveTextContent("v7 · a1b2c3d4");
+    // The date is no longer a second link to the same page.
+    expect(row.getAllByRole("link")).toHaveLength(1);
+    expect(row.getByText(formatDateTimeShort(runSummary().started_at)).tagName).toBe("SPAN");
+    const cell = link.closest("td")!;
+    expect(cell.children).toHaveLength(2);
+    const second = cell.children[1] as HTMLElement;
+    expect(second).toHaveTextContent("Dataset: ds 3fa9c1d2 · 2 cases · Model: openai / model-x");
+    expect(second.title).toBe("ds 3fa9c1d2 · 2 cases · openai / model-x");
+    // Scope stays readable on the first line.
+    expect(cell.children[0]).toHaveTextContent("Full");
+  });
+
+  it("M3: without `compactDetails` (the Evals tab) the date stays the link and the details keep three lines", () => {
+    renderWithProviders(<RunTable runs={[runSummary()]} />);
+    const row = within(rowOf("run1"));
+    expect(row.getByRole("link", { name: /^Open run started / })).toBeInTheDocument();
+    expect(row.getByText("openai / model-x").closest("td")!.children).toHaveLength(3);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { metricDelta, metricDrops } from "./eval-delta";
+import { metricDelta, metricDrops, metricSeries } from "./eval-delta";
 import { METRICS, runSummary } from "@/test/eval-run-fixture";
 
 const run = (id: string, metrics: Partial<typeof METRICS> | null, over: Parameters<typeof runSummary>[0] = {}) =>
@@ -112,5 +112,23 @@ describe("metricDrops", () => {
       ["recall", 300],
       ["precision", 300],
     ]);
+  });
+});
+
+describe("metricSeries", () => {
+  it("M3: values come oldest first, from usable runs that are sent newest first", () => {
+    const usable = [run("c", { recall: 0.9 }), run("b", { recall: 0.6 }), run("a", { recall: 0.3 })];
+    expect(metricSeries("recall", usable)).toEqual([0.3, 0.6, 0.9]);
+  });
+
+  it("M3: a run without a value is left out, never drawn as 0", () => {
+    const usable = [run("c", { precision: 0.9 }), run("b", { precision: null }), run("a", { precision: 0.3 })];
+    expect(metricSeries("precision", usable)).toEqual([0.3, 0.9]);
+  });
+
+  it("M3: fewer than two known values give no series (a line needs two points)", () => {
+    expect(metricSeries("recall", [run("a", { recall: 0.5 })])).toEqual([]);
+    expect(metricSeries("grounding", [run("a", { grounding: null }), run("b", { grounding: 0.5 })])).toEqual([]);
+    expect(metricSeries("recall", [])).toEqual([]);
   });
 });

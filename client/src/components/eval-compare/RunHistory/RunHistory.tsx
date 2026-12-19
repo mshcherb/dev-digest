@@ -17,9 +17,11 @@ import { s } from "./styles";
 export interface RunHistoryProps {
   runs: Pick<UseQueryResult<AgentEvalRunList>, "data" | "isPending" | "isError" | "refetch">;
   headingRef?: React.Ref<HTMLHeadingElement>;
+  /** The wide table of the agent page: metric bars and two-line run details. Off for the narrow Evals tab. */
+  wide?: boolean;
 }
 
-export function RunHistory({ runs, headingRef }: RunHistoryProps) {
+export function RunHistory({ runs, headingRef, wide = false }: RunHistoryProps) {
   const t = useTranslations("eval");
   const [comparing, setComparing] = React.useState(false);
   const [picked, setPicked] = React.useState<string[]>([]);
@@ -40,6 +42,11 @@ export function RunHistory({ runs, headingRef }: RunHistoryProps) {
         </h2>
         <span style={s.spacer} />
         <span style={s.hint}>{t(`compare.selection.${comparable.state}`)}</span>
+        {selected.length > 0 && (
+          <span style={s.count} data-testid="selected-count">
+            {t("tab.selectedCount", { count: selected.length })}
+          </span>
+        )}
         <Button kind="secondary" size="sm" disabled={comparable.state !== "ready"} onClick={() => setComparing(true)}>
           {t("tab.compare")}
         </Button>
@@ -51,7 +58,12 @@ export function RunHistory({ runs, headingRef }: RunHistoryProps) {
       ) : runs.data.runs.length === 0 ? (
         <EvalState kind="empty" message={t("tab.emptyRuns")} next={t("runs.emptyNext")} />
       ) : (
-        <RunTable runs={runs.data.runs} selection={{ selected, onToggle: toggle, isSelectable: isUsableRun }} />
+        <RunTable
+          runs={runs.data.runs}
+          selection={{ selected, onToggle: toggle, isSelectable: isUsableRun }}
+          metricBars={wide}
+          compactDetails={wide}
+        />
       )}
       {comparing && comparable.state === "ready" && (
         <CompareDialog oldId={comparable.oldId} newId={comparable.newId} onClose={() => setComparing(false)} />

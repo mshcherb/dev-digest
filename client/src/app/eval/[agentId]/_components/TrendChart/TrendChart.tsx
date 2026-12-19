@@ -73,7 +73,7 @@ function MarkerShape({ shape, color, stroke = "var(--bg-surface)" }: { shape: Sh
   );
 }
 
-export function TrendChart({ runs: usable }: { runs: readonly AgentEvalRunSummary[] }) {
+export function TrendChart({ runs: usable, heading }: { runs: readonly AgentEvalRunSummary[]; heading?: string }) {
   const t = useTranslations("eval");
   const tipId = React.useId();
   const trend = React.useMemo(() => buildTrend(usable), [usable]);
@@ -104,8 +104,30 @@ export function TrendChart({ runs: usable }: { runs: readonly AgentEvalRunSummar
   const plotBottom = CHART.height - CHART.bottom;
   const pct = (units: number, total: number) => `${(units / total) * 100}%`;
 
+  // With a `heading` the chart is a card: the title on the left, the legend on the right of the same row.
+  const legend = (
+    <ul style={s.legend} aria-label={t("trend.legendLabel")}>
+      {TREND_METRICS.map((m) => (
+        <li key={m} style={s.legendItem}>
+          <svg width="34" height="12" viewBox="0 0 34 12" aria-hidden="true" focusable="false">
+            <line x1="0" x2="34" y1="6" y2="6" stroke={LOOK[m].color} strokeWidth="2" strokeDasharray={LOOK[m].dash} />
+            <g transform="translate(17 6)">
+              <MarkerShape shape={LOOK[m].shape} color={LOOK[m].color} />
+            </g>
+          </svg>
+          {t(`trend.legend.${m}`)}
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
+    <div style={heading ? s.card : s.plain}>
+      {heading ? (
+        <div style={s.cardHead}>
+          <h2 style={s.cardTitle}>{heading}</h2>
+          {legend}
+        </div>
+      ) : null}
       {trend.datasetChanges.length > 0 && <p style={s.warning}>{t("trend.mixedDatasets", { count: datasets })}</p>}
       <div style={s.wrap} ref={boxRef}>
         <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} style={s.svg} role="group" aria-label={t("trend.chartLabel")}>
@@ -194,19 +216,7 @@ export function TrendChart({ runs: usable }: { runs: readonly AgentEvalRunSummar
         )}
         {activeRun && <span ref={anchorRef} aria-hidden="true" style={{ ...s.anchor, left: pct(trend.columns[activeIndex]!, CHART.width), top: pct(plotBottom, CHART.height) }} />}
       </div>
-      <ul style={s.legend} aria-label={t("trend.legendLabel")}>
-        {TREND_METRICS.map((m) => (
-          <li key={m} style={s.legendItem}>
-            <svg width="34" height="12" viewBox="0 0 34 12" aria-hidden="true" focusable="false">
-              <line x1="0" x2="34" y1="6" y2="6" stroke={LOOK[m].color} strokeWidth="2" strokeDasharray={LOOK[m].dash} />
-              <g transform="translate(17 6)">
-                <MarkerShape shape={LOOK[m].shape} color={LOOK[m].color} />
-              </g>
-            </svg>
-            {t(`trend.legend.${m}`)}
-          </li>
-        ))}
-      </ul>
+      {!heading && legend}
       {activeRun && (
         <AnchoredPopover key={activeRun.id} id={tipId} role="tooltip" anchorRef={anchorRef} besideRef={stripRef} align="start" style={s.tip}>
           <span style={s.tipHead}>{t("trend.tip.head", { time: formatDateTimeShort(activeRun.started_at) })}</span>

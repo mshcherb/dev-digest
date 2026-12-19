@@ -428,3 +428,101 @@ describe("AgentEvals: trend and drop banner", () => {
     expect(screen.queryByRole("region", { name: "A metric dropped since the previous run" })).toBeNull();
   });
 });
+
+describe("AgentEvals: header, tiles and table of the mockup", () => {
+  it("M3: the back link is above the title, the model is a tag and the subtitle comes from the loaded runs", async () => {
+    server({ runs: [LATEST, PREV], usable: [LATEST, PREV] });
+    mount();
+    const h1 = await screen.findByRole("heading", { level: 1 });
+    const back = screen.getByRole("link", { name: "All agents" });
+    expect(back.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTitle("openai / gpt-4.1")).toBeInTheDocument();
+    // 2 runs, the dataset of the latest usable run, its case count.
+    expect(await screen.findByText(/^Regression harness · 2 runs on ds 3fa9c1d2 · 2 cases$/)).toBeInTheDocument();
+  });
+
+  it("M3: one run reads '1 run'; no run says so instead of inventing a dataset", async () => {
+    server({ runs: [LATEST], usable: [LATEST] });
+    const first = mount();
+    expect(await screen.findByText(/Regression harness · 1 run on ds /)).toBeInTheDocument();
+    first.unmount();
+    server({ runs: [], usable: [] });
+    mount();
+    expect(await screen.findByText("Regression harness · no runs yet")).toBeInTheDocument();
+  });
+
+  it("M3: a full list of 50 runs reads '50+ runs', because the real count is unknown", async () => {
+    const many = Array.from({ length: 50 }, (_, i) => run(`m${i}`, new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString()));
+    server({ runs: many, usable: [LATEST, PREV] });
+    mount();
+    expect(await screen.findByText(/Regression harness · 50\+ runs on ds /)).toBeInTheDocument();
+  });
+
+  it("M3: a tile with a real delta shows an arrow and a sparkline over the usable runs, oldest first", async () => {
+    server({ runs: [LATEST, PREV], usable: [LATEST, PREV] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(within(tile("Recall")).getByTestId("delta-arrow")).toHaveTextContent("↑");
+    expect(within(tile("Precision")).getByTestId("delta-arrow")).toHaveTextContent("↓");
+    expect(within(tile("Grounding pass rate")).getByTestId("delta-arrow")).toHaveTextContent("→");
+    for (const name of ["Recall", "Precision", "Grounding pass rate"]) {
+      expect(within(tile(name)).getByTestId("tile-trend")).toBeInTheDocument();
+    }
+  });
+
+  it("M3: where no honest delta exists (different datasets) the tile keeps the reason and has no arrow", async () => {
+    const other = { ...LATEST, dataset_version: "other-dataset" };
+    server({ runs: [other, PREV], usable: [other, PREV] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(tile("Recall")).toHaveTextContent("No change shown: the two runs used different dataset versions.");
+    expect(within(tile("Recall")).queryByTestId("delta-arrow")).toBeNull();
+  });
+
+  it("M3: with one usable run there is no sparkline and no arrow", async () => {
+    server({ runs: [LATEST], usable: [LATEST] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(screen.queryByTestId("tile-trend")).toBeNull();
+    expect(screen.queryByTestId("delta-arrow")).toBeNull();
+  });
+
+  it("M3: the run table has metric bars and the count of selected runs appears next to Compare", async () => {
+    server({ runs: [LATEST, PREV], usable: [LATEST, PREV] });
+    mount();
+    const table = await screen.findByRole("table", { name: "Eval runs" });
+    expect(within(table).getAllByTestId("metric-bar")).toHaveLength(6);
+    // Compact details: the version is the link to the run (one link per row).
+    expect(within(table).getAllByRole("link", { name: /^Open run v\d+ · \w+, started / })).toHaveLength(2);
+    expect(screen.queryByTestId("selected-count")).toBeNull();
+    fireEvent.click(within(table).getAllByRole("checkbox")[0]!);
+    expect(screen.getByTestId("selected-count")).toHaveTextContent("1 selected");
+    fireEvent.click(within(table).getAllByRole("checkbox")[1]!);
+    expect(screen.getByTestId("selected-count")).toHaveTextContent("2 selected");
+  });
+
+  it("M4: the trend is a card with its heading and the legend in the header", async () => {
+    server({ runs: [LATEST, PREV], usable: [LATEST, PREV] });
+    mount();
+    const title = await screen.findByRole("heading", { name: "Metric trend" });
+    expect(title.parentElement).toBe(screen.getByRole("list", { name: "Lines in the chart" }).parentElement);
+  });
+
+  it("AC-87: the banner appears on the page when the latest usable run fell 2+ points below a clean previous run of the same dataset", async () => {
+    const prev = run("p", "2026-12-16T10:00:00.000Z", withMetrics({ recall: 0.5, precision: 0.5, grounding: 0.9 }));
+    const latest = run("l", "2026-12-17T10:00:00.000Z", withMetrics({ recall: 0.5, precision: 0.48, grounding: 0.9 }));
+    server({ runs: [latest, prev], usable: [latest, prev] });
+    mount();
+    expect(await screen.findByRole("region", { name: "A metric dropped since the previous run" })).toHaveTextContent("Precision fell by 2.0 percentage points (50% to 48%)");
+  });
+
+  it("AC-87: with errors in the previous run (the state of the real data) no banner and no delta are shown", async () => {
+    const prev = run("p", "2026-12-16T10:00:00.000Z", { status: "completed_with_errors", ...withMetrics({ recall: 0.5, errors: 1 }) });
+    const latest = run("l", "2026-12-17T10:00:00.000Z", withMetrics({ recall: 0 }));
+    server({ runs: [latest, prev], usable: [latest, prev] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(screen.queryByRole("region", { name: "A metric dropped since the previous run" })).toBeNull();
+    expect(tile("Recall")).toHaveTextContent("the previous run has cases that ended in an error");
+  });
+});
