@@ -55,6 +55,13 @@ export const s = {
       fontSize: 13,
       lineHeight: "20px",
       background: kind === "add" ? "var(--code-add)" : kind === "del" ? "var(--code-del)" : "transparent",
+      // A stripe in the sign colour: the faint tint alone is hard to see in a dark theme.
+      boxShadow:
+        kind === "add"
+          ? "inset 3px 0 0 var(--code-add-text)"
+          : kind === "del"
+            ? "inset 3px 0 0 var(--code-del-text)"
+            : undefined,
       ...(expected
         ? { outlineWidth: 2, outlineStyle: "solid", outlineColor: "var(--accent)", outlineOffset: -2 }
         : null),
@@ -64,6 +71,7 @@ export const s = {
     return {
       width: 14,
       flexShrink: 0,
+      fontWeight: 700,
       textAlign: "center",
       color: kind === "add" ? "var(--code-add-text)" : kind === "del" ? "var(--code-del-text)" : "var(--text-muted)",
     };

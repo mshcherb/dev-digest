@@ -1,7 +1,7 @@
 /* hooks/agents.ts — React Query hooks for the A2 Agents tab + Agent Editor. */
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { Agent, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
@@ -31,6 +31,16 @@ export function useAgent(id: string | null | undefined) {
     queryFn: () => api.get<Agent>(`/agents/${id}`),
     enabled: !!id,
   });
+}
+
+/**
+ * The name of an agent that is already in the cache (its page or the list loaded it); never fetches.
+ * For a label that is fine to leave out, such as a dialog subtitle.
+ */
+export function useCachedAgentName(id: string | null | undefined): string | null {
+  const detail = useQuery<Agent>({ queryKey: agentKeys.detail(id), queryFn: skipToken });
+  const list = useQuery<Agent[]>({ queryKey: agentKeys.list, queryFn: skipToken });
+  return detail.data?.name ?? list.data?.find((a) => a.id === id)?.name ?? null;
 }
 
 export interface CreateAgentInput {

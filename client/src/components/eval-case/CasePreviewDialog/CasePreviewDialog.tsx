@@ -15,6 +15,7 @@ import { emptyFileIndex, ExpectationInputError, sameExpectations, shownRejection
 import { EVAL_NAME_MAX } from "../helpers";
 import { ExpectationFields } from "../ExpectationFields";
 import { FrozenDiff } from "../FrozenDiff";
+import { InputTabs } from "../InputTabs";
 import { s } from "../styles";
 
 interface Edits {
@@ -80,109 +81,124 @@ export function CasePreviewDialog({
   };
 
   const saveError = fail?.error ?? null;
-  const shown = fail && current ? shownRejection(fail.error, { expectations: fail.at }, { expectations: current.expectations }) : null;
+  const shown =
+    fail && current
+      ? shownRejection(fail.error, { expectations: fail.at }, { expectations: current.expectations })
+      : null;
   const existing = saveError ? existingCaseId(saveError) : null;
 
   return (
     <>
-    <DialogPortal>
-      <Modal
-        width={760}
-        title={t("preview.title")}
-        subtitle={data ? t("preview.agent", { name: data.agent.name }) : undefined}
-        onClose={() => guard.run(onClose)}
-        footer={
-          <div style={s.footer}>
-            {shown?.other != null && <ErrorLine error={shown.other} focusSignal={failSignal} />}
-            {existing && data && (
-              <Link href={`/agents/${data.agent.id}?tab=evals&case=${existing}`} style={s.link}>{t("preview.openExisting")}</Link>
-            )}
-            <div style={s.buttons}>
-              <Button kind="ghost" onClick={() => guard.run(onClose)}>
-                {t("common.cancel")}
-              </Button>
-              <PendingButton kind="primary" disabled={!canSave} pending={create.isPending} onClick={save}>
-                {create.isPending ? t("preview.creating") : t("preview.create")}
-              </PendingButton>
-            </div>
-          </div>
-        }
-      >
-        <div style={s.body} data-unsaved={hasUnsavedEdits || undefined}>
-          {!data && preview.isError && (
-            <div style={s.field}>
-              <ErrorLine error={preview.error} />
-              <div>
-                <Button kind="secondary" icon="RefreshCw" onClick={() => void preview.refetch()}>
-                  {t("common.retry")}
-                </Button>
-              </div>
-            </div>
-          )}
-          {!data && !preview.isError && (
-            <div role="status" style={s.muted}>
-              {t("common.loading")}
-            </div>
-          )}
-          {data && current && (
-            <>
-              {data.warnings.length > 0 && (
-                <div role="status" style={s.warning}>
-                  {data.warnings.map((w) => (
-                    <div key={w}>{t(evalMessageKey("previewWarnings", w))}</div>
-                  ))}
-                  <div>{t("preview.checkExcerpt")}</div>
-                </div>
+      <DialogPortal>
+        <Modal
+          width={1040}
+          title={t("preview.title")}
+          subtitle={data ? t("preview.agent", { name: data.agent.name }) : undefined}
+          onClose={() => guard.run(onClose)}
+          footer={
+            <div style={s.footer}>
+              {shown?.other != null && <ErrorLine error={shown.other} focusSignal={failSignal} />}
+              {existing && data && (
+                <Link href={`/agents/${data.agent.id}?tab=evals&case=${existing}`} style={s.link}>
+                  {t("preview.openExisting")}
+                </Link>
               )}
+              <div style={s.buttons}>
+                <Button kind="ghost" onClick={() => guard.run(onClose)}>
+                  {t("common.cancel")}
+                </Button>
+                <PendingButton kind="primary" disabled={!canSave} pending={create.isPending} onClick={save}>
+                  {create.isPending ? t("preview.creating") : t("preview.create")}
+                </PendingButton>
+              </div>
+            </div>
+          }
+        >
+          <div style={s.body} data-unsaved={hasUnsavedEdits || undefined}>
+            {!data && preview.isError && (
               <div style={s.field}>
-                <label htmlFor="eval-preview-name" style={s.label}>
-                  {t("preview.nameLabel")}
-                </label>
-                <input
-                  id="eval-preview-name"
-                  autoFocus
-                  style={s.input}
-                  value={current.name}
-                  maxLength={EVAL_NAME_MAX}
-                  disabled={create.isPending}
-                  onChange={(e) => setEdits({ ...current, name: e.target.value })}
-                />
+                <ErrorLine error={preview.error} />
+                <div>
+                  <Button kind="secondary" icon="RefreshCw" onClick={() => void preview.refetch()}>
+                    {t("common.retry")}
+                  </Button>
+                </div>
               </div>
-              <div style={s.chips}>
-                <span style={s.chip}>
-                  {t("preview.kindLabel")}: {t(evalMessageKey("kinds", data.kind))}
-                </span>
-                <span style={s.chip}>
-                  {t("preview.stateLabel")}: {t(`states.${data.state}`)}
-                </span>
+            )}
+            {!data && !preview.isError && (
+              <div role="status" style={s.muted}>
+                {t("common.loading")}
               </div>
-              <div style={s.note}>{data.state === "draft" ? t("preview.draftNote") : t("preview.confirmedNote")}</div>
-              <section style={s.field}>
-                <h3 style={s.heading}>{t("preview.prHeading")}</h3>
-                <div>{data.pr.title}</div>
-                {data.pr.author && <div style={s.muted}>{t("caseDialog.authorLabel", { author: data.pr.author })}</div>}
-              </section>
-              <section style={s.field}>
-                <h3 style={s.heading}>{t("preview.expectationsHeading")}</h3>
-                <ExpectationFields
-                  value={current.expectations}
-                  onChange={(next) => setEdits({ ...current, expectations: next })}
-                  error={shown?.expectation ?? null}
-                  focusSignal={failSignal}
-                  disabled={create.isPending}
-                  fixedCount
-                />
-              </section>
-              <section style={s.field}>
-                <h3 style={s.heading}>{t("preview.diffHeading")}</h3>
-                <FrozenDiff diff={data.diff} expectations={current.expectations} />
-              </section>
-            </>
-          )}
-        </div>
-      </Modal>
-    </DialogPortal>
-    {guard.dialog}
+            )}
+            {data && current && (
+              <>
+                {data.warnings.length > 0 && (
+                  <div role="status" style={s.warning}>
+                    {data.warnings.map((w) => (
+                      <div key={w}>{t(evalMessageKey("previewWarnings", w))}</div>
+                    ))}
+                    <div>{t("preview.checkExcerpt")}</div>
+                  </div>
+                )}
+                <div style={s.columns}>
+                  <div style={s.column}>
+                    <div style={s.field}>
+                      <label htmlFor="eval-preview-name" style={s.label}>
+                        {t("preview.nameLabel")}
+                      </label>
+                      <input
+                        id="eval-preview-name"
+                        autoFocus
+                        style={s.input}
+                        value={current.name}
+                        maxLength={EVAL_NAME_MAX}
+                        disabled={create.isPending}
+                        onChange={(e) => setEdits({ ...current, name: e.target.value })}
+                      />
+                    </div>
+                    <div style={s.chips}>
+                      <span style={s.chip}>
+                        {t("preview.kindLabel")}: {t(evalMessageKey("kinds", data.kind))}
+                      </span>
+                      <span style={s.chip}>
+                        {t("preview.stateLabel")}: {t(`states.${data.state}`)}
+                      </span>
+                    </div>
+                    <div style={s.note}>
+                      {data.state === "draft" ? t("preview.draftNote") : t("preview.confirmedNote")}
+                    </div>
+                    <InputTabs
+                      diff={<FrozenDiff diff={data.diff} expectations={current.expectations} />}
+                      meta={
+                        <div style={s.field}>
+                          <div>{data.pr.title}</div>
+                          {data.pr.author && (
+                            <div style={s.muted}>{t("caseDialog.authorLabel", { author: data.pr.author })}</div>
+                          )}
+                        </div>
+                      }
+                    />
+                  </div>
+                  <div style={s.column}>
+                    <section style={s.field}>
+                      <h3 style={s.heading}>{t("preview.expectationsHeading")}</h3>
+                      <ExpectationFields
+                        value={current.expectations}
+                        onChange={(next) => setEdits({ ...current, expectations: next })}
+                        error={shown?.expectation ?? null}
+                        focusSignal={failSignal}
+                        disabled={create.isPending}
+                        fixedCount
+                      />
+                    </section>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </Modal>
+      </DialogPortal>
+      {guard.dialog}
     </>
   );
 }

@@ -5,6 +5,20 @@ export const s = {
   error: { fontSize: 13, color: "var(--crit)", lineHeight: 1.45 } satisfies CSSProperties,
   muted: { fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.45 } satisfies CSSProperties,
   body: { padding: "18px 24px", display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
+  /* Two columns of a case dialog; one column when the body is narrower than two 320 px columns. */
+  columns: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 24, alignItems: "start" } satisfies CSSProperties,
+  column: { display: "flex", flexDirection: "column", gap: 16, minWidth: 0 } satisfies CSSProperties,
+  strip: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    padding: "10px 12px",
+    borderRadius: 7,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border)",
+    background: "var(--bg-surface)",
+  } satisfies CSSProperties,
   footer: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
   buttons: { display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center" } satisfies CSSProperties,
   input: {

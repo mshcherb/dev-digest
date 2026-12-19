@@ -26,7 +26,7 @@
   },
   "preview": {
     "title": "New eval case",
-    "agent": "Agent: {name}",
+    "agent": "{name} · simulate a PR and assert the expected output",
     "nameLabel": "Name",
     "kindLabel": "Kind",
     "stateLabel": "State",
@@ -58,6 +58,8 @@
     "loadFailed": "The eval case could not be loaded.",
     "gone": "This case no longer exists.",
     "titleShort": "Eval case",
+    "subtitle": "{name} · simulate a PR and assert the expected output",
+    "subtitleNoAgent": "Simulate a PR and assert the expected output",
     "nameLabel": "Name",
     "prHeading": "Pull request",
     "prNone": "No PR title",
@@ -480,6 +482,11 @@
     "subtitleEmpty": "Regression harness · no runs yet",
     "runCount": "{count, plural, one {# run} other {# runs}}",
     "runCountCapped": "{count}+ runs"
+  },
+  "inputTabs": {
+    "heading": "Input",
+    "diff": "Diff",
+    "meta": "PR meta"
   },
   "caseForm": {
     "newTitle": "New eval case",
