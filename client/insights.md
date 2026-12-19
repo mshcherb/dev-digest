@@ -143,6 +143,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the replayed effect returns focus to the opener and then focuses the dialog instead of the `autoFocus` button. `renderWithProviders` does not reproduce it.
 **Do instead:** open confirm dialogs through `DialogPortal`, which restores the first focus on a replay; test with `<StrictMode>` as the outermost wrapper (`eval-case/dialog.test.tsx`).
 
+### 2026-12-19 — `Sparkline` with one point draws NaN
+**Where:** `client/src/vendor/ui/charts/Sparkline.tsx:4` (`Sparkline`), `client/src/lib/eval-delta.ts` (`metricSeries`)
+**Symptom:** a tile or card with a single finished run rendered a broken SVG path.
+**Cause:** the x step divides by `points.length - 1`.
+**Do instead:** pass at least two points; `metricSeries` returns `[]` for fewer, and callers render no sparkline then.
+
+### 2026-12-19 — a wide `Modal` overflowed narrow viewports until its grid track got `minmax(0, 1fr)`
+**Where:** `client/src/vendor/ui/kit/Modal.tsx:24` (`Modal`)
+**Symptom:** a 1040 px two-column dialog stayed 1040 px at 640 px; the one-column media fallback never applied.
+**Cause:** the `display: grid; placeItems: center` wrapper had an auto track, which grows to the content's width.
+**Do instead:** keep `gridTemplateColumns: "minmax(0, 1fr)"` on the wrapper and give wide dialogs `maxWidth: 100%`.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
