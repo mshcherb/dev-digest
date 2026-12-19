@@ -20,6 +20,17 @@ export const s = {
   removed: { background: "var(--crit-soft, rgba(248,81,73,0.15))" } satisfies CSSProperties,
   sign: { width: 14, flex: "none", textAlign: "center", fontWeight: 600 } satisfies CSSProperties,
   text: { flex: 1, whiteSpace: "pre-wrap", wordBreak: "break-word", color: "var(--text-primary)" } satisfies CSSProperties,
+  foldRow: { padding: "2px 10px", background: "var(--bg-elevated)", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
+  foldButton: {
+    background: "none",
+    border: "none",
+    padding: "2px 0",
+    cursor: "pointer",
+    font: "inherit",
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    textDecoration: "underline",
+  } satisfies CSSProperties,
   note: { fontSize: 13, color: "var(--text-secondary)", margin: 0 } satisfies CSSProperties,
   srOnly: {
     position: "absolute",

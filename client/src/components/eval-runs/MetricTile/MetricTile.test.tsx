@@ -44,4 +44,12 @@ describe("MetricTile", () => {
     rerender(<MetricTile label="Recall" value="80%" trend={{ data: [0.8], color: "var(--ok)" }} />);
     expect(screen.queryByTestId("tile-trend")).toBeNull();
   });
+
+  it("M5: shows the earlier value before the large one, and a rise can be painted bad", () => {
+    render(<MetricTile label="Cost" from="$0.200" value="$0.500" delta="+$0.300" deltaDirection="up" deltaTone="bad" />);
+    expect(screen.getByRole("group", { name: "Cost" })).toHaveTextContent("$0.200 →$0.500");
+    const line = screen.getByText(/\+\$0\.300/);
+    expect(line).toHaveTextContent("↑ +$0.300");
+    expect(line.style.color).toBe("var(--crit)");
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import React from "react";
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import { PromptDiff } from "./PromptDiff";
 
@@ -44,5 +44,35 @@ describe("PromptDiff", () => {
   it("AC-94: the scrolling list is positioned, so the hidden line names cannot stretch the page", () => {
     renderWithProviders(<PromptDiff lines={[{ kind: "added", text: "new rule" }]} />);
     expect(screen.getByRole("list")).toHaveStyle({ position: "relative", overflow: "auto" });
+  });
+
+  const longDiff = () => [
+    ...Array.from({ length: 12 }, (_, i) => ({ kind: "same" as const, text: `top ${i}` })),
+    { kind: "added" as const, text: "new rule" },
+    ...Array.from({ length: 2 }, (_, i) => ({ kind: "same" as const, text: `tail ${i}` })),
+  ];
+
+  it("M6: a long unchanged run is folded behind a button with the count; it expands and folds again in place", () => {
+    renderWithProviders(<PromptDiff lines={longDiff()} />);
+    // 12 unchanged lines before the change: 3 stay as context, 9 are folded.
+    expect(screen.queryByText("top 0")).toBeNull();
+    expect(screen.getByText("top 9")).toBeInTheDocument();
+    const btn = screen.getByRole("button", { name: "Show 9 unchanged lines" });
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+    btn.focus();
+    fireEvent.click(btn);
+    expect(screen.getByText("top 0")).toBeInTheDocument();
+    const same = screen.getByRole("button", { name: "Hide 9 unchanged lines" });
+    expect(same).toBe(btn);
+    expect(same).toHaveAttribute("aria-expanded", "true");
+    expect(document.activeElement).toBe(btn);
+    fireEvent.click(same);
+    expect(screen.queryByText("top 0")).toBeNull();
+  });
+
+  it("M6: changed lines are never folded", () => {
+    renderWithProviders(<PromptDiff lines={longDiff()} />);
+    expect(screen.getByText("new rule")).toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 });

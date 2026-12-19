@@ -30,5 +30,10 @@ export const s = {
   /* The look of a disabled `Button` (opacity .6, not-allowed), for a button that stays focusable. */
   promoteOff: { opacity: 0.6, cursor: "not-allowed" } satisfies CSSProperties,
   done: { padding: "8px 12px", fontSize: 13, color: "var(--text-primary)", border: "1px solid var(--ok, var(--border-strong))", borderRadius: 8, background: "var(--bg-surface)" } satisfies CSSProperties,
-  footer: { display: "flex", justifyContent: "flex-end" } satisfies CSSProperties,
+  tiles: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10 } satisfies CSSProperties,
+  headingRow: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } satisfies CSSProperties,
+  legend: { display: "flex", gap: 12, fontSize: 12, fontWeight: 600 } satisfies CSSProperties,
+  legendItem: { display: "inline-flex", gap: 4 } satisfies CSSProperties,
+  footer: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" } satisfies CSSProperties,
+  footerNote: { flex: 1, minWidth: 200, display: "flex", flexDirection: "column", gap: 4 } satisfies CSSProperties,
 };

@@ -4,7 +4,7 @@ export { EvalState } from "./EvalState";
 export type { EvalStateProps } from "./EvalState";
 export { MetricBar } from "./MetricBar";
 export { MetricTile } from "./MetricTile";
-export type { DeltaDirection, MetricTileProps } from "./MetricTile";
+export type { DeltaDirection, DeltaTone, MetricTileProps } from "./MetricTile";
 export { NewerFullNote } from "./NewerFullNote";
 export { RunMetricTiles } from "./RunMetricTiles";
 export type { RunMetricTilesProps } from "./RunMetricTiles";

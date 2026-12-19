@@ -10,9 +10,10 @@ import { useTranslations } from "next-intl";
 import { Button, Modal } from "@devdigest/ui";
 import type { Agent, AgentEvalComparison, AgentEvalDelta, AgentEvalPromote, AgentEvalRunSummary } from "@devdigest/shared";
 import { DialogPortal } from "@/components/eval-case";
-import { EvalState, RunStatus } from "@/components/eval-runs";
+import { EvalState, MetricTile, RunStatus } from "@/components/eval-runs";
 import { useEvalComparison } from "@/lib/hooks/evals";
 import { formatDateTime } from "@/lib/format";
+import { metricColor, metricTone } from "@/lib/metric-tone";
 import {
   evalErrorKey,
   evalErrorValues,
@@ -25,6 +26,8 @@ import {
   formatVersionLabel,
   NOT_AVAILABLE,
 } from "@/lib/eval-format";
+import { compareDatasetLabel, compareTile } from "../helpers";
+import type { TileMetric } from "../helpers";
 import { PromoteConfirm } from "../PromoteConfirm";
 import { PromptDiff } from "../PromptDiff";
 import { s } from "./styles";
@@ -40,19 +43,7 @@ type Side = "old" | "new";
 /** Why Promote is off although the answer may say yes: the answer is being re-read, or the re-read failed. */
 type Unsure = "checking" | "check_failed" | null;
 
-/* Promote of one run. Unavailable stays in the tab order (`aria-disabled`, not `disabled`), looks like
-   a disabled button, and its reason is text next to it, tied to the button by `aria-describedby`. A
-   cached answer is not offered while the comparison is being read again (`unsure`). The "Saved as
-   version N" line sits here, where the user clicked, in a status region that exists before the text. */
-function PromoteAction({
-  which,
-  run,
-  promote,
-  unsure,
-  done,
-  onOpen,
-  t,
-}: {
+interface PromoteProps {
   which: Side;
   run: AgentEvalRunSummary;
   promote: AgentEvalPromote;
@@ -60,40 +51,91 @@ function PromoteAction({
   done: string | null;
   onOpen: () => void;
   t: T;
-}) {
+}
+
+/* Promote of one run. Unavailable stays in the tab order (`aria-disabled`, not `disabled`), looks like
+   a disabled button, and its reason is text next to it, tied to the button by `aria-describedby`. A
+   cached answer is not offered while the comparison is being read again (`unsure`). The "Saved as
+   version N" line sits here, where the user clicked, in a status region that exists before the text. */
+function usePromoteView({ which, run, promote, unsure, done, onOpen, t }: PromoteProps, primary: boolean) {
   const reasonId = React.useId();
   const version = `v${run.agent_version}`;
   const available = promote.available && unsure == null;
   const why = unsure ?? (!promote.available ? promote.reason : null);
   const reason = why ? t(`promote.unavailable.${why}`) : null;
+  const status = (
+    <div role="status" style={done ? s.done : undefined}>
+      {done}
+    </div>
+  );
+  const button = (
+    <Button
+      kind={primary ? "primary" : "secondary"}
+      data-role={`promote-${which}`}
+      style={available ? undefined : s.promoteOff}
+      aria-label={t("promote.buttonLabel", { version, which: t(`promote.which.${which}`) })}
+      aria-disabled={!available || undefined}
+      aria-describedby={reason ? reasonId : undefined}
+      onClick={() => {
+        if (available) onOpen();
+      }}
+    >
+      {t("promote.button", { version })}
+    </Button>
+  );
+  const reasonText = reason ? (
+    <span id={reasonId} style={s.reason}>
+      {reason}
+    </span>
+  ) : null;
+  return { status, button, reasonText };
+}
+
+/** The secondary Promote of the old run, inside its totals block. */
+function PromoteAction(props: PromoteProps) {
+  const { status, button, reasonText } = usePromoteView(props, false);
   return (
     <div style={s.promote}>
-      <div role="status" style={done ? s.done : undefined}>
-        {done}
+      {status}
+      {button}
+      {reasonText}
+    </div>
+  );
+}
+
+/** Footer parts with a promote: the note, Close, then the primary button (a hook, so it is its own component). */
+function FooterWithPromote({ onClose, promote, t }: { onClose: () => void; promote: PromoteProps; t: T }) {
+  const { status, button, reasonText } = usePromoteView(promote, true);
+  return (
+    <>
+      <div style={s.footerNote}>
+        {status}
+        {reasonText}
       </div>
-      <Button
-        kind="secondary"
-        data-role={`promote-${which}`}
-        style={available ? undefined : s.promoteOff}
-        aria-label={t("promote.buttonLabel", { version, which: t(`promote.which.${which}`) })}
-        aria-disabled={!available || undefined}
-        aria-describedby={reason ? reasonId : undefined}
-        onClick={() => {
-          if (available) onOpen();
-        }}
-      >
-        {t("promote.button", { version })}
+      <Button kind="ghost" onClick={onClose}>
+        {t("common.close")}
       </Button>
-      {reason && (
-        <span id={reasonId} style={s.reason}>
-          {reason}
-        </span>
+      {button}
+    </>
+  );
+}
+
+/** Footer: the saved/unavailable note on the left; Close and the primary Promote of the new run on the right. */
+function CompareFooter({ onClose, promote, t }: { onClose: () => void; promote: PromoteProps | null; t: T }) {
+  return (
+    <div style={s.footer}>
+      {promote ? (
+        <FooterWithPromote onClose={onClose} promote={promote} t={t} />
+      ) : (
+        <Button kind="ghost" onClick={onClose}>
+          {t("common.close")}
+        </Button>
       )}
     </div>
   );
 }
 
-function RunTotals({ label, run, t, action }: { label: string; run: AgentEvalRunSummary; t: T; action: React.ReactNode }) {
+function RunTotals({ label, run, t, action }: { label: string; run: AgentEvalRunSummary; t: T; action: React.ReactNode | null }) {
   const m = run.metrics;
   const col = (key: string) => t(`runs.columns.${key}`);
   return (
@@ -119,6 +161,52 @@ function RunTotals({ label, run, t, action }: { label: string; run: AgentEvalRun
       </dl>
       {action}
     </section>
+  );
+}
+
+const TILES: readonly { metric: TileMetric; key: "recall" | "precision" | "grounding" | "cost_usd"; col: string }[] = [
+  { metric: "recall", key: "recall", col: "recall" },
+  { metric: "precision", key: "precision", col: "precision" },
+  { metric: "grounding", key: "grounding", col: "grounding" },
+  { metric: "cost", key: "cost_usd", col: "cost" },
+];
+
+/* Four tiles on the shared cases: old → new (new is large) and the signed change. The words stay the main
+   cue; the arrow and the colour are the second (AC-94). A cost rise is red. An n/a change says why. */
+function Tiles({ cmp, t }: { cmp: AgentEvalComparison; t: T }) {
+  return (
+    <div style={s.tiles} role="group" aria-label={t("compare.tilesHeading")}>
+      {TILES.map(({ metric, key, col }) => {
+        const v = compareTile(metric, cmp.shared[key]);
+        const ratio = cmp.shared[key].new;
+        return (
+          <MetricTile
+            key={metric}
+            label={t(`runs.columns.${col}`)}
+            from={v.from}
+            value={v.value}
+            valueColor={metric === "cost" ? undefined : metricColor(metricTone(ratio))}
+            delta={v.delta}
+            deltaDirection={v.direction ?? undefined}
+            deltaTone={v.tone ?? undefined}
+            note={v.reason ? t(evalMessageKey("deltaReasons", v.reason)) : undefined}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function PromptLegend({ cmp, t }: { cmp: AgentEvalComparison; t: T }) {
+  return (
+    <span style={s.legend}>
+      <span style={{ ...s.legendItem, color: "var(--crit)" }}>
+        <span aria-hidden="true">−</span> {t("compare.legendOld", { version: `v${cmp.old.agent_version}` })}
+      </span>
+      <span style={{ ...s.legendItem, color: "var(--ok)" }}>
+        <span aria-hidden="true">+</span> {t("compare.legendNew", { version: `v${cmp.new.agent_version}` })}
+      </span>
+    </span>
   );
 }
 
@@ -198,43 +286,12 @@ function ConfigChanges({ cmp, t }: { cmp: AgentEvalComparison; t: T }) {
   );
 }
 
-function Body({
-  cmp,
-  t,
-  promoted,
-  unsure,
-  refetching,
-  onPromote,
-}: {
-  cmp: AgentEvalComparison;
-  t: T;
-  promoted: { which: Side; agent: Agent } | null;
-  unsure: Unsure;
-  refetching: boolean;
-  onPromote: (which: Side) => void;
-}) {
+function Body({ cmp, t, oldAction }: { cmp: AgentEvalComparison; t: T; oldAction: React.ReactNode }) {
   const noShared = cmp.shared_cases === 0 || cmp.warnings.includes("no_shared_cases");
   // With no shared case the empty state says why; the same text is not repeated in the list.
   const warnings = noShared ? cmp.warnings.filter((w) => w !== "no_shared_cases") : cmp.warnings;
   const old = cmp.old;
   const neu = cmp.new;
-  // The run just promoted is the agent's current one while the comparison is read again; once that read
-  // is in, its answer rules (the agent may have been edited since).
-  const promoteOf = (which: Side): AgentEvalPromote =>
-    promoted?.which === which && refetching
-      ? { available: false, reason: "already_current", agent_version: promoted.agent.version, skills_not_restored: [] }
-      : cmp.promote[which];
-  const action = (which: Side, run: AgentEvalRunSummary) => (
-    <PromoteAction
-      which={which}
-      run={run}
-      promote={promoteOf(which)}
-      unsure={unsure}
-      done={promoted?.which === which ? t("promote.done", { version: promoted.agent.version, agent: promoted.agent.name }) : null}
-      onOpen={() => onPromote(which)}
-      t={t}
-    />
-  );
   return (
     <div style={s.body}>
       {warnings.length > 0 && (
@@ -247,6 +304,18 @@ function Body({
           ))}
         </ul>
       )}
+      <Tiles cmp={cmp} t={t} />
+      <section style={s.section} aria-label={t("compare.configHeading")}>
+        <h3 style={s.heading}>{t("compare.configHeading")}</h3>
+        <ConfigChanges cmp={cmp} t={t} />
+      </section>
+      <section style={s.section} aria-label={t("compare.promptHeading")}>
+        <div style={s.headingRow}>
+          <h3 style={s.heading}>{t("compare.promptDiffHeading")}</h3>
+          <PromptLegend cmp={cmp} t={t} />
+        </div>
+        <PromptDiff lines={cmp.prompt_diff} />
+      </section>
       <section style={s.section} aria-label={t("compare.sharedHeading")}>
         <h3 style={s.heading}>{t("compare.sharedHeading")}</h3>
         {noShared ? (
@@ -263,17 +332,10 @@ function Body({
       <section style={s.section} aria-label={t("compare.totalsHeading")}>
         <h3 style={s.heading}>{t("compare.totalsHeading")}</h3>
         <div style={s.totals}>
-          <RunTotals label={t("compare.oldRun")} run={old} t={t} action={action("old", old)} />
-          <RunTotals label={t("compare.newRun")} run={neu} t={t} action={action("new", neu)} />
+          <RunTotals label={t("compare.oldRun")} run={old} t={t} action={oldAction} />
+          {/* The primary Promote of the new run sits in the footer. */}
+          <RunTotals label={t("compare.newRun")} run={neu} t={t} action={null} />
         </div>
-      </section>
-      <section style={s.section} aria-label={t("compare.configHeading")}>
-        <h3 style={s.heading}>{t("compare.configHeading")}</h3>
-        <ConfigChanges cmp={cmp} t={t} />
-      </section>
-      <section style={s.section} aria-label={t("compare.promptHeading")}>
-        <h3 style={s.heading}>{t("compare.promptHeading")}</h3>
-        <PromptDiff lines={cmp.prompt_diff} />
       </section>
     </div>
   );
@@ -288,25 +350,42 @@ export function CompareDialog({ oldId, newId, onClose }: CompareDialogProps) {
   const [promoting, setPromoting] = React.useState<Side | null>(null);
   const [promoted, setPromoted] = React.useState<{ which: Side; agent: Agent } | null>(null);
   const subtitle = cmp
-    ? `${formatVersionLabel(cmp.old.agent_version, cmp.old.fingerprint)} → ${formatVersionLabel(cmp.new.agent_version, cmp.new.fingerprint)}`
+    ? t("compare.subtitle", { dataset: compareDatasetLabel(cmp.old.dataset_version, cmp.new.dataset_version), shared: cmp.shared_cases })
     : undefined;
+  // The run just promoted is the agent's current one while the comparison is read again; once that read
+  // is in, its answer rules (the agent may have been edited since).
+  const promoteProps = (which: Side): PromoteProps | null =>
+    cmp
+      ? {
+          which,
+          run: cmp[which],
+          promote:
+            promoted?.which === which && q.isFetching
+              ? { available: false, reason: "already_current", agent_version: promoted.agent.version, skills_not_restored: [] }
+              : cmp.promote[which],
+          unsure,
+          done: promoted?.which === which ? t("promote.done", { version: promoted.agent.version, agent: promoted.agent.name }) : null,
+          onOpen: () => setPromoting(which),
+          t,
+        }
+      : null;
+  const oldProps = promoteProps("old");
   return (
     <DialogPortal>
       <Modal
-        width={860}
-        title={t("compare.title")}
+        width={900}
+        title={
+          <>
+            {t("compare.title")}
+            {cmp && <span aria-hidden="true"> · v{cmp.old.agent_version} → v{cmp.new.agent_version}</span>}
+          </>
+        }
         subtitle={subtitle}
         onClose={onClose}
-        footer={
-          <div style={s.footer}>
-            <Button kind="ghost" onClick={onClose}>
-              {t("common.close")}
-            </Button>
-          </div>
-        }
+        footer={<CompareFooter onClose={onClose} promote={promoteProps("new")} t={t} />}
       >
         {cmp ? (
-          <Body cmp={cmp} t={t} promoted={promoted} unsure={unsure} refetching={q.isFetching} onPromote={setPromoting} />
+          <Body cmp={cmp} t={t} oldAction={oldProps && <PromoteAction {...oldProps} />} />
         ) : (
           <div style={s.body}>
             {q.isError ? (

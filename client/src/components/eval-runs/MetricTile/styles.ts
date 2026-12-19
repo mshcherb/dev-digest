@@ -14,6 +14,8 @@ export const s = {
     background: "var(--bg-elevated)",
   } satisfies CSSProperties,
   valueRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 } satisfies CSSProperties,
+  valueGroup: { display: "flex", alignItems: "baseline", gap: 6, minWidth: 0, flexWrap: "wrap" } satisfies CSSProperties,
+  from: { fontSize: 13, color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" } satisfies CSSProperties,
   trend: { flex: "none" } satisfies CSSProperties,
   label: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   value: { fontSize: 22, fontWeight: 700, color: "var(--text-primary)", fontVariantNumeric: "tabular-nums" } satisfies CSSProperties,

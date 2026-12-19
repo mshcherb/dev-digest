@@ -264,4 +264,57 @@ describe("CompareDialog", () => {
     open(comparison({ shared_cases: 1 }));
     expect(await screen.findByText("Compared on 1 shared case (old 3, new 2)")).toBeInTheDocument();
   });
+
+  const tile = (name: string) => within(screen.getByRole("group", { name }));
+
+  it("M5: four tiles show old → new, the signed change with an arrow, and a cost rise is red", async () => {
+    // Recall +10 pts (green), grounding −20 pts (red), cost +$0.300 is a rise, so red as well.
+    open(comparison());
+    await screen.findByRole("table", { name: "On shared cases" });
+    expect(tile("Recall").getByText("90%")).toBeInTheDocument();
+    expect(tile("Recall").getByText("80% →")).toBeInTheDocument();
+    expect(tile("Recall").getByText(/\+10 pts/).style.color).toBe("var(--ok)");
+    expect(tile("Grounding pass rate").getByText(/−20 pts/).style.color).toBe("var(--crit)");
+    expect(tile("Cost").getByText(/\+\$0\.300/)).toHaveTextContent("↑");
+    expect(tile("Cost").getByText(/\+\$0\.300/).style.color).toBe("var(--crit)");
+  });
+
+  it("M5: an n/a change keeps n/a and its reason in the tile, and an unknown cost stays a lower bound", async () => {
+    open(comparison({ shared: { ...comparison().shared, precision: d(null, 0.8, null, "metric_null"), cost_usd: d(0.2, 0.5, null, "cost_unknown") } }));
+    await screen.findByRole("table", { name: "On shared cases" });
+    const p = tile("Precision");
+    expect(p.getByText("n/a")).toBeInTheDocument();
+    expect(p.getByText("A metric is n/a in at least one of the runs.")).toBeInTheDocument();
+    expect(p.queryByText(/pts/)).toBeNull();
+    const c = tile("Cost");
+    expect(c.getByText("≥ $0.500")).toBeInTheDocument();
+    expect(c.getByText("The cost of a shared case is unknown, so the totals are lower bounds.")).toBeInTheDocument();
+    expect(c.queryByTestId("delta-arrow")).toBeNull();
+  });
+
+  it("M5: the heading names both versions and the subtitle the dataset and shared cases", async () => {
+    open(comparison());
+    await screen.findByRole("table", { name: "On shared cases" });
+    expect(screen.getByRole("dialog", { name: "Compare runs" })).toHaveTextContent("Compare runs · v6 → v7");
+    expect(screen.getByText(/^Old prompt vs new — metric deltas and prompt diff on ds [0-9a-z]+ · 2 shared cases$/)).toBeInTheDocument();
+  });
+
+  it("M6: the diff has a legend naming both versions", async () => {
+    open(comparison());
+    await screen.findByRole("table", { name: "On shared cases" });
+    expect(screen.getByText("System prompt diff")).toBeInTheDocument();
+    expect(screen.getByText(/v6 \(old\)/)).toBeInTheDocument();
+    expect(screen.getByText(/v7 \(new\)/)).toBeInTheDocument();
+  });
+
+  it("M5: the footer holds Close and the primary Promote of the new run; the old run's Promote stays in its block", async () => {
+    open(comparison({ promote: { old: { available: true, reason: null, agent_version: 7, skills_not_restored: [] }, new: { available: true, reason: null, agent_version: 7, skills_not_restored: [] } } }));
+    await screen.findByRole("table", { name: "On shared cases" });
+    const newBtn = await screen.findByRole("button", { name: "Promote v7, new run" });
+    await waitFor(() => expect(newBtn).not.toHaveAttribute("aria-disabled"));
+    expect(newBtn.closest("section")).toBeNull();
+    const oldBtn = screen.getByRole("button", { name: "Promote v6, old run" });
+    expect(oldBtn.closest("section")).toHaveAttribute("aria-label", "Old run");
+    expect(within(screen.getByRole("region", { name: "New run" })).queryByRole("button")).toBeNull();
+  });
 });
