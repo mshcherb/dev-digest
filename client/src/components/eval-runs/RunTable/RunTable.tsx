@@ -16,6 +16,7 @@ import {
   formatVersionLabel,
   NOT_AVAILABLE,
 } from "@/lib/eval-format";
+import { MetricBar } from "../MetricBar";
 import { RunStatus } from "../RunStatus";
 import { s } from "./styles";
 
@@ -30,10 +31,13 @@ export interface RunTableProps {
   runs: readonly AgentEvalRunSummary[];
   showAgent?: boolean;
   selection?: RunSelection;
+  /** Metrics as coloured bars with the percentage. Off by default: the Evals tab has no room for them. */
+  metricBars?: boolean;
 }
 
-export function RunTable({ runs, showAgent = false, selection }: RunTableProps) {
+export function RunTable({ runs, showAgent = false, selection, metricBars = false }: RunTableProps) {
   const t = useTranslations("eval");
+  const metric = (ratio: number | null | undefined) => (metricBars ? <MetricBar ratio={ratio} /> : formatMetric(ratio));
   const col = (key: string) => t(`runs.columns.${key}`);
   return (
     <div style={s.scroll} tabIndex={0} role="region" aria-label={t("runs.caption")}>
@@ -118,9 +122,9 @@ export function RunTable({ runs, showAgent = false, selection }: RunTableProps) 
                     {model}
                   </div>
                 </td>
-                <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.recall)}</td>
-                <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.precision)}</td>
-                <td style={{ ...s.td, ...s.num }}>{formatMetric(m?.grounding)}</td>
+                <td style={{ ...s.td, ...s.num }}>{metric(m?.recall)}</td>
+                <td style={{ ...s.td, ...s.num }}>{metric(m?.precision)}</td>
+                <td style={{ ...s.td, ...s.num }}>{metric(m?.grounding)}</td>
                 <td style={{ ...s.td, ...s.num }}>
                   {m && run.status !== "failed" ? t("runs.passedValue", { passed: m.passed, total: m.total }) : NOT_AVAILABLE}
                 </td>

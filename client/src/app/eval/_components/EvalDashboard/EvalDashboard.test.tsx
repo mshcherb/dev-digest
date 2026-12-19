@@ -52,6 +52,17 @@ describe("EvalDashboard", () => {
     expect(within(rows[0]!).getByText("75%")).toBeInTheDocument();
   });
 
+  it("AC-94: the run table shows recall, precision and grounding as bars with the percentage, and n/a with no bar", async () => {
+    const NA = runSummary({ id: "r9", metrics: { ...METRICS, recall: null } });
+    show(board([DONE, NA]));
+    renderWithProviders(<EvalDashboard />);
+    const table = await screen.findByRole("table", { name: "Eval runs" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(within(rows[0]!).getAllByTestId("metric-bar")).toHaveLength(3);
+    expect(within(rows[1]!).getAllByTestId("metric-bar")).toHaveLength(2);
+    expect(within(rows[1]!).getByText("n/a")).toBeInTheDocument();
+  });
+
   it("AC-71: a run of a deleted agent is marked and a live agent is not", async () => {
     show(board([DONE, GONE]));
     renderWithProviders(<EvalDashboard />);
@@ -172,6 +183,45 @@ describe("EvalDashboard: agents", () => {
     expect(screen.getByRole("heading", { name: "Agents" })).toBeInTheDocument();
   });
 
+  it("AC-72: the whole card is one link, with no other interactive element inside, and its chevron is decorative", async () => {
+    show({ agents: [entry()], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    const link = await screen.findByRole("link", { name: /Security Reviewer/ });
+    expect(link.tagName).toBe("A");
+    expect(link.querySelectorAll("a, button, input, select, textarea, [tabindex]")).toHaveLength(0);
+    const chevron = within(link).getByText("›");
+    expect(chevron).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("AC-94: the big figures are coloured by threshold and keep their percentage as text", async () => {
+    show({ agents: [entry()], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    const link = await screen.findByRole("link", { name: /Security Reviewer/ });
+    const value = (text: string) => within(link).getByText(text);
+    expect(value("80%").style.color).toBe("var(--ok)");
+    expect(value("75%").style.color).toBe("var(--warn)");
+    expect(value("50%").style.color).toBe("var(--crit)");
+  });
+
+  it("AC-94: an n/a figure is text in the muted colour, not a red zero", async () => {
+    show({ agents: [entry({ latest: runSummary({ metrics: { ...METRICS, recall: null } }) })], runs: [] });
+    renderWithProviders(<EvalDashboard />);
+    const link = await screen.findByRole("link", { name: /Security Reviewer/ });
+    expect(within(link).getByText("n/a").style.color).toBe("var(--text-muted)");
+  });
+
+  it("AC-72: a recall trend line shows when the agent has two finished runs in the dashboard, and not otherwise", async () => {
+    const older = runSummary({ id: "o", started_at: "2026-12-10T10:00:00Z", metrics: { ...METRICS, recall: 0.5 } });
+    const newer = runSummary({ id: "n", started_at: "2026-12-12T10:00:00Z", metrics: { ...METRICS, recall: 0.9 } });
+    show({ agents: [entry(), entry({ id: "ag3", name: "Lonely Agent" })], runs: [older, newer] });
+    renderWithProviders(<EvalDashboard />);
+    const first = await screen.findByRole("link", { name: /Security Reviewer/ });
+    const trend = within(first).getByTestId("recall-trend");
+    expect(trend).toHaveAttribute("aria-hidden", "true");
+    expect(trend.querySelector("svg")).not.toBeNull();
+    expect(within(agentLink("Lonely Agent")).queryByTestId("recall-trend")).toBeNull();
+  });
+
   it("AC-72: an agent that never ran says 'never run', with no figures and no 0%", async () => {
     show({ agents: [entry({ latest: null })], runs: [] });
     renderWithProviders(<EvalDashboard />);
@@ -215,8 +265,8 @@ describe("EvalDashboard: agents", () => {
     show({ agents: [entry({ name: "N".repeat(150), model: "m".repeat(150) })], runs: [] });
     renderWithProviders(<EvalDashboard />);
     const link = await screen.findByRole("link", { name: /N{150}/ });
-    expect(link.firstElementChild!.children[0]).toHaveStyle({ overflowWrap: "anywhere" });
-    expect(link.firstElementChild!.children[1]).toHaveStyle({ overflowWrap: "anywhere" });
+    expect(link.firstElementChild!.firstElementChild!.children[0]).toHaveStyle({ overflowWrap: "anywhere" });
+    expect(link.firstElementChild!.firstElementChild!.children[1]).toHaveStyle({ overflowWrap: "anywhere" });
     expect(link).toHaveStyle({ minWidth: "0" });
   });
 

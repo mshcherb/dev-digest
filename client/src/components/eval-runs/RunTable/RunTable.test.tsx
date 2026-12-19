@@ -197,4 +197,10 @@ describe("RunTable", () => {
     expect(ok).not.toHaveAttribute("title");
     expect((ok as HTMLElement).style.opacity).toBe("");
   });
+
+  it("AC-94: without `metricBars` (the Evals tab) the metrics stay plain text, so the table keeps its width", () => {
+    renderWithProviders(<RunTable runs={[runSummary()]} />);
+    expect(screen.queryAllByTestId("metric-bar")).toHaveLength(0);
+    expect(within(rowOf("run1")).getByText("75%")).toBeInTheDocument();
+  });
 });

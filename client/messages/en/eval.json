@@ -320,7 +320,13 @@
     "agentsHeading": "Agents",
     "agentsEmpty": "No agents yet.",
     "agentsEmptyNext": "Create an agent on the Agents page, then run its evals.",
-    "lastRun": "Last run {version} · {time}",
+    "lastRunLabel": "Last run",
+    "passedShort": "Passed {passed}/{total}",
+    "short": {
+      "recall": "Recall",
+      "precision": "Prec",
+      "grounding": "Cite"
+    },
     "newerFull": "Newer full run:"
   },
   "page": {

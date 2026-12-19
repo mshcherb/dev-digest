@@ -37,7 +37,7 @@ export function EvalDashboard() {
           {agents.length === 0 ? (
             <EvalState kind="empty" message={t("dashboard.agentsEmpty")} next={t("dashboard.agentsEmptyNext")} />
           ) : (
-            <AgentList agents={agents} />
+            <AgentList agents={agents} runs={runs} />
           )}
         </section>
         <section style={s.section} aria-labelledby="eval-recent-runs">
@@ -47,7 +47,7 @@ export function EvalDashboard() {
           {runs.length === 0 ? (
             <EvalState kind="empty" message={t("runs.empty")} next={t("dashboard.empty")} />
           ) : (
-            <RunTable runs={runs} showAgent />
+            <RunTable runs={runs} showAgent metricBars />
           )}
         </section>
       </>

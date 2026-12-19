@@ -2,6 +2,7 @@
    run page. Public surface only. */
 export { EvalState } from "./EvalState";
 export type { EvalStateProps } from "./EvalState";
+export { MetricBar } from "./MetricBar";
 export { MetricTile } from "./MetricTile";
 export type { MetricTileProps } from "./MetricTile";
 export { NewerFullNote } from "./NewerFullNote";
