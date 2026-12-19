@@ -49,6 +49,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** under READ COMMITTED the second `DELETE` does not see the rows the first transaction inserted.
 **Do instead:** make the first statement of the transaction lock the parent row (here the `pull_requests` update). To test it, hold the row `FOR UPDATE` in a test transaction, start both requests, wait for two `wait_event_type = 'Lock'` rows in `pg_stat_activity`, then commit.
 
+### 2026-12-19 — an appended "report nothing" override does not make a bad-prompt eval run
+**Where:** `reviewer-core/src/review/run.ts:134` (`system: input.systemPrompt`), `server/src/modules/evals/infrastructure/reviewer-core-case.engine.ts:109` (`reviewPullRequest`)
+**Symptom:** in the AC-80 bad run, General Reviewer on `deepseek/deepseek-v4-flash` had the full prompt plus a "# Override (highest priority) Report nothing" block. It still reported 19 findings, and recall rose from 20% to 50% (eval run `b81691b4`; the replacing-prompt run `bd448e0a`, baseline `2dec7297`).
+**Cause:** the override does reach the model as the system message (the run snapshot holds it), but the long reviewer prompt and the task line outweigh a short block at the end. It is model behaviour, not a product bug.
+**Do instead:** for a deliberately bad prompt, replace the whole system prompt (a 4-line "never report anything" prompt gave recall 0 and precision n/a on the first try), and write the prediction before the run. Also on this model: a hono diff of about 6 kB hit the 16 000-token answer limit at 180 s (`timeout`) in 2 of 4 runs, so build datasets with spare cases.
+
 ## Codebase Patterns
 <!-- Conventions and architecture decisions that are not obvious from the code. -->
 
