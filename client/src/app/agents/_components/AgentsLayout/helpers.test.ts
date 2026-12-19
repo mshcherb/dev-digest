@@ -7,7 +7,8 @@ const list = (...ids: string[]) => ids.map((id) => ({ id }) as Agent);
 describe("toTabKey", () => {
   it("keeps a known tab and falls back to Config", () => {
     expect(toTabKey("skills")).toBe("skills");
-    expect(toTabKey("evals")).toBe("config");
+    expect(toTabKey("evals")).toBe("evals");
+    expect(toTabKey("stats")).toBe("config");
     expect(toTabKey(null)).toBe("config");
   });
 });

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
+import { AppError } from '../../kernel/errors.js';
 import type { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
 import { DEFAULT_AGENT_DESCRIPTION, INITIAL_AGENT_VERSION } from './constants.js';
 import { isConfigChange } from './helpers.js';
@@ -40,6 +41,14 @@ export interface UpdateAgent {
   ciFailOn?: CiFailOn;
   repoIntel?: boolean;
   enabled?: boolean;
+}
+
+/**
+ * A precondition of `update`, never stored: the version the caller read. When the agent is at another
+ * version now, nothing is written and `update` throws `agent_version_conflict`.
+ */
+export interface UpdateAgentOptions {
+  expectedVersion?: number;
 }
 
 /** A skill linked to an agent (with its order), joined from agent_skills. */
@@ -113,46 +122,74 @@ export class AgentsRepository {
   /**
    * Update an agent. Any config change bumps the version and snapshots the new
    * config into agent_versions (reproducibility for eval).
+   *
+   * One transaction: the agent row is locked first (`FOR UPDATE`), so two overlapping updates run one
+   * after the other, each one from the version the other left, and the `UPDATE` is still conditional on
+   * the version it read. A caller that gave `expectedVersion` and finds another version gets
+   * `agent_version_conflict` and nothing is written; one that did not simply goes second.
    */
   async update(
     workspaceId: string,
     id: string,
     patch: UpdateAgent,
+    options: UpdateAgentOptions = {},
   ): Promise<AgentRow | undefined> {
-    const existing = await this.getById(workspaceId, id);
-    if (!existing) return undefined;
+    return this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(t.agents)
+        .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, id)))
+        .for('update');
+      if (!existing) return undefined;
+      if (options.expectedVersion !== undefined && options.expectedVersion !== existing.version) {
+        throw new AppError(
+          'agent_version_conflict',
+          'The agent was changed by someone else since you read it. Nothing was saved.',
+          { current_version: existing.version },
+        );
+      }
 
-    // A config-affecting change (anything except just toggling enabled) bumps version.
-    const configChanged = isConfigChange(existing, patch);
-    const nextVersion = configChanged ? existing.version + 1 : existing.version;
+      // Nothing to change (`{}`, or only the precondition): the agent as it is, no new version.
+      if (Object.values(patch).every((v) => v === undefined)) return existing;
 
-    const [row] = await this.db
-      .update(t.agents)
-      .set({
-        ...(patch.name !== undefined ? { name: patch.name } : {}),
-        ...(patch.description !== undefined ? { description: patch.description } : {}),
-        ...(patch.provider !== undefined ? { provider: patch.provider } : {}),
-        ...(patch.model !== undefined ? { model: patch.model } : {}),
-        ...(patch.systemPrompt !== undefined ? { systemPrompt: patch.systemPrompt } : {}),
-        ...(patch.outputSchema !== undefined
-          ? { outputSchema: patch.outputSchema as object }
-          : {}),
-        ...(patch.strategy !== undefined ? { strategy: patch.strategy } : {}),
-        ...(patch.ciFailOn !== undefined ? { ciFailOn: patch.ciFailOn } : {}),
-        ...(patch.repoIntel !== undefined ? { repoIntel: patch.repoIntel } : {}),
-        ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
-        ...(configChanged ? { version: nextVersion } : {}),
-      })
-      .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, id)))
-      .returning();
+      // A config-affecting change (anything except just toggling enabled) bumps version.
+      const configChanged = isConfigChange(existing, patch);
+      const nextVersion = configChanged ? existing.version + 1 : existing.version;
 
-    if (configChanged && row) await this.snapshotVersion(row, nextVersion);
-    return row;
+      const [row] = await tx
+        .update(t.agents)
+        .set({
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.description !== undefined ? { description: patch.description } : {}),
+          ...(patch.provider !== undefined ? { provider: patch.provider } : {}),
+          ...(patch.model !== undefined ? { model: patch.model } : {}),
+          ...(patch.systemPrompt !== undefined ? { systemPrompt: patch.systemPrompt } : {}),
+          ...(patch.outputSchema !== undefined
+            ? { outputSchema: patch.outputSchema as object }
+            : {}),
+          ...(patch.strategy !== undefined ? { strategy: patch.strategy } : {}),
+          ...(patch.ciFailOn !== undefined ? { ciFailOn: patch.ciFailOn } : {}),
+          ...(patch.repoIntel !== undefined ? { repoIntel: patch.repoIntel } : {}),
+          ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+          ...(configChanged ? { version: nextVersion } : {}),
+        })
+        .where(
+          and(
+            eq(t.agents.workspaceId, workspaceId),
+            eq(t.agents.id, id),
+            eq(t.agents.version, existing.version),
+          ),
+        )
+        .returning();
+
+      if (configChanged && row) await this.snapshotVersion(row, nextVersion, tx);
+      return row;
+    });
   }
 
-  private async snapshotVersion(row: AgentRow, version: number): Promise<void> {
-    const skills = await this.skillIdsForAgent(row.id);
-    await this.db
+  private async snapshotVersion(row: AgentRow, version: number, db: Db = this.db): Promise<void> {
+    const skills = (await this.linkedSkills(row.id, db)).map((l) => l.skill.id);
+    await db
       .insert(t.agentVersions)
       .values({
         agentId: row.id,
@@ -194,8 +231,8 @@ export class AgentsRepository {
   // ---- agent_skills link table (A2 owns the agent side) -------------------
 
   /** Skills linked to an agent, in `order` ascending. */
-  async linkedSkills(agentId: string): Promise<LinkedSkillRow[]> {
-    const rows = await this.db
+  async linkedSkills(agentId: string, db: Db = this.db): Promise<LinkedSkillRow[]> {
+    const rows = await db
       .select({ skill: t.skills, order: t.agentSkills.order })
       .from(t.agentSkills)
       .innerJoin(t.skills, eq(t.agentSkills.skillId, t.skills.id))

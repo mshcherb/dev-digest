@@ -48,6 +48,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the guard allow-lists paths per known package; a new package is outside every list.
 **Do instead:** when a plan adds a package, give its tests and package docs to the implementer (or ask the user to extend the guard lists in a separate change); never route them to test-writer/doc-writer until the lists name the package.
 
+### 2026-12-16 — pr-self-review passes a new package that no routing rule names
+**Where:** `.claude/skills/pr-self-review/references/routing.json:193` (`security` rules)
+**Symptom:** `evals/` (60 new files, with `spawn` and API-key handling) got a PASS with 0 findings; the security reviewer saw only `.github/workflows/` and `scripts/`.
+**Cause:** the globs name `server|client|reviewer-core|e2e`; files of another package appear only under "Not covered by any skill" and do not affect the verdict.
+**Do instead:** read that list before trusting a PASS; when a package is added, add its globs to the `security` rules in the same change.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
@@ -141,6 +147,30 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `gh` / the GitHub compare page default to the parent repository of a fork; closing the PR with "Delete branch" removed the pushed head branch.
 **Do instead:** every `gh pr …` command, yours or one handed to the user, carries `--repo mshcherb/dev-digest --base main`; never open PRs upstream. Check with `gh pr list --repo mshcherb/dev-digest` right after; if the head branch is gone, re-push it (`git ls-remote origin 'refs/heads/<branch>'`).
 
+### 2026-12-15 — a "without skill" subagent still sees the installed skill's description
+**Where:** `scripts/skill-eval/run.mjs:32` (`runOne`)
+**Symptom:** subagent baselines for `unit-testing` commented nearly every `expect` (50 of 53), a project-only rule; isolated baselines on another fixture commented 0 of 35.
+**Cause:** (likely, fixtures differed) the skill is in `.claude/skills/`, so its description with all six rules is in every subagent's skill list, even when the prompt forbids using skills.
+**Do instead:** run both configurations with `scripts/skill-eval/run.mjs` in a workspace outside the repo, and check `skills: []` in the `init` event of `transcript.jsonl`.
+
+### 2026-12-15 — an LLM grader of the form "each X is good" passes a file that has no X
+**Where:** `.claude/skills/unit-testing/evals/pr-summary-llm/graders/09-comments-state-behaviour.md:7` (grader text), `scripts/skill-eval/judge.mjs:24` (`SYSTEM`)
+**Symptom:** Haiku passed 9 of 9 baseline test files that had no comments at all, 3/3 votes ("no violations"); the negative control with bad comments had not shown it.
+**Cause:** a universal statement is vacuously true; the earlier baseline had comments only because it saw the skill description.
+**Do instead:** word the grader as "the file has X, and each X ..." and include a file without any X in the judge's negative control.
+
+### 2026-12-16 — `eval:delta` prints n/a for series taken in another checkout path
+**Where:** `evals/src/records/record.ts:45` (`nodeid`), `evals/src/delta.ts:85`
+**Symptom:** a side session may not write `.claude/`, so the changed agent was measured in a scratch copy; `pnpm eval:delta v1 v2` then listed every practice twice with `n/a`.
+**Cause:** `nodeid` starts with the absolute test path, and delta matches tests by it.
+**Do instead:** replace the copy's root with the repository root in `evals/results/repeat-<label>.json` (`sed`) before `eval:delta`.
+
+### 2026-12-17 — `sdd.mjs coverage` does not see an AC whose id is followed by a priority tag
+**Where:** `.claude/skills/run-plan/scripts/lib.mjs:30` (`ID_DEF`)
+**Symptom:** every step "covers AC-NN, which the spec does not define", exit 1, although the spec has all of them.
+**Cause:** an id counts as defined only when `:`, `.`, a dash or a cell border follows it; `- AC-01 (P1): …` does not match.
+**Do instead:** write the tag after the colon, `- AC-01: (P1) …`, and run the coverage command on the spec before approving it.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
@@ -155,6 +185,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** an implementer's `Bash` call writing a test file or editing docs via heredoc/python was refused with "migrating or seeding the development database is not allowed", although it ran nothing against the DB.
 **Cause:** the hook scans the words of the whole command string, including heredoc bodies and python snippets, not only the program being run.
 **Do instead:** create or edit files that mention `db:seed` with the Write/Edit tools, not through a Bash heredoc or `python3 -`; keep Bash for commands that run.
+
+### 2026-12-16 — eval cases imported from the course test another harness
+**Where:** `evals/agents/architecture-reviewer/architecture-reviewer.cases.ts:35` (`cases`), `evals/workflow/review-workflow.cases.ts:29` (`expectFilesRead`)
+**Symptom:** the first CI run was red although the agents behaved well: the cases wanted rule ids, severities and a PASS/FAIL gate our `architecture-reviewer` does not have, and docs such as `server/docs/api-contracts.md` that do not exist here. After a first fix one workflow case still failed in CI: its prompt asked for API conventions, the check wanted `server/insights.md`.
+**Cause:** the cases came with the `evals/` package and were never run here; the first fix was checked with a single run.
+**Do instead:** before trusting a case, compare each practice with the agent's report format and each expected file with the repository, check that the prompt asks for that file's subject, and run the case 5 times.
 
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->

@@ -1,7 +1,7 @@
 /* hooks/agents.ts — React Query hooks for the A2 Agents tab + Agent Editor. */
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { Agent, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
@@ -10,6 +10,13 @@ export const agentKeys = {
   details: ["agent"] as const,
   detail: (id: string | null | undefined) => ["agent", id] as const,
 };
+
+/**
+ * Key prefix of the eval comparisons (`evalKeys.compare` in `hooks/evals.ts` builds on it). A comparison
+ * says whether each run can be promoted, which depends on the agent's current configuration, so every
+ * change or removal of an agent invalidates it. It lives here because `evals.ts` imports this file.
+ */
+export const EVAL_COMPARE_KEY = ["agent-evals", "compare"] as const;
 
 export function useAgents() {
   return useQuery({
@@ -24,6 +31,16 @@ export function useAgent(id: string | null | undefined) {
     queryFn: () => api.get<Agent>(`/agents/${id}`),
     enabled: !!id,
   });
+}
+
+/**
+ * The name of an agent that is already in the cache (its page or the list loaded it); never fetches.
+ * For a label that is fine to leave out, such as a dialog subtitle.
+ */
+export function useCachedAgentName(id: string | null | undefined): string | null {
+  const detail = useQuery<Agent>({ queryKey: agentKeys.detail(id), queryFn: skipToken });
+  const list = useQuery<Agent[]>({ queryKey: agentKeys.list, queryFn: skipToken });
+  return detail.data?.name ?? list.data?.find((a) => a.id === id)?.name ?? null;
 }
 
 export interface CreateAgentInput {
@@ -61,16 +78,36 @@ export interface UpdateAgentInput {
       | "repo_intel"
       | "enabled"
     >
-  >;
+  > & {
+    /** Precondition, never stored: the version the caller read. Another version now → 409 `agent_version_conflict`. */
+    expected_version?: number;
+  };
 }
 
-export function useUpdateAgent() {
+export interface UpdateAgentOptions {
+  /** Mutation meta. `silent: true` keeps the global error toast away when the caller shows the error itself. */
+  meta?: Record<string, unknown>;
+  /** Runs after the list and detail caches are updated. */
+  onSuccess?: (agent: Agent) => void;
+  /** Runs after a failed save, once the comparisons are marked stale (the agent may have changed under the caller). */
+  onError?: (error: unknown) => void;
+}
+
+export function useUpdateAgent(options?: UpdateAgentOptions) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: UpdateAgentInput) => api.put<Agent>(`/agents/${id}`, patch),
+    meta: options?.meta,
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: agentKeys.list });
       qc.setQueryData(agentKeys.detail(data.id), data);
+      qc.invalidateQueries({ queryKey: EVAL_COMPARE_KEY });
+      options?.onSuccess?.(data);
+    },
+    onError: (error) => {
+      // A refused or failed save may mean the agent is not what a comparison showed.
+      qc.invalidateQueries({ queryKey: EVAL_COMPARE_KEY });
+      options?.onError?.(error);
     },
   });
 }
@@ -84,6 +121,7 @@ export function useDeleteAgent() {
       qc.setQueryData<Agent[]>(agentKeys.list, (list) => list?.filter((a) => a.id !== id));
       qc.invalidateQueries({ queryKey: agentKeys.list });
       qc.removeQueries({ queryKey: agentKeys.detail(id) });
+      qc.invalidateQueries({ queryKey: EVAL_COMPARE_KEY });
     },
   });
 }

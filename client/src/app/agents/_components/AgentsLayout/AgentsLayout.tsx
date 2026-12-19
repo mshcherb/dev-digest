@@ -45,6 +45,8 @@ export function AgentsLayout({ children }: { children: React.ReactNode }) {
     if (!shownId) return;
     const params = new URLSearchParams(search.toString());
     params.set("tab", next);
+    // `case` belongs to the Evals tab: another tab must not keep (or later reopen) its dialog.
+    params.delete("case");
     router.replace(`/agents/${shownId}?${params.toString()}`);
   };
 

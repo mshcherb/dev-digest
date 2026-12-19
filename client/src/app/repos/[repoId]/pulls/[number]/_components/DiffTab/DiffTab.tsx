@@ -21,6 +21,7 @@ import {
 import { notify } from "@/lib/toast";
 import type { PrFile } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
+import { EvalCaseAction } from "../EvalCaseAction";
 import { SmartGroup } from "./_components/SmartGroup";
 import { ROLE_META } from "./constants";
 import { countFilesWithFindings, groupFiles, latestFindings, latestReviews } from "./helpers";
@@ -98,6 +99,13 @@ export function DiffTab({ prId, filesCount, files, canComment, target = null }: 
       <FindingCard
         f={f}
         defaultExpanded
+        evalAction={
+          <EvalCaseAction
+            finding={f}
+            agentExists={!!reviews?.find((r) => r.id === f.review_id)?.agent_name}
+            prId={prId}
+          />
+        }
         pending={action.isPending && action.variables?.findingId === f.id}
         onAction={(kind) => {
           if (!prId) return;

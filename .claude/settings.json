@@ -53,6 +53,7 @@
       {
         "matcher": "Bash",
         "hooks": [
+          { "type": "command", "command": "input=$(cat); case \"$input\" in *git*push*)printf '%s' \"$input\" | node \"$CLAUDE_PROJECT_DIR/.claude/hooks/push-test-gate.mjs\" ;; esac", "timeout": 300, "onFailure": "block", "statusMessage": "unit tests before push" },
           { "type": "command", "if": "Bash(git push*)", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/skills/pr-self-review/scripts/gate.mjs\"", "timeout": 30, "onFailure": "block", "statusMessage": "pr-self-review gate" },
           { "type": "command", "if": "Bash(gh pr create*)", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/skills/pr-self-review/scripts/gate.mjs\"", "timeout": 30, "onFailure": "block", "statusMessage": "pr-self-review gate" },
           { "type": "command", "if": "Bash(gh pr ready*)", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/skills/pr-self-review/scripts/gate.mjs\"", "timeout": 30, "onFailure": "block", "statusMessage": "pr-self-review gate" },

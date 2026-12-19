@@ -10,6 +10,12 @@ import type {
   ReviewRepoIntel,
   TokenCounter,
 } from './application/ports.js';
+import { FindingForEval, type DecidedFinding } from './application/finding-for-eval.js';
+import { DrizzleDecidedFindingReader } from './infrastructure/drizzle-decided-finding.reader.js';
+import { ReviewRepository } from './repository.js';
+import { loadDiffWithSource, type DiffSource } from './diff-loader.js';
+import { taskLine } from './helpers.js';
+import { formatSkillBlock } from './domain/skill-block.js';
 import { classifyFile } from './domain/smart-diff.js';
 import type { FileRole } from './domain/constants.js';
 import { GetSmartDiff } from './application/get-smart-diff.js';
@@ -24,7 +30,17 @@ export interface ReviewsFacade {
   reapStaleRuns(): Promise<number>;
   /** The Smart Diff role of each path (a pure path rule, no I/O). */
   classifyPaths(paths: readonly string[]): { path: string; role: FileRole }[];
+  /** A finding with its agent, PR and repository (read only), or null outside the workspace. */
+  decidedFinding(workspaceId: string, findingId: string): Promise<DecidedFinding | null>;
+  /** Repository and number of a PR (read only), or null outside the workspace. */
+  pullRef(workspaceId: string, prId: string): Promise<{ repoFullName: string; number: number } | null>;
+  /** The diff a review of this PR sees, as text, and where it came from; null outside the workspace. */
+  diffForPull(workspaceId: string, prId: string): Promise<{ diff: string; source: DiffSource } | null>;
+  /** The prompt text builders of a review, so evals send exactly the same text. */
+  promptFormat: { taskLine: typeof taskLine; formatSkillBlock: typeof formatSkillBlock };
 }
+
+export type { DecidedFinding, DiffSource };
 
 export interface ReviewsModule {
   routes: FastifyPluginAsync;
@@ -57,6 +73,8 @@ export function createReviewsModule(deps: {
   const getSmartDiff = new GetSmartDiff({
     reader: new DrizzleSmartDiffReader(deps.runtime.db),
   });
+  const findingForEval = new FindingForEval({ reader: new DrizzleDecidedFindingReader(deps.runtime.db) });
+  const pullRepo = new ReviewRepository(deps.runtime.db);
   return {
     routes: async (app: FastifyInstance) => {
       await routes(app, service);
@@ -65,6 +83,22 @@ export function createReviewsModule(deps: {
     facade: {
       reapStaleRuns: () => service.reapStaleRuns(),
       classifyPaths: (paths) => paths.map((path) => ({ path, role: classifyFile(path) })),
+      decidedFinding: (workspaceId, findingId) => findingForEval.execute(workspaceId, findingId),
+      pullRef: async (workspaceId, prId) => {
+        const pull = await pullRepo.getPull(workspaceId, prId);
+        if (!pull) return null;
+        const repoRow = await pullRepo.getRepo(pull.repoId);
+        return repoRow ? { repoFullName: repoRow.fullName, number: pull.number } : null;
+      },
+      diffForPull: async (workspaceId, prId) => {
+        const pull = await pullRepo.getPull(workspaceId, prId);
+        if (!pull) return null;
+        const repoRow = await pullRepo.getRepo(pull.repoId);
+        if (!repoRow) return null;
+        const { diff, source } = await loadDiffWithSource(deps.runtime, pullRepo, workspaceId, pull, repoRow);
+        return { diff: diff.raw, source };
+      },
+      promptFormat: { taskLine, formatSkillBlock },
     },
   };
 }

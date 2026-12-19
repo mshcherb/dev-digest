@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: relative-time-label
+expected_outcome: |
+  src/relative-time.test.ts covers every branch of formatRelativeTime (just now, minutes, hours, yesterday, days, ISO date, future date error)
+  with the clock frozen by vi.useFakeTimers and vi.setSystemTime to a literal date, real timers restored in afterEach,
+  no snapshots, and a comment with the expected behaviour above every expect. The tests pass.
+context:
+  scaffold_script: place-files.sh

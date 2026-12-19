@@ -42,6 +42,8 @@ export interface BuildAppOptions {
  * error handler returning the ApiErrorBody envelope.
  */
 export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInstance> {
+  // Taken before anything else: a run that started earlier belongs to a process that is gone.
+  const bootedAt = new Date();
   const config = opts.config ?? loadConfig();
   const handle = opts.db ? null : createDb(config.databaseUrl);
   const db = opts.db ?? handle!.db;
@@ -92,6 +94,19 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   } catch (err) {
     app.log.warn({ err: (err as Error).message }, 'stale-run reaping failed (non-fatal)');
   }
+
+  // Eval runs a dead process left `running` become `failed` / `interrupted` (AC-50), but only once this
+  // process listens: a second start that dies on EADDRINUSE never gets here, so it cannot close a run of
+  // the live one. Only runs that started before this process was built are orphans; a run started right
+  // after listen is this process's own. Not awaited by `listen`, and its failure never stops the server:
+  // the use case logs per run and never throws, the catch is a last guard that logs no detail.
+  app.addHook('onListen', async () => {
+    try {
+      await composed.modules.evals.recoverInterruptedRuns(bootedAt);
+    } catch {
+      app.log.warn('eval run recovery failed (non-fatal)');
+    }
+  });
 
   // Security headers (X-Content-Type-Options, X-Frame-Options, …). The API
   // serves JSON only, so the default CSP is fine.

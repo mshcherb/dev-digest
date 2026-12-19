@@ -1,0 +1,28 @@
+{
+  "name": "Evals tab, Eval Dashboard and agent eval page show their empty states",
+  "description": "From /agents open the seeded Security Reviewer, switch to the Evals tab (empty state, tab=evals in the URL), reload and keep the tab, open the Eval Dashboard from the sidebar (empty run list, the agents with \"never run\"), then open the agent's eval page from the list (empty tiles, the back link). Read-only seeded data: the seed has no eval case and no eval run. No run button is ever pressed, a run would call a model.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/agents"], "label": "load the agents page" },
+    { "cmd": ["wait", "--url", "/agents"], "label": "agents route reached" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "agents fetch settles" },
+    { "cmd": ["find", "text", "Security Reviewer", "click"], "label": "open the Security Reviewer card" },
+    { "cmd": ["wait", "--url", "/agents/"], "label": "the agent detail route is reached" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Evals"], "label": "switch to the Evals tab" },
+    { "cmd": ["wait", "--url", "tab=evals"], "label": "the tab is in the URL" },
+    { "cmd": ["wait", "--text", "No eval cases yet."], "label": "the Evals tab shows the empty case list (no seeded eval case)" },
+    { "cmd": ["wait", "--text", "No runs yet."], "label": "the Evals tab shows the empty run history (no seeded run)" },
+    { "cmd": ["reload"], "label": "reload the page" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "agent fetch settles after the reload" },
+    { "cmd": ["wait", "--url", "tab=evals"], "label": "the reload keeps tab=evals in the URL" },
+    { "cmd": ["wait", "--text", "No eval cases yet."], "label": "the reload keeps the Evals tab open" },
+    { "cmd": ["find", "text", "Eval Dashboard", "click"], "label": "open Eval Dashboard from the sidebar" },
+    { "cmd": ["wait", "--url", "/eval"], "label": "eval dashboard route reached" },
+    { "cmd": ["wait", "--text", "Recent eval runs of all agents"], "label": "the dashboard page subtitle renders (not on the agent page)" },
+    { "cmd": ["wait", "--text", "No eval runs yet. Run the evals of an agent from its Evals tab."], "label": "the recent run list is empty" },
+    { "cmd": ["wait", "--text", "never run"], "label": "the agents list shows an agent that never ran" },
+    { "cmd": ["find", "text", "Security Reviewer", "click"], "label": "open the Security Reviewer entry of the dashboard" },
+    { "cmd": ["wait", "--url", "/eval/"], "label": "the agent eval page route is reached" },
+    { "cmd": ["wait", "--text", "All agents"], "label": "the back link of the agent eval page renders (only on that page)" },
+    { "cmd": ["wait", "--text", "No finished full run yet."], "label": "the agent eval page shows the empty metric tiles" }
+  ]
+}

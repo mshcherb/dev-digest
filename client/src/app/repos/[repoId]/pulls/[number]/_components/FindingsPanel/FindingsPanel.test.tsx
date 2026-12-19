@@ -1,7 +1,10 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
+import { mockApi } from "@/test/render";
+import evalMessages from "../../../../../../../../messages/en/eval.json";
 import messages from "../../../../../../../../messages/en/prReview.json";
 
 // One shared mutate so assertions see the calls made by the component.
@@ -12,8 +15,15 @@ vi.mock("@/lib/hooks/reviews", () => ({
 
 import { FindingsPanel } from "./FindingsPanel";
 
-beforeEach(() => mutate.mockClear());
-afterEach(cleanup);
+beforeEach(() => {
+  mutate.mockClear();
+  // The cards read the PR's eval cases; none exist unless a test stubs otherwise.
+  mockApi({ "GET /pulls/pr1/eval-cases": () => ({ body: { cases: [] } }) });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const make = (
   id: string,
@@ -50,10 +60,13 @@ const MIXED: FindingRecord[] = [
 ];
 
 function renderWithIntl(ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrap = (node: React.ReactElement) => (
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      {node}
-    </NextIntlClientProvider>
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages, eval: evalMessages }}>
+        {node}
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
   const r = render(wrap(ui));
   return { ...r, rerender: (next: React.ReactElement) => r.rerender(wrap(next)) };
@@ -166,5 +179,88 @@ describe("FindingsPanel severity counters", () => {
     rerender(<FindingsPanel findings={refetched.filter((f) => f.id !== "w2")} prId="pr1" />);
     expect(level("WARNING")).toHaveAccessibleName("1 WARNING");
     expect(cardTitles()).toEqual(["Missing null check"]);
+  });
+});
+
+const DECIDED_AT = "2026-12-17T10:00:00Z";
+const PREVIEW_BODY = {
+  finding_id: "d1",
+  agent: { id: "ag1", name: "agent-1" },
+  name: "Hardcoded secret",
+  kind: "must_find",
+  state: "confirmed",
+  expectation: { file: "src/config.ts", start_line: 11, end_line: 11, severity: "CRITICAL", category: "security", title: "Hardcoded secret" },
+  pr: { number: 7, title: "PR title", author: "ann", body: null },
+  diff: "diff --git a/src/config.ts b/src/config.ts\n--- a/src/config.ts\n+++ b/src/config.ts\n@@ -1 +1 @@\n+x",
+  diff_source: "clone",
+  warnings: [],
+};
+const DECIDED_LIST: FindingRecord[] = [
+  { ...make("d1", "CRITICAL", "Hardcoded secret"), accepted_at: DECIDED_AT },
+  make("d2", "WARNING", "Missing null check"),
+];
+/** The button is replaced when the cases arrive, so wait for the enabled one and take it afresh. */
+const enabledAction = async () => {
+  await waitFor(() => expect(screen.getByRole("button", { name: "Turn into eval case" })).toBeEnabled());
+  return screen.getByRole("button", { name: "Turn into eval case" });
+};
+const focusedCards = () =>
+  Array.from(document.querySelectorAll<HTMLElement>("[data-finding-id]"))
+    .filter((el) => el.style.boxShadow !== "none")
+    .map((el) => el.dataset.findingId);
+
+describe("FindingsPanel eval action", () => {
+  beforeEach(() => {
+    mockApi({
+      "GET /pulls/pr1/eval-cases": () => ({ body: { cases: [] } }),
+      "GET /findings/d1/eval-case": () => ({ body: PREVIEW_BODY }),
+    });
+  });
+
+  it("AC-01: an accepted finding offers the action in the card's action row", async () => {
+    renderWithIntl(<FindingsPanel findings={DECIDED_LIST} prId="pr1" agentExists />);
+    const button = await enabledAction();
+    // The undecided second card is collapsed, so only the first card shows an action row.
+    expect(button.parentElement).toContainElement(screen.getByRole("button", { name: "Accept" }));
+  });
+
+  it("AC-02: without an existing agent the card gives the reason as text", async () => {
+    renderWithIntl(<FindingsPanel findings={DECIDED_LIST} prId="pr1" agentExists={false} />);
+    expect(
+      await screen.findByText("The agent that produced this finding no longer exists, so no eval case can be made."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Turn into eval case" })).toBeDisabled();
+  });
+
+  it("AC-93: a, d, j and k do nothing while a dialog is open, also with the focus on the page body", async () => {
+    renderWithIntl(<FindingsPanel findings={DECIDED_LIST} prId="pr1" agentExists />);
+    const button = await enabledAction();
+    expect(focusedCards()).toEqual(["d1"]);
+    fireEvent.click(button);
+    await screen.findByRole("dialog");
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    for (const key of ["a", "d", "j", "k"]) {
+      fireEvent.keyDown(document.body, { key });
+      fireEvent.keyDown(window, { key });
+    }
+    expect(mutate).not.toHaveBeenCalled();
+    expect(focusedCards()).toEqual(["d1"]);
+
+    // Closed again: the shortcuts work as before.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.keyDown(window, { key: "d" });
+    expect(mutate).toHaveBeenCalledWith({ findingId: "d1", action: "dismiss", prId: "pr1" });
+  });
+
+  it("AC-01: using the action does not collapse the card", async () => {
+    renderWithIntl(<FindingsPanel findings={DECIDED_LIST} prId="pr1" agentExists />);
+    const button = await enabledAction();
+    fireEvent.click(button);
+    await screen.findByRole("dialog");
+    expect(screen.getAllByText("A secret is committed.")).not.toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
   });
 });

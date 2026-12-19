@@ -107,6 +107,54 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the test walks every `.ts`/`.tsx` under `src/` except itself; cross-folder imports must use the `@/` alias.
 **Do instead:** import `@/vendor/shared/...` from tests as well; a relative path is fine only for files outside `src/` (e.g. `messages/en/*.json`).
 
+### 2026-12-17 — `stopPropagation` in a dialog portalled to `<body>` also kills Escape and Tab of `Modal`
+**Where:** `client/src/components/eval-case/dialog.tsx:20` (`DialogPortal`), `client/src/vendor/ui/kit/useDialogFocus.ts:25` (`useDialogFocus`)
+**Symptom:** a dialog opened from a card must keep its events from the card, but stopping every `keydown` in the portal wrapper leaves Escape dead and the focus trap open.
+**Cause:** React listens on the portal container (`<body>`), so `e.stopPropagation()` there also stops the native event before it reaches `document`, where `useDialogFocus` listens.
+**Do instead:** open card dialogs through `DialogPortal`: it stops mouse and pointer events and all keys except Escape and Tab. A key pressed while focus is on `<body>` still reaches `window`, so page shortcuts must check for `[role="dialog"]` themselves, as `FindingsPanel` does.
+
+### 2026-12-17 — a dialog rendered after an early `return` is lost when a refetch changes that branch
+**Where:** `client/src/app/repos/[repoId]/pulls/[number]/_components/EvalCaseAction/EvalCaseAction.tsx:46` (`EvalCaseAction`)
+**Symptom:** Create answered 409, the mutation refetched the case list, and the open dialog vanished with the user's edits and the error; only a toast was left. All component tests passed.
+**Cause:** `if (existing) return <a …/>` stood above the JSX with the dialog, so new query data unmounted it.
+**Do instead:** render an open dialog next to every branch, driven only by its own `open` state, and test a refetch that flips the branch while the dialog is open.
+
+### 2026-12-17 — a focused button that becomes `disabled` or is removed drops focus to `<body>`
+**Where:** `client/src/components/eval-case/dialog.tsx:78` (`PendingButton`), `client/src/components/eval-case/dialog.tsx:26` (`DialogPortal`), `client/src/lib/eval-focus.ts` (`focusIsLost`)
+**Symptom:** after Create, Save or Confirm a keyboard user lost their place in an open dialog.
+**Cause:** Chrome blurs a button that turns `disabled`; jsdom does not, it only reproduces removal, so tests with `disabled={isPending}` stay green.
+**Do instead:** use `PendingButton` (`aria-disabled` plus a click guard) while a request runs, and `DialogPortal`, which returns lost focus to `[data-focus-fallback]` or the dialog. Check the focus in a real browser.
+
+### 2026-12-17 — a visually hidden `position: absolute` label in a scroll area makes the whole page scroll into blank space
+**Where:** `client/src/components/eval-runs/RunTable/styles.ts:62` (`position: "absolute"`), `client/src/components/eval-runs/RunTable/styles.ts:6` (`position: "relative"` on the scroll box), `client/src/components/eval-compare/PromptDiff/styles.ts:8`
+**Symptom:** with a few rows below the fold, the mouse wheel or a focus change moved the top bar and sidebar off screen (document height 1569 in a 900 px window); all jsdom tests passed.
+**Cause:** an absolute element without a positioned ancestor is laid out against the page, so the `overflow` of the pane does not clip it and it stretches the document.
+**Do instead:** put `position: relative` on the scroll box that holds such labels, and in a browser check that `document.documentElement.scrollHeight` equals the window height on a long list.
+
+### 2026-12-17 — a silent mutation whose dialog was closed fails without any message
+**Where:** `client/src/lib/providers.tsx:42` (`observerAdded` / `observerRemoved`), `client/src/lib/hooks/evals.ts` (`shownByScreen`), `client/src/lib/eval-toast.ts` (`evalClosedMessage`)
+**Symptom:** with `meta: { silent: true }` the error is shown only by the dialog; close it before the answer and the failure is invisible. A toast in the per-call `mutate(…, { onError })` does not help.
+**Cause:** per-call `mutate` callbacks do not run after the component unmounts; only hook-level and `MutationCache` callbacks do.
+**Do instead:** give a silent mutation `meta.closedMessage` as well: the cache counts observers and shows one toast only when no screen is left.
+
+### 2026-12-17 — under `next dev` StrictMode takes the focus from an `autoFocus` button in a `Modal` footer
+**Where:** `client/src/components/eval-case/dialog.tsx:32` (`DialogPortal`), `client/src/vendor/ui/kit/useDialogFocus.ts:25` (`useDialogFocus`)
+**Symptom:** Enter on a confirm question does nothing in `next dev`, while the production build and the tests are fine.
+**Cause:** the replayed effect returns focus to the opener and then focuses the dialog instead of the `autoFocus` button. `renderWithProviders` does not reproduce it.
+**Do instead:** open confirm dialogs through `DialogPortal`, which restores the first focus on a replay; test with `<StrictMode>` as the outermost wrapper (`eval-case/dialog.test.tsx`).
+
+### 2026-12-19 — `Sparkline` with one point draws NaN
+**Where:** `client/src/vendor/ui/charts/Sparkline.tsx:4` (`Sparkline`), `client/src/lib/eval-delta.ts` (`metricSeries`)
+**Symptom:** a tile or card with a single finished run rendered a broken SVG path.
+**Cause:** the x step divides by `points.length - 1`.
+**Do instead:** pass at least two points; `metricSeries` returns `[]` for fewer, and callers render no sparkline then.
+
+### 2026-12-19 — a wide `Modal` overflowed narrow viewports until its grid track got `minmax(0, 1fr)`
+**Where:** `client/src/vendor/ui/kit/Modal.tsx:24` (`Modal`)
+**Symptom:** a 1040 px two-column dialog stayed 1040 px at 640 px; the one-column media fallback never applied.
+**Cause:** the `display: grid; placeItems: center` wrapper had an auto track, which grows to the content's width.
+**Do instead:** keep `gridTemplateColumns: "minmax(0, 1fr)"` on the wrapper and give wide dialogs `maxWidth: 100%`.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 

@@ -64,6 +64,8 @@ const UpdateAgentBody = z.object({
   ci_fail_on: CiFailOn.optional(),
   repo_intel: z.boolean().optional(),
   enabled: z.boolean().optional(),
+  /** Precondition, never stored: the version the caller read. Another version now → 409 `agent_version_conflict`. */
+  expected_version: z.number().int().positive().optional(),
 });
 
 /** Either set the whole ordered set (`skill_ids`) or link one (`skill_id`). */
@@ -136,7 +138,8 @@ export default async function agentsRoutes(
     { schema: { params: IdParams, body: UpdateAgentBody, response: { 200: Agent } } },
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
-      const agent = await service.update(workspaceId, req.params.id, req.body);
+      const { expected_version: expectedVersion, ...patch } = req.body;
+      const agent = await service.update(workspaceId, req.params.id, patch, expectedVersion);
       if (!agent) throw new NotFoundError('Agent not found');
       const [dto] = await withCounts(workspaceId, [agent]);
       return dto!;

@@ -6,6 +6,7 @@ import {
   formatTokenFlow,
   formatTokensTotal,
   formatDateTime,
+  formatDateTimeShort,
   formatDay,
   formatTime,
   EMPTY,
@@ -82,5 +83,15 @@ describe("relativeTime", () => {
     expect(relativeTime(ago(2880))).toBe("2d");
     expect(relativeTime(null)).toBe("—");
     expect(relativeTime("nonsense")).toBe("—");
+  });
+});
+
+describe("formatDateTimeShort", () => {
+  it("AC-54: has no seconds and is shorter than formatDateTime; null stays the dash", () => {
+    // 2026-12-17 14:05:09 local time.
+    const iso = new Date(2026, 11, 17, 14, 5, 9).toISOString();
+    expect(formatDateTimeShort(iso).length).toBeLessThan(formatDateTime(iso).length);
+    expect(formatDateTimeShort(iso)).not.toMatch(/:09/);
+    expect(formatDateTimeShort(null)).toBe(formatDateTime(null));
   });
 });
