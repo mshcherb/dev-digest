@@ -3,7 +3,7 @@
    the agent page show the same text for the same run. Y is every case of the run (`metrics.total`),
    not only the scored ones. An unknown ratio reads "n/a", never 0. `deltas` holds the already worded
    change of a metric; `deltaDirections` and `trends` (values oldest first) are opt-in and add an arrow and a
-   sparkline to a tile. */
+   sparkline to a tile. `colorValues` paints each large value with its tone (the percentage stays printed). */
 "use client";
 
 import React from "react";
@@ -22,13 +22,15 @@ export interface RunMetricTilesProps {
   deltas?: Partial<Record<TileMetric, string>>;
   deltaDirections?: Partial<Record<TileMetric, DeltaDirection>>;
   trends?: Partial<Record<TileMetric, number[]>>;
+  colorValues?: boolean;
 }
 
-export function RunMetricTiles({ metrics: m, withPassed = false, deltas, deltaDirections, trends }: RunMetricTilesProps) {
+export function RunMetricTiles({ metrics: m, withPassed = false, deltas, deltaDirections, trends, colorValues = false }: RunMetricTilesProps) {
   const t = useTranslations("eval");
   const extra = (metric: TileMetric) => {
     const data = trends?.[metric];
     return {
+      valueColor: colorValues ? metricColor(metricTone(m?.[metric])) : undefined,
       delta: deltas?.[metric],
       deltaDirection: deltaDirections?.[metric],
       trend: data && data.length >= 2 ? { data, color: metricColor(metricTone(m?.[metric])) } : undefined,
@@ -48,6 +50,7 @@ export function RunMetricTiles({ metrics: m, withPassed = false, deltas, deltaDi
         <MetricTile
           label={t("runs.columns.passed")}
           value={m ? t("runs.passedValue", { passed: m.passed, total: m.total }) : formatMetric(null)}
+          valueColor={colorValues && m && m.total > 0 ? metricColor(metricTone(m.passed / m.total)) : undefined}
         />
       )}
     </div>

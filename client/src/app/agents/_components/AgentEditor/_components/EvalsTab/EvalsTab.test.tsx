@@ -188,16 +188,21 @@ describe("EvalsTab: cases", () => {
     expect(alert.style.color).toBe("var(--crit)");
   });
 
-  it("AC-67: each result line has a decorative icon and the secondary text colour; the words stay", async () => {
+  it("AC-67: the row has one status icon at its left with a text alternative; the result line repeats it in words and has no second icon", async () => {
     const passed = row({ latest: { run_id: "r1", status: "scored", error_reason: null, passed: true, expected: 1, got: 1, edited_since: false, started_at: "2026-12-17T12:00:00.000Z" } });
     server({ cases: [passed, row({ id: "c9", name: "Never ran" })], runs: [] });
     mount();
     const line = (await screen.findByText("Passed · expected 1, got 1")).closest("span")!;
-    expect(line.firstElementChild).toHaveAttribute("aria-hidden", "true");
-    expect(line.firstElementChild!.querySelector("svg")).not.toBeNull();
+    expect(line.querySelector("svg")).toBeNull();
     expect(line.parentElement!.style.color).toBe("var(--text-secondary)");
-    const never = screen.getByText("never run").closest("span")!;
-    expect(never.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    const li = line.closest("li")!;
+    const icon = within(li).getByRole("img", { name: "Passed" });
+    expect(icon.querySelector("svg")).not.toBeNull();
+    expect(icon.dataset.status).toBe("passed");
+    expect(icon.style.color).toBe("var(--ok)");
+    expect(li.firstElementChild).toBe(icon);
+    const never = within(screen.getByText("Never ran").closest("li")!).getByRole("img", { name: "never run" });
+    expect(never.dataset.status).toBe("never");
   });
 
   it("AC-04: a confirmed must-find case lists its kind and that it never ran", async () => {
@@ -596,6 +601,77 @@ describe("EvalsTab: tiles", () => {
   });
 });
 
+describe("EvalsTab: mockup (tiles with change, row tag, icon actions)", () => {
+  const NEW = run("r-new", "2026-12-18T10:00:00.000Z", { metrics: { ...METRICS, recall: 0.9, precision: 0.5, grounding: 0.7, passed: 3, total: 4 } });
+  const OLD = run("r-old", "2026-12-17T10:00:00.000Z", { metrics: { ...METRICS, recall: 0.8, precision: 0.6, grounding: 0.7, passed: 2, total: 4 } });
+  const tile = (name: string) => screen.getByRole("group", { name });
+
+  it("AC-65: a tile shows the large value in its tone and its change since the previous usable run, with an arrow", async () => {
+    server({ cases: [CONFIRMED], runs: [NEW, OLD], usable: [NEW, OLD] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    // recall 80 -> 90 (up, green value), precision 60 -> 50 (down, amber), grounding unchanged.
+    expect(tile("Recall")).toHaveTextContent("90%");
+    expect(within(tile("Recall")).getByText("90%").style.color).toBe("var(--ok)");
+    expect(tile("Recall")).toHaveTextContent("up from the previous run");
+    expect(within(tile("Recall")).getByTestId("delta-arrow")).toHaveTextContent("↑");
+    expect(tile("Precision")).toHaveTextContent("down from the previous run");
+    expect(within(tile("Precision")).getByTestId("delta-arrow")).toHaveTextContent("↓");
+    expect(within(tile("Precision")).getByText("50%").style.color).toBe("var(--crit)");
+    expect(tile("Grounding pass rate")).toHaveTextContent("unchanged from the previous run");
+    expect(within(tile("Passed")).getByText("3/4").style.color).toBe("var(--warn)");
+  });
+
+  it("AC-65: with one usable run the tiles keep the text that no change is shown, and no arrow", async () => {
+    server({ cases: [CONFIRMED], runs: [NEW], usable: [NEW] });
+    mount();
+    await screen.findByRole("group", { name: "Recall" });
+    expect(tile("Recall")).toHaveTextContent("No change shown: there is no previous finished full run.");
+    expect(within(tile("Recall")).queryByTestId("delta-arrow")).toBeNull();
+  });
+
+  it("AC-66: the passing count is a badge next to the heading", async () => {
+    server({ cases: [CONFIRMED], runs: [], passing: 1 });
+    mount();
+    const badge = await screen.findByTestId("passing-badge");
+    expect(badge).toHaveTextContent("1 / 1 passing");
+    expect(badge.previousElementSibling).toBe(screen.getByRole("heading", { name: "Eval cases" }));
+  });
+
+  it("AC-67: a row shows the severity and category of the first expectation as a tag; must_not_flag shows its kind; no tag without them", async () => {
+    const exp = (severity: string | null, category: string | null) => ({ file: "a.ts", start_line: 1, end_line: 1, severity, category, title: null });
+    server({
+      cases: [
+        row({ id: "a", name: "Tagged", expectations: [exp("high", "security"), exp("low", "style")] }),
+        row({ id: "b", name: "Clean", kind: "must_not_flag", expectations: [exp("high", "security")] }),
+        row({ id: "c", name: "Bare" }),
+      ],
+      runs: [],
+    });
+    mount();
+    const li = async (n: string) => (await screen.findByText(n)).closest("li")!;
+    expect(within(await li("Tagged")).getByText("HIGH · security")).toBeInTheDocument();
+    expect(within(await li("Tagged")).queryByText("LOW · style")).toBeNull();
+    expect(within(await li("Clean")).getByText("Must not flag")).toBeInTheDocument();
+    expect(within(await li("Clean")).queryByText(/HIGH/)).toBeNull();
+    // The case has neither severity nor category in the list data: no tag is invented.
+    expect(within(await li("Bare")).queryByText(/·/)).toBeNull();
+  });
+
+  it("AC-69: the name is monospace; Run, Edit and Delete are icon buttons with an aria-label and a tooltip, no visible words", async () => {
+    server({ cases: [CONFIRMED], runs: [] });
+    mount();
+    expect((await screen.findByText("Null check")).style.fontFamily).toContain("mono");
+    const li = screen.getByText("Null check").closest("li")!;
+    for (const [verb, title] of [["Run", "Run"], ["Edit", "Edit"], ["Delete", "Delete"]] as const) {
+      const b = within(li).getByRole("button", { name: `${verb} case Null check` });
+      expect(b).toHaveAttribute("title", title);
+      expect(b.textContent).toBe("");
+      expect(b.querySelector("svg")).not.toBeNull();
+    }
+  });
+});
+
 describe("EvalsTab: heading and row results", () => {
   it("AC-66: the heading counts the passing of the confirmed cases, as the server counts them", async () => {
     // A draft is not in Y; an edited or not-passed case is not in X: the server decides, the tab shows it.
@@ -607,7 +683,8 @@ describe("EvalsTab: heading and row results", () => {
     ];
     server({ cases, runs: [], passing: 1 });
     mount();
-    expect(await screen.findByRole("heading", { name: "Eval cases · 1/3 passing" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Eval cases" })).toBeInTheDocument();
+    expect(await screen.findByTestId("passing-badge")).toHaveTextContent("1 / 3 passing");
   });
 
   it("AC-67: each state of a row reads as text: passed, not passed with the count, error with its reason, never run", async () => {
@@ -680,7 +757,7 @@ describe("EvalsTab: row actions", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Run case Null check" })).toBeEnabled());
     expect(await screen.findByRole("group", { name: "Recall" })).toHaveTextContent("25%");
     expect(within(screen.getByText("Null check").closest("li")!).getByText("Passed · expected 1, got 1")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Eval cases · 1/1 passing" })).toBeInTheDocument();
+    expect(screen.getByTestId("passing-badge")).toHaveTextContent("1 / 1 passing");
   });
 
   it("AC-25: Run on a row asks first about this one case and the model, sends nothing before Start, then starts a single run of it", async () => {

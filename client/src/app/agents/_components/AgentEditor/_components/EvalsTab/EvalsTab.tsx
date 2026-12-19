@@ -90,8 +90,13 @@ export function EvalsTab({ agent }: { agent: Agent }) {
       <section style={s.section} aria-label={t("tab.casesHeading")}>
         <div style={s.head}>
           <h2 ref={casesHeading} tabIndex={-1} style={{ ...s.h2, outline: "none" }}>
-            {cases.data ? t("tab.casesHeadingCount", { passing: cases.data.passing, confirmed: cases.data.confirmed }) : t("tab.casesHeading")}
+            {t("tab.casesHeading")}
           </h2>
+          {cases.data && (
+            <span style={s.badge} data-testid="passing-badge">
+              {t("tab.passingBadge", { passing: cases.data.passing, confirmed: cases.data.confirmed })}
+            </span>
+          )}
           <span style={s.spacer} />
           {runBlocker && cases.data && runs.data && <span style={s.hint}>{runBlocker}</span>}
           <Button kind="secondary" size="sm" icon="Plus" onClick={() => setCreating(true)}>

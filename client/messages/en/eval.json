@@ -97,7 +97,7 @@
   },
   "tab": {
     "casesHeading": "Eval cases",
-    "casesHeadingCount": "Eval cases · {passing}/{confirmed} passing",
+    "passingBadge": "{passing} / {confirmed} passing",
     "loadingCases": "Loading cases…",
     "emptyCases": "No eval cases yet.",
     "draftBadge": "Draft",

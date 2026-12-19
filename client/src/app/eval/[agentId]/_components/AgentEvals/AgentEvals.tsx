@@ -12,11 +12,10 @@ import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { RunHistory } from "@/components/eval-compare";
-import { EvalState, NewerFullNote, RunMetricTiles, StartRunDialog, type DeltaDirection } from "@/components/eval-runs";
+import { EvalState, NewerFullNote, RunMetricTiles, StartRunDialog, useMetricChanges } from "@/components/eval-runs";
 import { PageContainer } from "@/components/page-shell";
-import { metricDelta, metricSeries, type DeltaMetric } from "@/lib/eval-delta";
 import { useFocusAfterRunStart } from "@/lib/eval-focus";
-import { formatDeltaPoints, isMissingId } from "@/lib/eval-format";
+import { isMissingId } from "@/lib/eval-format";
 import { formatDateTimeShort } from "@/lib/format";
 import { useAgent } from "@/lib/hooks/agents";
 import { useAgentEvalCases, useAgentEvalRuns } from "@/lib/hooks/evals";
@@ -26,7 +25,6 @@ import { s } from "./styles";
 
 /** The server sends the newest 50 runs (`AgentEvalRunList.runs`): at 50 the real count is unknown. */
 const RUN_LIST_LIMIT = 50;
-const DELTA_METRICS = ["recall", "precision", "grounding"] as const satisfies readonly DeltaMetric[];
 
 export function AgentEvals({ agentId }: { agentId: string }) {
   const t = useTranslations("eval");
@@ -37,6 +35,8 @@ export function AgentEvals({ agentId }: { agentId: string }) {
   const [starting, setStarting] = React.useState(false);
   const running = runs.data?.runs.some((r) => r.status === "running") ?? false;
   const { headingRef, onStarted } = useFocusAfterRunStart(running, starting);
+  // A hook: it runs before the early return for a missing agent.
+  const { deltas, directions, trends } = useMetricChanges(runs.data);
 
   const crumb = [
     { label: t("page.crumbSkillsLab") },
@@ -79,21 +79,6 @@ export function AgentEvals({ agentId }: { agentId: string }) {
   const ready = !!cases.data && !!runs.data;
   const list = runs.data;
   const latest = list?.usable[0] ?? null;
-
-  const deltas: Partial<Record<DeltaMetric, string>> = {};
-  const directions: Partial<Record<DeltaMetric, DeltaDirection>> = {};
-  const trends: Partial<Record<DeltaMetric, number[]>> = {};
-  if (list && latest) {
-    for (const metric of DELTA_METRICS) {
-      const d = metricDelta(metric, list.usable);
-      if (d.kind === "delta") directions[metric] = d.direction;
-      deltas[metric] =
-        d.kind === "delta"
-          ? t(`agentPage.delta.${d.direction}`, { points: formatDeltaPoints(d.value) })
-          : t(`agentPage.noDelta.${d.reason}`);
-      trends[metric] = metricSeries(metric, list.usable);
-    }
-  }
 
   // Header line from the lists already loaded: the dataset and size of the latest run.
   const shown = latest ?? list?.runs[0] ?? null;
