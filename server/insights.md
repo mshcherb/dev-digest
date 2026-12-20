@@ -40,6 +40,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** see 2026-12-09 "NFR-03 \"500 documents within 2 s\" fails in the full `pnpm test` run".
 **Do instead:** a timing test under parallel suites takes the fastest of up to 3 attempts, each with its own repository and app, instead of `retry`. A red result is now a regression.
 
+### 2026-12-20 — the A → B eval sensitivity check: replace the prompt, judge by flips, not one recall
+**Where:** `server/docs/eval-pipeline.md:362` (`Sensitivity check (A → B)`)
+**Symptom:** baseline `2dec7297` → bad v2 `bd448e0a` (whole prompt replaced) gave 5 flips in the predicted direction and recall 0.2 → 0; the appended override (`b81691b4`, see «an appended "report nothing" override does not make a bad-prompt eval run») did not. The same original prompt later gave recall 0.4 (`1d4f6dfb`) against 0.2 at baseline.
+**Cause:** one trial per case and 5 `must_find` cases: recall moves in 20-point steps, and a timeout shrinks the denominator (the "changed" run's 0.25).
+**Do instead:** for an A → B check use a replacing bad prompt and count expectation flips plus a metric move of at least 20 points or to n/a; never read a single-run recall change of one step as an effect. Run table and Compare readout: the doc above.
+
 ## What Doesn't Work
 <!-- Dead ends, rejected approaches, antipatterns: what was tried, why it failed, what to do instead. Most valuable section. -->
 

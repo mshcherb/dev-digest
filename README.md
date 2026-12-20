@@ -82,7 +82,7 @@ Beyond the starter, on this branch:
   the scoring. History, trend chart, run comparison and Promote of a run's configuration live under **Eval Dashboard**
   and the agent's **Evals** tab. Runs cost real model calls (10 starts a minute at most; one API instance per
   database). `cd server && pnpm verify:l06` proves the pipeline offline. The paid dataset and sensitivity runs
-  (AC-79, AC-80) are **not done yet**. Not the root `evals/` folder, which checks the repo's own skills. See
+  (AC-79, AC-80) were done on 2026-12-19 (A → B results in the doc below). Not the root `evals/` folder, which checks the repo's own skills. See
   [`server/docs/eval-pipeline.md`](server/docs/eval-pipeline.md) and
   [`client/docs/eval-pages.md`](client/docs/eval-pages.md).
 

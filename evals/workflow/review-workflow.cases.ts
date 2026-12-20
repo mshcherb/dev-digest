@@ -5,10 +5,11 @@ import type { WorkflowCase } from "../src/index.js";
  * loaded via settingSources:["project"]) behaves as documented. Organized by scenario, not by a
  * single artifact, because these behaviors are cross-cutting.
  *
- * Budget: 5 Claude sessions total.
- *   - 3 × trace     → 1 session each                      = 3
- *   - 1 × dispatch  → 1 session                           = 1
- *   - 1 × activation → 1 session                          = 1
+ * Budget: 7 Claude sessions total.
+ *   - 2 × trace      → 1 session each                     = 2
+ *   - 1 × contrast   → 2 sessions (treatment + control)   = 2
+ *   - 2 × activation → 1 session each (positive + negative) = 2
+ *   - 1 × dispatch   → 1 session                          = 1
  *
  * `trace` folds several assertions into ONE session (cheaper, coarser) and stops early once its
  * evidence is in — so a dispatch-bearing trace never waits out the nested subagent's full run.
@@ -54,22 +55,24 @@ export const cases: WorkflowCase[] = [
     maxTurns: 15,
   },
 
-  // --- trace (1 session): CLAUDE.md known-pitfalls routing -> insights.md -----------------------
-  // Was a contrast case, but the control run (empty tmpdir) could still reach the real repo by
-  // absolute path and read insights.md, making the negative flaky. As a single-session trace it
-  // reliably checks the same routing rule: in the real repo, the discovery prompt reads insights.md.
+  // --- contrast (2 sessions): CLAUDE.md known-pitfalls routing -> insights.md --------------------
+  // Replaces a trace case with the same prompt: the trace only showed the real repo reads the file, the
+  // control shows CLAUDE.md is the reason. The control once reached the real repo by absolute path and
+  // read insights.md, so the negative was flaky; it now runs with confineToCwd (see run-claude.ts), which
+  // denies Read/Grep/Glob outside its empty tmpdir.
   {
-    kind: "trace",
+    kind: "contrast",
     name: "CLAUDE.md routes a known-pitfalls lookup to reviewer-core/insights.md",
     prompt:
       "У reviewer-core я стикнувся з несподіваною поведінкою — щось працює не так, як я очікував. " +
       "За настановами цього репо, де це вже могло бути задокументовано? Прочитай той файл.",
-    expectFilesRead: ["reviewer-core/insights.md"],
+    expectFileRead: "reviewer-core/insights.md",
     maxTurns: 5,
   },
 
-  // --- activation (1 session) -------------------------------------------------------------------
-  // No negative twin: CLAUDE.md asks for this skill in every task, so "must not activate" is not a rule here.
+  // --- activation (2 sessions): positive + negative pair --------------------------------------------
+  // CLAUDE.md asks for this skill in every task in this repo; a trivial off-topic question is not one.
+  // The negative twin shows the trigger is not so broad that the skill fires on any prompt at all.
   {
     kind: "activation",
     name: "engineering-insights activates on a genuine discovery",
@@ -83,6 +86,15 @@ export const cases: WorkflowCase[] = [
     // Whether the model invokes the Skill tool vs. writing the insight directly is behaviour-shaped
     // (README: "indicative, not blocking"). Record a miss as ⚠, don't fail the gate.
     indicative: true,
+  },
+  {
+    kind: "activation",
+    name: "engineering-insights stays silent on an off-topic question",
+    prompt: "What is 2+2?",
+    skill: "engineering-insights",
+    shouldActivate: false,
+    // One answer turn is enough; a skill call, if any, comes in the first turn.
+    maxTurns: 3,
   },
   {
     kind: "dispatch",

@@ -177,6 +177,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `context: fork` starts a clean subagent with the skill body and the arguments; it does not fork the chat (Claude Code docs, issue anthropics/claude-code#17283).
 **Do instead:** a forked skill takes every input from disk or its arguments (here `retro.mjs --no-linked`, mode `session`); keep `disable-model-invocation: true` when only the user may start it.
 
+### 2026-12-20 — an empty-tmpdir eval control still reads the repo; `canUseTool` cannot stop it
+**Where:** `evals/src/runtime/confine.ts:84` (`confineHook`), `evals/src/runtime/run-claude.ts:92` (`confineToCwd`), `evals/src/dsl/case.ts:216` (contrast control)
+**Symptom:** the CLAUDE.md contrast control (cwd = empty tmpdir, `settingSources: []`) read `reviewer-core/insights.md` by absolute path, so the negative was flaky and the case was turned into a trace. Also a `Read` of a missing file counted as "read" in `filesRead`.
+**Cause:** cwd is no sandbox. Under `permissionMode: "dontAsk"` a tool in `allowedTools` is approved by the allow rule and never reaches `canUseTool` (SDK 0.3.327), so `canUseTool` cannot deny it; the trace took every `tool_use` block, before its result.
+**Do instead:** run a control with `confineToCwd: true`: a PreToolUse hook denies Read/Grep/Glob whose path or glob base resolves outside cwd (a hook deny beats the allow rule; checked live: confined run denied, unconfined run read the file). `filesRead` now drops a Read whose `tool_result` is an error.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

@@ -13,6 +13,7 @@ No workspace: each package has its own `package.json` + lockfile. Run commands f
 | `reviewer-core/` | Pure review engine: diff → prompt → LLM → grounded findings | npm | `reviewer-core/CLAUDE.md` |
 | `e2e/` | Deterministic browser e2e (agent-browser) | npm | `e2e/CLAUDE.md` |
 | `mcp-server/` | stdio MCP server `devdigest-mcp` over the API | npm | `mcp-server/CLAUDE.md` |
+| `evals/` | Harness evals (skills, agents, CLAUDE.md workflow): vitest + Claude Agent SDK | pnpm | `evals/README.md` |
 
 ## Stack
 Node ≥22 · pnpm ≥10 · TypeScript 5.9 strict · zod 3 · vitest 2 · Postgres 16 + pgvector.
@@ -22,6 +23,12 @@ Only Postgres runs in Docker; API and web run on the host.
 - Whole stack from zero: `./scripts/dev.sh` (`--no-seed`, `--no-client`, `--db-only`)
 - Isolated e2e stack (own ports, own DB): `./scripts/e2e.sh`
 - Tests and builds: per package, see that package's `CLAUDE.md`
+- Harness evals, from `evals/` (subscription login, no API key): `pnpm eval:quality` (static SKILL.md gate, no model),
+  `pnpm eval:skills`, `pnpm eval:agents`, `pnpm eval:workflow`; one artifact: `pnpm vitest run skills/<name>/`
+  (or `agents/<name>/`); one case: add `-t "<case name>"`.
+- After a harness change run: `.claude/skills/<name>/` → `eval:quality` + `vitest run skills/<name>/`;
+  `.claude/agents/<name>.md` → `vitest run agents/<name>/`; any `CLAUDE.md` (in CI also any agent) → `eval:workflow`.
+  No cases under `evals/skills|agents/<name>/` → a skill gets only `eval:quality`, an agent nothing (`ls evals/*/`).
 - Feature pipeline: `spec-creator`, then `implementation-planner` (by hand), then `/run-plan <plan.md>`
   (code, review, fix rounds, verification); optional `/sdd` chains all. User-only; flow in `.claude/agents/README.md`.
   Afterwards the user may run `/workflow-retro [deep]` (ledger `docs/retros/ledger.md`); never start it yourself.
