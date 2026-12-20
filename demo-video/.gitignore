@@ -1,0 +1,12 @@
+# Generated media stays out of git; the workflow (code, texts, timings) is versioned.
+node_modules/
+out/
+public/shots/
+public/*.mp3
+audio/*.mp3
+audio/*.err
+audio/*.json
+!audio/sentences.json
+!audio/cuts.json
+!audio/vo.json
+voice-tests/

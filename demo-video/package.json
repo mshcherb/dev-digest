@@ -1,0 +1,22 @@
+{
+  "name": "devdigest-demo-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "capture": "node capture/capture.mjs",
+    "draft": "remotion render src/index.ts EvalDemo out/draft.mp4 --scale=0.5",
+    "render": "remotion render src/index.ts EvalDemo out/eval-pipeline-demo.mp4 --crf=18"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.550",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "playwright-core": "^1.66.1",
+    "typescript": "5.9"
+  }
+}

@@ -198,6 +198,9 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 ### 2026-11-29 — pr-self-review skill + push/PR gate
 Added `.claude/skills/pr-self-review` (routing → parallel skill reviewers + deterministic checks → verified criticals → verdict in code) and Bash hooks in `.claude/settings.json`; `git push` / `gh pr create|merge` now need a passing review of HEAD. Evals iteration-1: 100% vs 70% baseline; in checkouts without `node_modules` the verdict is `incomplete`. Left: make `devdigest/self-review` a required check in GitHub branch protection (user setting).
 
+### 2026-12-20 — feature-demo-video skill + `demo-video/` package
+Added `.claude/skills/feature-demo-video` (adapted: dark theme, Linux Chromium, DevDigest section) and `demo-video/` (Remotion + Playwright capture + ElevenLabs one-take voice pipeline); first output: 1:52 Eval Pipeline demo, 1 529 of 10 000 free credits. Left: `demo-video/` is in no CI filter and no pr-self-review routing rule (see «pr-self-review passes a new package…»).
+
 ## Open Questions
 <!-- Unresolved issues. When one is answered, add a new entry in the right section that cites this title. -->
 
