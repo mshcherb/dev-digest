@@ -31,6 +31,7 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  evalAction,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -39,6 +40,8 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** The eval-case action; rendered last in the action row. */
+  evalAction?: React.ReactNode;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -52,8 +55,8 @@ export function FindingCard({
   const muted = accepted || dismissed;
 
   return (
-    <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
-      <div onClick={() => setExpanded((e) => !e)} style={s.header}>
+    <div data-finding-id={f.id} style={s.card(!!focused, sevColor)}>
+      <div onClick={() => setExpanded((e) => !e)} style={{ ...s.header, ...s.dimmed(muted) }}>
         <div style={s.badgeWrap}>
           <SeverityBadge severity={f.severity as Severity} compact />
         </div>
@@ -76,17 +79,19 @@ export function FindingCard({
 
       {expanded && (
         <div style={s.body}>
-          <div style={s.prose}>
-            <Markdown>{f.rationale}</Markdown>
-          </div>
-          {f.suggestion && (
-            <div style={s.suggestionWrap}>
-              <div style={s.suggestionLabel}>{t("finding.suggestedFix")}</div>
-              <div style={s.prose}>
-                <Markdown>{f.suggestion}</Markdown>
-              </div>
+          <div style={s.dimmed(muted)}>
+            <div style={s.prose}>
+              <Markdown>{f.rationale}</Markdown>
             </div>
-          )}
+            {f.suggestion && (
+              <div style={s.suggestionWrap}>
+                <div style={s.suggestionLabel}>{t("finding.suggestedFix")}</div>
+                <div style={s.prose}>
+                  <Markdown>{f.suggestion}</Markdown>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div style={s.actions}>
             <Button
@@ -109,6 +114,7 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {evalAction}
           </div>
         </div>
       )}

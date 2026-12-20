@@ -75,6 +75,17 @@ Each package has its own README with deeper diagrams:
 - **Agents** — five built-in reviewers (General, Security, Performance, Test Quality, API Contract); create/edit your own (model + system prompt).
 - **Run a review** — single-pass analysis returning structured findings (severity + score), with the grounding gate and repo-map context working from the start.
 
+Beyond the starter, on this branch:
+
+- **Eval pipeline** — turn an accepted or dismissed finding (or a hand-written diff) into a frozen eval case, run an
+  agent's confirmed cases through the review engine, and get recall, precision and grounding pass rate with no model in
+  the scoring. History, trend chart, run comparison and Promote of a run's configuration live under **Eval Dashboard**
+  and the agent's **Evals** tab. Runs cost real model calls (10 starts a minute at most; one API instance per
+  database). `cd server && pnpm verify:l06` proves the pipeline offline. The paid dataset and sensitivity runs
+  (AC-79, AC-80) are **not done yet**. Not the root `evals/` folder, which checks the repo's own skills. See
+  [`server/docs/eval-pipeline.md`](server/docs/eval-pipeline.md) and
+  [`client/docs/eval-pages.md`](client/docs/eval-pages.md).
+
 ## Roadmap
 
 These are intentionally **not** in the starter — each milestone adds one back:
@@ -86,7 +97,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M3 | Intent layer (built) · Smart Diff (built) |
 | M4 | `devdigest-mcp` server · Blast Radius (reads `repo-intel`) |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
-| M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
+| M6 | Eval pipeline (built) · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
 | M8 | Plugin export/import · Agent performance dashboard · weekly digest |
 
@@ -157,6 +168,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | reviewer-core (engine) | `reviewer-core.yml` | no |
 | mcp-server (unit, no network) | `mcp-server.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
+| harness evals (changed skills and agents, OpenRouter) | `evals.yml` | no |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
 Postgres); everything else is hermetic. The browser e2e flows live in

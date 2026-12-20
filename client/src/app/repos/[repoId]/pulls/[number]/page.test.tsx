@@ -10,6 +10,7 @@ import { mockApi, renderWithProviders, type ApiReply } from "@/test/render";
 import { BRIEF, briefResponse } from "@/test/brief-fixture";
 import { ToastProvider } from "@/lib/toast";
 import brief from "../../../../../../messages/en/brief.json";
+import evalMessages from "../../../../../../messages/en/eval.json";
 import prReview from "../../../../../../messages/en/prReview.json";
 import runs from "../../../../../../messages/en/runs.json";
 import shell from "../../../../../../messages/en/shell.json";
@@ -90,7 +91,7 @@ function open(search: string, stored: PrIntentRecord | null, extra: Record<strin
     ...extra,
   });
   const view = renderWithProviders(
-    <NextIntlClientProvider locale="en" messages={{ brief, prReview, runs, shell }}>
+    <NextIntlClientProvider locale="en" messages={{ brief, eval: evalMessages, prReview, runs, shell }}>
       <PRDetailPage />
     </NextIntlClientProvider>,
   );
@@ -234,7 +235,7 @@ describe("PR page: refresh after a run", () => {
     const view = render(<PRDetailPage />, {
       wrapper: ({ children }) => (
         <QueryClientProvider client={client}>
-          <NextIntlClientProvider locale="en" messages={{ brief, prReview, runs, shell }}>
+          <NextIntlClientProvider locale="en" messages={{ brief, eval: evalMessages, prReview, runs, shell }}>
             <ToastProvider>{children}</ToastProvider>
           </NextIntlClientProvider>
         </QueryClientProvider>

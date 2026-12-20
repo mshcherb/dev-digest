@@ -64,6 +64,11 @@ export function formatDateTime(iso: string | null | undefined): string {
   return formatDate(iso, (d) => d.toLocaleString());
 }
 
+/** Short locale date + time without seconds, e.g. "11/29/26, 3:04 PM": for narrow table cells. */
+export function formatDateTimeShort(iso: string | null | undefined): string {
+  return formatDate(iso, (d) => d.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }));
+}
+
 /** Locale time of day only, e.g. "3:04:05 PM". */
 export function formatTime(iso: string | null | undefined): string {
   return formatDate(iso, (d) => d.toLocaleTimeString());

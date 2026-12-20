@@ -92,6 +92,9 @@ means editing the flows.
 | 09 | "Couldn’t load project documents" and "The repository is not cloned yet, so there is nothing to scan." | `client/messages/en/context.json` (`errors.title`, `errors.repo_not_cloned`); the seeded repo has `clone_path` null: `server/src/db/seed.ts:87` (`clonePath`), no clone folder involved |
 | 10 | "No brief yet" and "Generate brief" | `client/messages/en/brief.json` (`section.empty`, `section.generate`), rendered by `BriefStatus`; the seeded PR #482 has no stored brief (no `pr_brief` row in `server/src/db/seed.ts`) |
 | 10 | the Risk Brief row with `deepseek/deepseek-v4-flash` | `client/src/lib/feature-models.ts` (`FEATURE_MODELS`, id `risk_brief`: `label`, `defaultModel`); the seed sets no `feature_models` choice; a keyless API lists no live models, so the picker shows the raw id |
+| 11 | "No eval cases yet." and "No runs yet." in the Evals tab, `tab=evals` in the URL | `client/messages/en/eval.json` (`tab.emptyCases`, `tab.emptyRuns`), rendered by `EvalsTab`; the tab key in `?tab=` is set by `AgentsLayout`; the seed has no `agent_eval_cases` and no `agent_eval_runs` row |
+| 11 | "Recent eval runs of all agents", "No eval runs yet. Run the evals of an agent from its Evals tab.", "never run" | `client/messages/en/eval.json` (`dashboard.subtitle`, `dashboard.empty`, `tab.neverRun`), rendered by `EvalDashboard` and `AgentList`; the same empty seed |
+| 11 | "All agents" and "No finished full run yet." | `client/messages/en/eval.json` (`agentPage.allAgents`, `tab.tilesEmpty`), rendered by `AgentEvals` at `/eval/<agentId>` |
 
 Two non-obvious facts behind flow 04:
 

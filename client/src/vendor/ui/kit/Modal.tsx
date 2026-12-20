@@ -21,7 +21,7 @@ export function Modal({
   const bodyRef = React.useRef<HTMLDivElement>(null);
   const dialogRef = useDialogFocus(bodyRef, onClose);
   return (
-    <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 50, padding: 28 }}>
+    <div style={{ position: "fixed", inset: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", placeItems: "center", zIndex: 50, padding: 28 }}>
       <div
         onClick={onClose}
         style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)", animation: "ddfadein .15s ease" }}

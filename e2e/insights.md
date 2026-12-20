@@ -36,6 +36,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Do instead** For every new `NN-*.flow.json`, add a row to both files, naming the message keys the flow waits for.
 
 ## Tool & Library Notes
+
+### 2026-12-19 — `agent-browser screenshot --full` captures only the first screen of an app page
+**Where:** n/a — agent-browser CLI behaviour with the app shell's inner scroll container
+**Symptom:** a "full page" screenshot of the Evals tab stopped at the viewport bottom, with no run history in it.
+**Cause:** the document does not scroll; the app shell's `main` (overflow `auto`) does, and `--full` measures only the document.
+**Do instead:** `eval` a script that finds the heading's nearest `overflowY: auto|scroll` ancestor and sets its `scrollTop`, then take a normal screenshot of each section.
 <!-- Dependency and tooling quirks: name the package and version. -->
 
 ### 2026-11-30 — `wait --text` sees CSS-transformed text

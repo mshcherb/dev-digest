@@ -78,6 +78,40 @@ shared adapters cannot count requests or bound the whole call:
 
 The whole flow, limits and log line: [pr-brief.md](pr-brief.md).
 
+## The eval call
+
+An eval run (`POST /agents/:id/eval-runs`) is a third transport. It runs `reviewPullRequest` of reviewer-core per
+case, but with its own provider, `SdkEvalProvider`, not `container.llm(id)`, because the shared adapters cannot count
+requests or end a call at a deadline: `server/src/modules/evals/infrastructure/sdk-eval.provider.ts:97`
+(`SdkEvalProvider`). It serves `openai`, `anthropic` and `openrouter` (the agent's own provider and model) and
+implements `completeStructured` only. Unlike the brief it **does** re-ask. Flow, limits and recovery:
+[eval-pipeline.md](eval-pipeline.md).
+
+- **Key.** From `SecretsProvider` by provider; a missing key is `config_error` (500) naming the provider, checked
+  when the run starts: `server/src/modules/evals/infrastructure/eval-model-keys.ts:14` (`keyFor`).
+- **One fresh SDK client per answer, `maxRetries: 0`**, every request through a counting `fetch`
+  (`server/src/modules/evals/infrastructure/counting-transport.ts:5`, `CountingTransport`; a small copy of the
+  brief's, the modules do not import each other).
+- **Request budget.** At most 5 HTTP requests per model answer: the first ask, up to 2 re-asks after an invalid
+  answer, and transport retries together. Retried: no response, 408, 409, 429 and 5xx, with pauses of 0.5, 1.5,
+  3 and 5 s; any other status is `provider_error`
+  (`sdk-eval.provider.ts:178`, `send`; `:26`, `BACKOFF_MS`). Input over 60 000 estimated tokens (characters / 4)
+  is `input_too_large` before any request (`sdk-eval.provider.ts:136`, `completeStructured`).
+- **Deadline.** One 180 s deadline per case, waits included, enforced by the engine
+  (`server/src/modules/evals/infrastructure/reviewer-core-case.engine.ts:90`); the SDK timeout is 200 s so it never
+  ends a call first (`sdk-eval.provider.ts:24`).
+- **Output limit.** 16 000 tokens per request, which the review adapters do not set; Anthropic keeps 4 096
+  (`server/src/modules/evals/domain/constants.ts:14-15`). OpenAI reasoning models take `max_completion_tokens`
+  and no temperature, the others `temperature: 0` (`sdk-eval.provider.ts:254-257`).
+- **Anthropic re-ask.** After a forced `tool_use` the API rejects plain text, so an invalid answer is answered
+  with an error `tool_result` (`sdk-eval.provider.ts:360-365`).
+- **Cost.** OpenRouter `usage.cost` when present, else the injected estimate (the `PriceBook`), Anthropic and OpenAI
+  the estimate. Cost is **unknown** (`null`) when a request may have been billed without a readable answer
+  (no response, aborted in flight, unreadable body) or an answer has no usage or no price; an HTTP error answer is
+  treated as not billed (`sdk-eval.provider.ts:197-210`, `:218-235`). A run with an unknown case cost shows a
+  lower bound. Eval cost is stored in `eval_runs` / `eval_run_results`, never in `agent_runs`, so the PR list cost
+  does not include it.
+
 ## Structured output: retry and repair live in the provider
 
 The engine makes one `completeStructured` call per chunk and does not retry itself. Each provider

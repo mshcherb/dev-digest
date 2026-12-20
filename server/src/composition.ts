@@ -10,7 +10,7 @@
  */
 import type { FastifyPluginAsync } from 'fastify';
 import type { Container } from './platform/container.js';
-import type { Logger } from './kernel/ports.js';
+import type { Clock, Logger } from './kernel/ports.js';
 import { createConventionsModule } from './modules/conventions/index.js';
 import { createBlastModule } from './modules/blast/index.js';
 import { createBriefModule, type Timer } from './modules/brief/index.js';
@@ -25,6 +25,7 @@ import { createWorkspaceModule } from './modules/workspace/index.js';
 import { createAgentsModule, type AgentsFacade } from './modules/agents/index.js';
 import { createReviewsModule, type ReviewsFacade } from './modules/reviews/index.js';
 import { createRepoIntelModule, type RepoIntel } from './modules/repo-intel/index.js';
+import { createEvalsModule, type EvalsFacade, type Timer as EvalsTimer } from './modules/evals/index.js';
 
 /** Module-level test doubles (adapter doubles live in `ContainerOverrides`). */
 export interface ModuleOverrides {
@@ -32,6 +33,8 @@ export interface ModuleOverrides {
   repoIntel?: RepoIntel;
   /** Brief module doubles: the model transport, its timers and its logger. */
   brief?: { fetch?: typeof fetch; timer?: Timer; logger?: Logger };
+  /** Evals module doubles: the model transport, its timers, the clock and the logger. */
+  evals?: { fetch?: typeof fetch; timer?: EvalsTimer; clock?: Clock; logger?: Logger };
 }
 
 /** Facades of modules that other modules or the app consume. */
@@ -39,6 +42,7 @@ export interface AppModules {
   agents: AgentsFacade;
   reviews: ReviewsFacade;
   repoIntel: RepoIntel;
+  evals: EvalsFacade;
 }
 
 export interface ComposedApp {
@@ -116,9 +120,31 @@ export function composeModules(
     ...(overrides.brief?.fetch ? { fetch: overrides.brief.fetch } : {}),
     ...(overrides.brief?.timer ? { timer: overrides.brief.timer } : {}),
   });
+  const evals = createEvalsModule({
+    db: container.db,
+    secrets: container.secrets,
+    // Other modules are reached through their facades only; `decidedFinding` is the finding lookup.
+    reviews: {
+      find: (workspaceId, findingId) => reviews.facade.decidedFinding(workspaceId, findingId),
+      pullRef: (workspaceId, prId) => reviews.facade.pullRef(workspaceId, prId),
+      diffForPull: (workspaceId, prId) => reviews.facade.diffForPull(workspaceId, prId),
+      promptFormat: reviews.facade.promptFormat,
+    },
+    agents: agents.facade,
+    estimateCost: (model, tokensIn, tokensOut) => container.priceBook.estimate(model, tokensIn, tokensOut),
+    logger: overrides.evals?.logger ?? logger,
+    ...(overrides.evals?.fetch ? { fetch: overrides.evals.fetch } : {}),
+    ...(overrides.evals?.timer ? { timer: overrides.evals.timer } : {}),
+    ...(overrides.evals?.clock ? { clock: overrides.evals.clock } : {}),
+  });
 
   return {
-    modules: { agents: agents.facade, reviews: reviews.facade, repoIntel: repoIntel.facade },
+    modules: {
+      agents: agents.facade,
+      reviews: reviews.facade,
+      repoIntel: repoIntel.facade,
+      evals: evals.facade,
+    },
     // Same order as the former `modules/index.ts` registry.
     routes: [
       settings.routes,
@@ -135,6 +161,7 @@ export function composeModules(
       blast.routes,
       brief.routes,
       conventions.routes,
+      evals.routes,
     ],
     registerJobs() {
       repos.registerJobs(); // clone

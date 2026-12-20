@@ -28,6 +28,13 @@ it "characterization" in its name and in the report.
 Every test name starts with the id it proves: `it('AC-03: returns 404 when the PR is unknown', …)`, `NFR-02: …`
 or your own `E-n: …`. The verifier finds the test column of its matrix by these names.
 
+## Hard rules
+- Every Vitest test file starts with a comment block beginning with `// Covers:` that lists the behaviours the
+  file checks, one `// - …` line each. Nothing comes before it, not even the imports.
+- Code that reads the clock (`Date.now()`, `new Date()`, timers) is tested with a frozen one: `vi.useFakeTimers()`
+  and `vi.setSystemTime(<literal ISO date>)` in `beforeEach`, `vi.useRealTimers()` in `afterEach`. Never build
+  test dates from the real current time.
+
 ## Workspace
 - Work in the current working tree on the branch you were started from.
 - Never create, enter or remove a worktree. Never switch, create, rename or delete a branch.

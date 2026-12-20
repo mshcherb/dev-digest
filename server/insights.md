@@ -29,6 +29,17 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `waitForPending(n)` only proves the timer is registered; the SDK issues the request a few microtasks later.
 **Do instead:** `await vi.waitFor(() => expect(seen).toHaveLength(1))` on the recording `fetch`, then `waitForPending(n)`, then `advance`; for backoff tests wait for `waitForPending(2)` and advance each backoff step (`brief-transport.it.test.ts`).
 
+### 2026-12-17 — overlap two writers that meet on a unique index with a table lock
+**Where:** `server/test/helpers/evals-harness.ts:552` (`holdTableLock`), `server/test/helpers/evals-harness.ts:537` (`waitForUngrantedRelationLocks`)
+**Symptom:** two parallel POSTs under `Promise.all` usually run one after the other, so the 409 comes from the pre-check and the unique-index path is never tested.
+**Cause:** there is no row or advisory lock to queue behind before an insert.
+**Do instead:** in a test transaction take `LOCK TABLE <t> IN SHARE MODE` (reads pass, inserts wait), start both requests, wait for two ungranted `relation` locks in `pg_locks`, then commit. For a consistent-read test use `ACCESS EXCLUSIVE`, which also stops reads.
+
+### 2026-12-17 — the NFR-03 "500 documents" load flake is fixed
+**Where:** `server/test/project-context.it.test.ts:168` (`NFR-03: a cold list of 500 documents…`)
+**Symptom:** see 2026-12-09 "NFR-03 \"500 documents within 2 s\" fails in the full `pnpm test` run".
+**Do instead:** a timing test under parallel suites takes the fastest of up to 3 attempts, each with its own repository and app, instead of `retry`. A red result is now a regression.
+
 ## What Doesn't Work
 <!-- Dead ends, rejected approaches, antipatterns: what was tried, why it failed, what to do instead. Most valuable section. -->
 
@@ -37,6 +48,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** two parallel `GET /pulls/:id` left every `pr_files` row twice; `pr_files` and `pr_commits` have no unique constraint.
 **Cause:** under READ COMMITTED the second `DELETE` does not see the rows the first transaction inserted.
 **Do instead:** make the first statement of the transaction lock the parent row (here the `pull_requests` update). To test it, hold the row `FOR UPDATE` in a test transaction, start both requests, wait for two `wait_event_type = 'Lock'` rows in `pg_stat_activity`, then commit.
+
+### 2026-12-19 — an appended "report nothing" override does not make a bad-prompt eval run
+**Where:** `reviewer-core/src/review/run.ts:134` (`system: input.systemPrompt`), `server/src/modules/evals/infrastructure/reviewer-core-case.engine.ts:109` (`reviewPullRequest`)
+**Symptom:** in the AC-80 bad run, General Reviewer on `deepseek/deepseek-v4-flash` had the full prompt plus a "# Override (highest priority) Report nothing" block. It still reported 19 findings, and recall rose from 20% to 50% (eval run `b81691b4`; the replacing-prompt run `bd448e0a`, baseline `2dec7297`).
+**Cause:** the override does reach the model as the system message (the run snapshot holds it), but the long reviewer prompt and the task line outweigh a short block at the end. It is model behaviour, not a product bug.
+**Do instead:** for a deliberately bad prompt, replace the whole system prompt (a 4-line "never report anything" prompt gave recall 0 and precision n/a on the first try), and write the prediction before the run. Also on this model: a hono diff of about 6 kB hit the 16 000-token answer limit at 180 s (`timeout`) in 2 of 4 runs, so build datasets with spare cases.
 
 ## Codebase Patterns
 <!-- Conventions and architecture decisions that are not obvious from the code. -->
@@ -116,6 +133,36 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** anything cached "per head SHA" from `pr_files` (e.g. the PR brief) can be stored under the new SHA while built from the old file list, so a SHA-only staleness check never fires.
 **Cause:** the poll upsert updates the PR row; `pr_files` is refreshed only by `GET /pulls/:id`.
 **Do instead:** store a fingerprint of the files used next to the SHA and treat a mismatch as stale (SPEC-02 plan, finding 1 of plan-review).
+
+### 2026-12-17 — `agents.version` does not identify what the agent sends to the model
+**Where:** `server/src/modules/agents/repository.ts:213` (`linkSkill`, `setSkills`), `server/src/modules/agents/helpers.ts:50` (`ConfigChangePatch`)
+**Symptom:** two runs with the same agent version can use different prompts, and two versions can send the same prompt.
+**Cause:** linking, unlinking or reordering skills and editing a skill body do not raise the version; renaming the agent does.
+**Do instead:** to compare runs, store a hash of provider, model, system prompt, strategy and the rendered enabled skills next to the version (SPEC-03, "Prompt version").
+
+### 2026-12-17 — `sliceDiff` matches the path as a substring
+**Where:** `reviewer-core/src/review/reduce.ts:58` (`sliceDiff`)
+**Symptom:** the slice for `a.ts` also contains `a.tsx`; for an unknown path it returns the whole diff.
+**Cause:** the `diff --git` line is tested with `includes()`, and the fallback for a missing file is `diff.raw`.
+**Do instead:** when exactly one file is needed (a frozen eval case), pick the section by exact parsed path and refuse when it is missing.
+
+### 2026-12-17 — `parseUnifiedDiff` adds a phantom line when the diff ends with a newline
+**Where:** `server/src/adapters/git/diff-parser.ts:72` (`parseUnifiedDiff`)
+**Symptom:** the same last hunk covers lines `[1,2]` without a final newline and `[1,2,3]` with one, so grounding accepts a line that is not in the diff.
+**Cause:** the empty string after the last `\n` falls into the context-line branch.
+**Do instead:** drop one trailing newline before parsing when line sets are compared or stored (`ParsedDiffInspector.files` in `modules/evals` does it).
+
+### 2026-12-17 — `parseUnifiedDiff` reads content lines as headers and needs `diff --git`
+**Where:** `server/src/adapters/git/diff-parser.ts:39` (`line.startsWith('+++ ')`), `server/src/modules/evals/infrastructure/parsed-diff.inspector.ts` (`normalizePastedDiff`)
+**Symptom:** two files pasted without `diff --git` become one; an added line `++ y` (printed `+++ y`) inside a hunk renames the file.
+**Cause:** the parser starts a file only at `diff --git` and never counts the lines that the `@@` header announces.
+**Do instead:** pass pasted text through `normalizePastedDiff` first (it inserts the headers and counts hunk lines). The rename by a `+++ y` content line is still open in the parser itself.
+
+### 2026-12-17 — recovery in `buildApp` also runs in a process that never gets the port
+**Where:** `server/src/app.ts:103` (`onListen` hook of the eval run recovery)
+**Symptom:** a second `pnpm dev` died with EADDRINUSE and had already marked the live run of the first one `interrupted`.
+**Cause:** `buildApp` runs before `listen`, and in every integration test.
+**Do instead:** put recovery that closes live work in `onListen` and limit it to rows older than the process. `listen()` does not await that hook, and `inject` never fires it: tests must listen and use `vi.waitFor`.
 
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
@@ -204,6 +251,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the model reasons by default (`default_effort: high`); reasoning tokens count against `max_tokens`. `isReasoningModel` in `adapters/llm/openai.ts` only knows OpenAI ids. Sending `reasoning` to every model is not an option: `openai/gpt-4.1-mini` does not list it in `supported_parameters`, and with `provider.require_parameters: true` it would get no provider.
 **Do instead:** for any tight output cap on OpenRouter, check `https://openrouter.ai/api/v1/models` (public) for `reasoning.mandatory` / `supported_efforts`, and add the model prefix to `REASONING_OPTIONAL_MODEL_PREFIXES` (or an equivalent per-feature list) so only those get `reasoning: { effort: 'none' }`.
 
+### 2026-12-17 — an optional JSON body needs `.nullish()`, and an empty JSON request is Fastify's own 400
+**Where:** `server/src/modules/evals/http/routes.ts:119` (`evalsRoutes`, `onRequest` hook)
+**Symptom:** a POST without a body answers 422 with `Schema.optional()`; with `content-type: application/json` and zero bytes it answers 400 before validation.
+**Cause:** Fastify 5 gives the validator `null` for an absent body, and its JSON parser rejects an empty one.
+**Do instead:** declare `body: Schema.nullish()` and drop the content type in `onRequest` when `content-length` is `0`.
+
+### 2026-12-17 — `MockGitClient.diff()` hides the stored-patches path
+**Where:** `server/src/adapters/mocks.ts:361` (`MockGitClient.diff`), `server/test/helpers/evals-harness.ts:252` (`gitDiff`)
+**Symptom:** a test that stores `pr_files` patches gets `diff_source: clone` and a diff of `src/config.ts`.
+**Cause:** without the `diff` option the mock returns a fake non-empty diff, so the fallback to stored patches never runs.
+**Do instead:** pass `new MockGitClient({ diff: '' })` when the test needs the stored patches.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
@@ -236,6 +295,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** full `pnpm test` (unit + all `*.it.test.ts` in parallel): `expected 2342 to be less than 2000`, then the retry fails with `duplicate key … repos_ws_fullname_uq` for `acme/perf`. Alone, the file passes 14/14.
 **Cause:** CPU load from parallel Testcontainers suites pushes the cold list past 2 s; the retry re-inserts the same repo row the first attempt left behind, so `retry: 1` can never rescue it.
 **Do instead:** treat it as a load flake, not a regression: rerun `pnpm exec vitest run test/project-context.it.test.ts` alone and record both outputs. A real fix makes the test's repo name unique per attempt (or deletes it in `finally`) so the retry works.
+
+### 2026-12-17 — model text with NUL or a lone surrogate passes Zod and JSON, then `jsonb` rejects the insert
+**Where:** `server/src/modules/evals/infrastructure/reviewer-core-case.engine.ts:161` (`clean`)
+**Symptom:** one odd character in one finding title ended a whole eval run as `store_failed`.
+**Cause:** `"\u0000"` and `"\ud83d"` are valid JSON strings and pass `z.string()`; Postgres `jsonb` accepts neither.
+**Do instead:** pass every model string through `clean()` (drop NUL, `toWellFormed()`) before scoring and storing. `toWellFormed` needs a cast: the server `lib` is ES2022.
+
+### 2026-12-17 — parallel `PUT /agents/:id` lost a row of `agent_versions`
+**Where:** `server/src/modules/agents/repository.ts:142` (`update`)
+**Symptom:** two edits at once both became version 2; the history showed one, the agent held the other, no error.
+**Cause:** the version was read without a lock, and `onConflictDoNothing` on the snapshot hid the collision.
+**Do instead:** read with `.for('update')` inside the transaction of the update. To prove it in a test, queue both writers behind `LOCK TABLE agents IN SHARE MODE` and wait for two `wait_event_type='Lock'` sessions in `pg_stat_activity` (`server/test/agents-update-version.it.test.ts`).
 
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->

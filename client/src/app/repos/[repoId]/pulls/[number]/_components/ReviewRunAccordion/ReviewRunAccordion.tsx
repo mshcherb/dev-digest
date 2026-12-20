@@ -152,6 +152,7 @@ export function ReviewRunAccordion({
             prId={prId}
             repoFullName={repoFullName}
             headSha={headSha}
+            agentExists={!!review.agent_name}
           />
         </div>
       )}
