@@ -7,6 +7,7 @@ import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { DISALLOWED_TOOLS, EVAL_MODEL, MAX_TURNS, SPAWN_TOOLS } from "../config.js";
 import { REPO_ROOT } from "../artifacts/paths.js";
 import { subscriptionEnv } from "./env.js";
+import { confineHook } from "./confine.js";
 
 export interface Metrics {
   durationMs: number;
@@ -23,6 +24,8 @@ export interface Result {
   /** Skills activated via the Skill tool (workflow mode); name may be "plugin:skill". */
   skillsInvoked: string[];
   filesRead: string[];
+  /** Paths of Read/Grep/Glob calls denied by `confineToCwd` (they are not in `filesRead`). */
+  deniedPaths?: string[];
   numTurns: number;
   isError: boolean;
   metrics: Metrics;
@@ -42,6 +45,12 @@ export interface RunOptions {
    * (e.g. the subagent was launched) instead of waiting for a heavy nested subagent to finish.
    * On an early stop the run is NOT an error and metrics reflect only what ran before the stop.
    */
+  /**
+   * Deny Read/Grep/Glob calls whose path or pattern resolves outside `cwd` (PreToolUse hook, see
+   * confine.ts). For a control run in an empty tmpdir: without it the model can read the real
+   * checkout by absolute path. Denied calls are dropped from `filesRead` and listed in `deniedPaths`.
+   */
+  confineToCwd?: boolean;
   stopWhen?: (partial: Pick<Result, "subagents" | "filesRead" | "skillsInvoked" | "toolsUsed">) => boolean;
 }
 
@@ -59,6 +68,11 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
     systemPrompt = (systemPrompt ?? "") + directive;
   }
 
+  const cwd = opts.cwd ?? REPO_ROOT;
+  // tool_use ids the confine hook refused; their Read blocks are dropped from the trace.
+  const deniedIds = new Set<string>();
+  const deniedPaths: string[] = [];
+
   const options: Options = {
     model: opts.model ?? EVAL_MODEL,
     maxTurns: opts.maxTurns ?? MAX_TURNS,
@@ -74,7 +88,19 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
     // request. A run with on-disk config keeps the full set, as in a real session.
     ...(opts.settingSources ? {} : { tools: allowedTools }),
     disallowedTools: [...DISALLOWED_TOOLS],
-    cwd: opts.cwd ?? REPO_ROOT,
+    cwd,
+    ...(opts.confineToCwd
+      ? {
+          hooks: {
+            PreToolUse: [
+              confineHook(cwd, (id, paths) => {
+                deniedIds.add(id);
+                deniedPaths.push(...paths);
+              }),
+            ],
+          },
+        }
+      : {}),
     // Default: do NOT load on-disk config — isolates the injected artifact. workflowTask overrides.
     settingSources: opts.settingSources ?? [],
     env: subscriptionEnv(),
@@ -84,7 +110,12 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
   const tools: string[] = [];
   const subagents: string[] = [];
   const skills: string[] = [];
-  const reads: string[] = [];
+  // Read calls with their tool_use id: a call the confine hook denies is removed afterwards.
+  const readCalls: Array<{ id: string | undefined; path: string }> = [];
+  // A Read whose tool_result is an error (missing file, denied) read nothing, so it is not a read either.
+  const failedIds = new Set<string>();
+  const reads = () =>
+    readCalls.filter((r) => !r.id || (!deniedIds.has(r.id) && !failedIds.has(r.id))).map((r) => r.path);
   let resultText = "";
   let isError = false;
   let numTurns = 0;
@@ -120,7 +151,7 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
             }
             if (block.name === "Read") {
               const fp = input.file_path ?? input.path;
-              if (fp) reads.push(fp);
+              if (fp) readCalls.push({ id: block.id, path: fp });
             }
             if (block.name === "Skill") {
               const s = input.skill ?? input.command;
@@ -131,7 +162,7 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
             if (
               opts.stopWhen?.({
                 subagents: [...new Set(subagents)],
-                filesRead: reads,
+                filesRead: reads(),
                 skillsInvoked: [...new Set(skills)],
                 toolsUsed: [...new Set(tools)],
               })
@@ -139,6 +170,13 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
               stoppedEarly = true;
               break loop;
             }
+          }
+        }
+      } else if (msg.type === "user") {
+        const content = (msg.message as any)?.content;
+        if (Array.isArray(content)) {
+          for (const block of content) {
+            if (block?.type === "tool_result" && block.is_error && block.tool_use_id) failedIds.add(block.tool_use_id);
           }
         }
       } else if (msg.type === "result") {
@@ -166,7 +204,8 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
     toolsUsed: [...new Set(tools)],
     subagents: [...new Set(subagents)],
     skillsInvoked: [...new Set(skills)],
-    filesRead: reads,
+    filesRead: reads(),
+    ...(opts.confineToCwd ? { deniedPaths } : {}),
     numTurns,
     isError,
     metrics: { durationMs, inputTokens, outputTokens, toolCallCount },

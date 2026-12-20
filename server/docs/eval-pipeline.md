@@ -329,8 +329,8 @@ The test names and the stand-in `pnpm` used by the extra-script tests are in
 
 ## Dataset and sensitivity checklist (AC-79, AC-80)
 
-**Status: not done.** The two criteria are manual and need paid model runs. They have **not** been run, and
-nothing here is a result. This is the procedure from the plan
+**Status: done on 2026-12-19**, results in [Sensitivity check (A → B)](#sensitivity-check-a--b) below. The two
+criteria are manual and need paid model runs. This is the procedure from the plan
 (`specs/2026-12-17-eval-pipeline/plan.md`, "Preparation for AC-79 and AC-80").
 
 Starting point recorded in the plan on 2026-12-17 (not re-checked here): 0 accepted and 7 dismissed findings,
@@ -358,6 +358,40 @@ expectations whose outcome changed (at least 2, in the predicted direction) and 
 20 percentage points or to n/a. If the baseline recall is 0 or null the set cannot show a fall: fix the dataset
 first. Restore the baseline prompt afterwards (Promote of the baseline run does this for provider, model,
 strategy and prompt, not for skills).
+
+## Sensitivity check (A → B)
+
+Run by hand on 2026-12-19 (AC-79, AC-80). Agent General Reviewer, model `deepseek/deepseek-v4-flash`, dataset
+version `76a6abed…`: 10 confirmed cases (5 `must_find`, 5 `must_not_flag`) made from findings on hono PRs. No case
+was touched between the runs. Model cost of all runs below together ≈ $0.04.
+
+| Run | Eval run | Agent version · prompt | Recall | Precision | Status |
+|---|---|---|---|---|---|
+| baseline (A) | `2dec7297` | v3 · original prompt | 0.2 | 0.2 | completed |
+| changed | `8922fc86` | v4 · original + "runtime correctness bugs only" scope | 0.25 | 0.5 | completed_with_errors (1 timeout) |
+| bad, override appended | `b81691b4` | v5 · original + "Override: report nothing" block | 0.5 | 0.4 | completed_with_errors (1 timeout) |
+| bad v2 (B) | `bd448e0a` | v6 · prompt replaced by a 4-line "never report anything" | 0 | n/a | completed |
+
+What it shows:
+
+- **The metrics move when the prompt changes.** Baseline → bad v2 flips 5 expectations, all in the predicted
+  direction: the off-by-one `must_find` case goes matched → missed, and four `must_not_flag` cases go
+  violated → clean. Recall falls 20 points to 0, precision and grounding become n/a, passed rises 2 → 5.
+- **The changed prompt did what it was meant to on precision** (0.2 → 0.5, kept findings 23 → 6). Its recall
+  0.25 is not a gain: one `must_find` case timed out, so the denominator became 4.
+- **An appended override did not make a bad run.** The model ignored the block and reported 19 findings, so
+  recall rose to 0.5. The engine does send the block as the system message; it is model behaviour, see
+  `server/insights.md`, "2026-12-19 — an appended "report nothing" override does not make a bad-prompt eval
+  run". A deliberately bad prompt must replace the whole prompt.
+
+In the Compare dialog, baseline (`v3 · 31ff27a2`) against bad v2 (`v6 · cd27b78e`) shows recall 20% → 0%,
+precision and grounding n/a, and passed cases 2 → 5; the labels are agent version and fingerprint, not run ids.
+
+The original prompt was then restored as agent version 10 and run again on a dataset that had meanwhile
+grown to 11 cases (`1428af44…`, one more `must_not_flag`): run `1d4f6dfb`, recall 0.4, precision 0.4,
+grounding 1, completed_with_errors (one timeout). Recall differs from the baseline 0.2 with the same prompt:
+one trial per case on a 5-case `must_find` side moves recall in steps of 20 points, so a single run is not a
+stable number.
 
 ## Known limits
 

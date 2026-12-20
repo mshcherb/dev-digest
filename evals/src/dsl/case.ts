@@ -203,7 +203,8 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           record(c.name, { result });
         }
       } else {
-        // contrast: treatment (real harness) vs control (empty tmpdir, no on-disk config).
+        // contrast: treatment (real harness) vs control (empty tmpdir, no on-disk config). The control is
+        // confined to its tmpdir: otherwise it can Read the real checkout by absolute path.
         const tools = c.tools ?? ["Read", "Grep", "Glob"];
         const treatment = await workflowTask(c.prompt, { allowedTools: tools, maxTurns: c.maxTurns });
         const emptyCwd = mkdtempSync(join(tmpdir(), "eval-control-"));
@@ -212,6 +213,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           maxTurns: c.maxTurns,
           cwd: emptyCwd,
           settingSources: [],
+          confineToCwd: true,
         });
         logTrace(`${c.name} [treatment]`, treatment);
         logTrace(`${c.name} [control]`, control);

@@ -259,6 +259,8 @@ src/
   runtime/
     env.ts              # subscriptionEnv() — strips ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN
     run-claude.ts       # runClaude() — the headless turn-loop; Result / RunOptions / Metrics types
+    confine.ts          # confineToCwd: PreToolUse hook denying Read/Grep/Glob outside cwd (contrast control)
+    sandbox.test.ts     # unit tests (mocked SDK): permission mode, secret scrub, confineToCwd
   artifacts/
     paths.ts            # REPO_ROOT / SKILLS_DIR / AGENTS_DIR / RESULTS_DIR anchors
     load.ts             # skillContent() (SKILL.md + references/*.md), agentContent()
@@ -408,10 +410,17 @@ How each `kind` asserts:
 |--------|------|-------------|
 | `dispatch` | `workflowTask` | `result.subagents` contains `expectSubagent` |
 | `activation` | `workflowTask` | `activated(result, skill) === shouldActivate` (positive **and** near-miss negative) |
-| `contrast` | treatment (real repo) **and** control (empty tmpdir, `settingSources:[]`) | `expectFileRead` read in treatment, NOT in control |
+| `contrast` | treatment (real repo) **and** control (empty tmpdir, `settingSources:[]`, `confineToCwd`) | `expectFileRead` read in treatment, NOT in control |
 
 Workflow records carry an empty `practices[]` (no judge) but a full trace; `contrast` writes two
 records — `<label>:treatment` and `<label>:control`.
+
+The control runs with `confineToCwd: true` (`RunOptions`, `src/runtime/confine.ts`): a PreToolUse hook
+denies every `Read`/`Grep`/`Glob` whose path or pattern resolves outside its tmpdir. Without it the
+control can open the real checkout by absolute path and "find" the file CLAUDE.md would have pointed
+to, which made the negative flaky. A hook, not `canUseTool`: tools in `allowedTools` are approved by
+the allow rule and never reach `canUseTool`, while a hook deny wins, also under `dontAsk`. A denied
+or failed `Read` is not counted in `filesRead`; the denied paths show in the trace as `denied:`.
 
 ## Commands & parameters
 
