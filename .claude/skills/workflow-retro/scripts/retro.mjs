@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// workflow-retro deep mode: reads Claude Code session logs from disk and prints run metrics.
+// workflow-retro metrics: reads Claude Code session logs from disk and prints run metrics (mode deep, or session with --no-linked).
 // Usage: node .claude/skills/workflow-retro/scripts/retro.mjs [<session id | id prefix | title words>]
 //          [--project-dir <dir>] [--no-linked] [--json] [--ledger <file> --note "<top action>"] [--idle-gap <sec>]
 // Read-only on the logs. Writes only the --ledger file (one appended row). Prints metrics, never log text.
@@ -148,7 +148,7 @@ export function buildReport(dir, rootId, { linked = true, idleGap = 300 } = {}) 
   const rel = (p) => (p.startsWith(`${cwd}/`) ? relative(cwd, p) : p);
 
   const report = {
-    mode: 'deep',
+    mode: linked ? 'deep' : 'session',
     projectDir: dir,
     pricesSource: PRICES_SOURCE,
     root: units[0],
@@ -193,7 +193,7 @@ export function renderMarkdown(r) {
   const t = r.totals;
   const t0 = r.root.start ?? 0;
   const L = [];
-  L.push(`## workflow-retro (deep): ${r.root.title ?? '(untitled)'} \`${r.root.id.slice(0, 8)}\``);
+  L.push(`## workflow-retro (${r.mode}): ${r.root.title ?? '(untitled)'} \`${r.root.id.slice(0, 8)}\``);
   L.push('');
   L.push(`Sessions ${r.counts.sessions} · subagents ${r.counts.agents} (max nesting ${r.counts.maxDepth}) · requests ${t.requests} · tool calls ${t.toolCalls} (${t.toolErrors} failed) · wall ${fmtDur(t.wallMs)} · active (root) ${fmtDur(r.root.activeMs)}`);
   L.push('');

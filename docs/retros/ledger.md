@@ -1,8 +1,8 @@
 # Workflow retro ledger
 
 One row per `/workflow-retro` run (`.claude/skills/workflow-retro/SKILL.md`), newest last, so the trend between
-runs stays visible. Rows are appended by `retro.mjs --ledger` (mode `deep`) or by hand (mode `context`,
-approximate numbers marked `~`, unknown cells `?`). Never edit or delete old rows.
+runs stays visible. Rows are appended by `retro.mjs --ledger` (mode `deep`, or `session` without linked
+sessions). Older rows with mode `context` were added by hand (approximate numbers marked `~`, unknown cells `?`). Never edit or delete old rows.
 
 Columns: run date (UTC); first 8 characters of the root session id; its title; mode; sessions (root plus
 launched ones); subagents at every depth; API requests; tool calls; input, cache read, cache write and output
@@ -13,3 +13,4 @@ whole run; active time of the root session; most subagents running at once; the 
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-07 | f1b161f5 | ДЗ 5, этап 6: /run-plan Project Context | deep | 1 | 14 | 281 | 467 | 632 | 27.43M | 1.51M | 325.9k | $12.10 | 38m17s | 31m39s | 2 | plan-verifier: verify AC/NFR traceability + commit plan only; evidence pack records exact commands |
 | 2026-12-08 | 130afd68 | ДЗ 5, этап 9: реализация PR Brief (/run- | deep | 1 | 17 | 495 | 726 | 1.1k | 78.39M | 2.35M | 603.8k | $27.75 | 2h12m | 44m49s | 3 | root = 50% of cost (peak ctx 413k): move plan T-7 live browser checks to a subagent; root stays dispatcher |
+| 2026-12-20 | 6183c6f1 | AI-powered demo video generation | deep | 1 | 0 | 161 | 166 | 360 | 32.20M | 260.2k | 106.4k | $10.65 | 1h11m | 41m31s | 0 | Split demo-video work: delegate capture/render/QA loops to subagents, keep root context under ~150k |
