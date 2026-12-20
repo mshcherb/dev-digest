@@ -171,6 +171,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** an id counts as defined only when `:`, `.`, a dash or a cell border follows it; `- AC-01 (P1): …` does not match.
 **Do instead:** write the tag after the colon, `- AC-01: (P1) …`, and run the coverage command on the spec before approving it.
 
+### 2026-12-20 — a `context: fork` skill gets no conversation history
+**Where:** `.claude/skills/workflow-retro/SKILL.md:4` (`context: fork`)
+**Symptom:** the retro's old default mode read "this conversation only"; under `context: fork` it would have had nothing to read.
+**Cause:** `context: fork` starts a clean subagent with the skill body and the arguments; it does not fork the chat (Claude Code docs, issue anthropics/claude-code#17283).
+**Do instead:** a forked skill takes every input from disk or its arguments (here `retro.mjs --no-linked`, mode `session`); keep `disable-model-invocation: true` when only the user may start it.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

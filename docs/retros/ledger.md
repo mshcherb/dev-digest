@@ -1,8 +1,8 @@
 # Workflow retro ledger
 
 One row per `/workflow-retro` run (`.claude/skills/workflow-retro/SKILL.md`), newest last, so the trend between
-runs stays visible. Rows are appended by `retro.mjs --ledger` (mode `deep`) or by hand (mode `context`,
-approximate numbers marked `~`, unknown cells `?`). Never edit or delete old rows.
+runs stays visible. Rows are appended by `retro.mjs --ledger` (mode `deep`, or `session` without linked
+sessions). Older rows with mode `context` were added by hand (approximate numbers marked `~`, unknown cells `?`). Never edit or delete old rows.
 
 Columns: run date (UTC); first 8 characters of the root session id; its title; mode; sessions (root plus
 launched ones); subagents at every depth; API requests; tool calls; input, cache read, cache write and output
