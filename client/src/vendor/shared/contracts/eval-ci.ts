@@ -261,7 +261,7 @@ export const CiRun = z.object({
   agent_name: z.string(),
   agent_version: z.number().int().nullable(),
   repo: z.string(),
-  pr_number: z.number().int(),
+  pr_number: z.number().int().nullable(),
   pr_id: z.string().nullable(),
   pr_title: z.string().nullable(),
   commit_sha: z.string(),

@@ -1,0 +1,1 @@
+ALTER TABLE "ci_installations" ADD COLUMN "merged_at" timestamp with time zone;

@@ -157,7 +157,7 @@ export interface MockGitHubOptions {
   artifacts?: Record<number, WorkflowArtifact[]>;
   /** Zip bytes per artifact id; a missing id is `not_found`. */
   zips?: Record<number, Uint8Array>;
-  /** PR state keyed `owner/name#N`; a missing key is open and unmerged. */
+  /** PR state keyed `owner/name#N`; a missing key is open, unmerged, `mergedAt` null. */
   prStates?: Record<string, PullRequestState>;
 }
 
@@ -382,7 +382,7 @@ export class MockGitHubClient implements GitHubClient {
   async getPullRequestState(repo: RepoRef, n: number): Promise<PullRequestState> {
     const name = `${repo.owner}/${repo.name}`;
     this.reads.push({ method: 'getPullRequestState', repo: name, number: n });
-    return this.opts.prStates?.[`${name}#${n}`] ?? { state: 'open', merged: false };
+    return this.opts.prStates?.[`${name}#${n}`] ?? { state: 'open', merged: false, mergedAt: null };
   }
 
   async currentLogin(): Promise<string> {

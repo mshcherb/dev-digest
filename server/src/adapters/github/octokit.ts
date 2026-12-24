@@ -622,7 +622,11 @@ export class OctokitGitHubClient implements GitHubClient {
       this.onceOctokit.rest.pulls.get({ owner: repo.owner, repo: repo.name, pull_number: n }),
       TIMEOUT,
     );
-    return { state: res.data.state === 'closed' ? 'closed' : 'open', merged: Boolean(res.data.merged) };
+    return {
+      state: res.data.state === 'closed' ? 'closed' : 'open',
+      merged: Boolean(res.data.merged),
+      mergedAt: res.data.merged_at ?? null,
+    };
   }
 
   async isRepoPublic(repo: RepoRef): Promise<boolean> {
