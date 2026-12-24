@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { Verdict, Finding } from './findings.js';
+import { Verdict, Finding, Severity } from './findings.js';
+import { FindingAttribution } from './observability.js';
 import { EvalRun, EvalOwnerKind, Conformance, Provider, CiFailOn } from './knowledge.js';
 
 /**
@@ -151,6 +152,10 @@ export type CiFile = z.infer<typeof CiFile>;
  */
 export const AgentManifest = z.object({
   name: z.string().min(1),
+  /** File-name-safe identifier; the manifest lives at `.devdigest/agents/<slug>.yaml`. */
+  slug: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+  /** Agent version snapshot at export time (>= 1). */
+  version: z.number().int().min(1),
   provider: Provider.default('openrouter'),
   model: z.string().min(1),
   system_prompt: z.string(),
@@ -170,19 +175,47 @@ export type AgentManifest = z.infer<typeof AgentManifest>;
 /** Caller-facing input type — `.default()` fields stay optional. */
 export type AgentManifestInput = z.input<typeof AgentManifest>;
 
+/** The `pull_request` activity types a workflow can trigger on (AC-18). */
+export const CiTrigger = z.enum(['opened', 'synchronize', 'reopened']);
+export type CiTrigger = z.infer<typeof CiTrigger>;
+
+export const CiPostAs = z.enum(['github_review', 'pr_comment', 'none']);
+export type CiPostAs = z.infer<typeof CiPostAs>;
+
 /** Request body for `POST /agents/:id/export-ci`. */
 export const CiExportInput = z.object({
   repo: z.string().min(1), // "owner/name"
-  target: CiTarget.default('gha'),
-  /** "open_pr" opens a PR with the files; "files" just returns/persists them. */
-  action: z.enum(['open_pr', 'files']).default('open_pr'),
-  post_as: z.enum(['github_review', 'pr_comment', 'none']).default('github_review'),
-  triggers: z.array(z.string()).default(['opened', 'synchronize', 'reopened']),
-  base: z.string().default('main'),
+  // Only GitHub Actions is supported; any other value is a 400 `ci_target_unsupported` from the route.
+  target: z.literal('gha').default('gha'),
+  /** "open_pr" opens a PR with the files; "zip" returns them as an archive. */
+  action: z.enum(['open_pr', 'zip']).default('open_pr'),
+  post_as: CiPostAs.default('github_review'),
+  triggers: z.array(CiTrigger).min(1).max(3).default(['opened', 'synchronize']),
+  /** Omitted → the repository default branch (resolved by the server). */
+  base: z.string().min(1).optional(),
+  /** Edited workflow text from the wizard preview; validated server-side. */
+  workflow_override: z.string().optional(),
+  /** Confirms replacing an existing DevDigest installation on the repo. */
+  confirm_replace: z.boolean().optional(),
 });
 export type CiExportInput = z.infer<typeof CiExportInput>;
 /** Caller-facing input type — `.default()` fields stay optional (web hooks). */
 export type CiExportInputBody = z.input<typeof CiExportInput>;
+
+/** `POST /agents/:id/export-ci/files` — the same fields without `action`. */
+export const CiFilesRequest = CiExportInput.omit({ action: true });
+export type CiFilesRequest = z.infer<typeof CiFilesRequest>;
+export type CiFilesRequestBody = z.input<typeof CiFilesRequest>;
+
+/** Preview response: generated files plus the sizes of the bundled runner files. */
+export const CiFilesResponse = z.object({
+  files: z.array(CiFile),
+  runner_files: z.array(z.object({ path: z.string(), size_bytes: z.number().int() })),
+});
+export type CiFilesResponse = z.infer<typeof CiFilesResponse>;
+
+export const CiInstallationStatus = z.enum(['pr_open', 'merged', 'closed', 'failed', 'replaced']);
+export type CiInstallationStatus = z.infer<typeof CiInstallationStatus>;
 
 /** A persisted CI installation (mirrors `ci_installations`). */
 export const CiInstallation = z.object({
@@ -191,50 +224,160 @@ export const CiInstallation = z.object({
   repo: z.string(),
   target_type: CiTarget,
   installed_at: z.string(),
+  status: CiInstallationStatus,
+  workflow_version: z.number().int(),
+  repo_github_id: z.number().int(),
+  agent_slug: z.string(),
+  // A failed installation has no PR (AC-97).
+  pr_url: z.string().nullable(),
+  pr_number: z.number().int().nullable(),
+  branch: z.string(),
+  post_as: CiPostAs,
+  triggers: z.array(CiTrigger),
+  fail_on: CiFailOn,
+  agent_version: z.number().int(),
+  error: z.string().nullable(),
+  last_synced_at: z.string().nullable(),
 });
 export type CiInstallation = z.infer<typeof CiInstallation>;
 
-/** Response of `POST /agents/:id/export-ci`. */
+/** Response of `POST /agents/:id/export-ci` (`installation` is null for a zip). */
 export const CiExport = z.object({
-  installation: CiInstallation,
+  installation: CiInstallation.nullable(),
   files: z.array(CiFile),
   pr_url: z.string().nullable(),
 });
 export type CiExport = z.infer<typeof CiExport>;
 
-export const CiRunStatus = z.enum(['succeeded', 'failed', 'no_findings', 'running']);
+/** Derived status of an ingested CI run; CI rows are never "running". */
+export const CiRunStatus = z.enum(['succeeded', 'no_findings', 'failed']);
 export type CiRunStatus = z.infer<typeof CiRunStatus>;
 
-/** A CI run row (mirrors `ci_runs`) — ingested from GitHub Actions artifacts. */
+/** A CI run row (mirrors the CI-sourced `agent_runs`) — ingested from GitHub Actions artifacts. */
 export const CiRun = z.object({
   id: z.string(),
   ci_installation_id: z.string().nullable(),
-  pr_number: z.number().int().nullable(),
-  ran_at: z.string().nullable(),
-  status: z.string().nullable(),
+  agent_id: z.string().nullable(),
+  agent_name: z.string(),
+  agent_version: z.number().int().nullable(),
+  repo: z.string(),
+  pr_number: z.number().int(),
+  pr_id: z.string().nullable(),
+  pr_title: z.string().nullable(),
+  commit_sha: z.string(),
+  status: CiRunStatus,
+  verdict: Verdict.nullable(),
+  score: z.number().int().nullable(),
+  blockers: z.number().int().nullable(),
+  critical: z.number().int(),
+  warning: z.number().int(),
+  suggestion: z.number().int(),
   findings_count: z.number().int().nullable(),
+  tokens_in: z.number().int().nullable(),
+  tokens_out: z.number().int().nullable(),
   cost_usd: z.number().nullable(),
-  github_url: z.string().nullable(),
-  source: z.string().nullable(),
-  agent: z.string().nullish(),
-  duration_s: z.number().nullish(),
+  duration_ms: z.number().int().nullable(),
+  ran_at: z.string(),
+  actions_run_id: z.number().int(),
+  actions_run_attempt: z.number().int(),
+  job_url: z.string().nullable(),
+  runner_version: z.string(),
+  model: z.string(),
 });
 export type CiRun = z.infer<typeof CiRun>;
 
+/** `GET /ci/runs` page (at most 50 rows, newest first). */
+export const CiRunsPage = z.object({
+  rows: z.array(CiRun).max(50),
+  next_cursor: z.string().nullable(),
+});
+export type CiRunsPage = z.infer<typeof CiRunsPage>;
+
+/** `GET /ci/runs/:id` — a run plus what the detail drawer shows. */
+export const CiRunDetail = CiRun.extend({
+  dependencies: z.record(z.string()).nullable(),
+  digest_status: z.enum(['matched', 'unavailable']),
+  error: z.string().nullable(),
+  findings: z.array(
+    z.object({
+      id: z.string(),
+      severity: Severity,
+      category: z.string(),
+      title: z.string(),
+      file: z.string(),
+      start_line: z.number().int(),
+      end_line: z.number().int(),
+      confidence: z.number(),
+      rationale: z.string(),
+      suggestion: z.string().nullable(),
+      attribution: FindingAttribution,
+    }),
+  ),
+});
+export type CiRunDetail = z.infer<typeof CiRunDetail>;
+
+/** Result of `POST /ci/runs/refresh`. */
+export const CiRefreshResult = z.object({
+  repos_checked: z.number().int(),
+  stored: z.number().int(),
+  skipped: z.number().int(),
+  rejected: z.number().int(),
+  rejects: z.array(z.object({ repo: z.string(), actions_run_id: z.number().int(), reason: z.string() })),
+  errors: z.array(z.object({ repo: z.string(), message: z.string() })),
+});
+export type CiRefreshResult = z.infer<typeof CiRefreshResult>;
+
+/** One finding in the CI artifact; texts are capped so the artifact stays small. */
+export const CiArtifactFinding = z.object({
+  severity: Severity,
+  category: z.string(),
+  title: z.string().max(300),
+  file: z.string(),
+  start_line: z.number().int(),
+  end_line: z.number().int(),
+  confidence: z.number(),
+  rationale: z.string().max(4000),
+  suggestion: z.string().max(4000).nullable(),
+});
+export type CiArtifactFinding = z.infer<typeof CiArtifactFinding>;
+
 /**
- * The artifact shape uploaded by the CI action (`devdigest-result.json`).
- * Ingested back on refresh to populate `ci_runs` (L06).
+ * The artifact uploaded by the CI action (`devdigest-result.json`), schema v2.
+ * Ingested back on refresh. A failed run cannot resolve every field, so those
+ * are nullable.
  */
 export const CiResultArtifact = z.object({
+  schema_version: z.literal(2),
+  status: z.enum(['succeeded', 'failed']),
+  error: z.string().max(500).nullable(),
+  post_error: z.string().max(500).nullable(),
+  repo: z.string(),
+  repo_id: z.number().int().nullable(),
+  pr_number: z.number().int().nullable(),
+  commit_sha: z.string().nullable(),
+  run_id: z.number().int().nullable(),
+  run_attempt: z.number().int().nullable(),
+  agent: z.string().nullable(),
+  agent_slug: z.string().nullable(),
+  agent_version: z.number().int().nullable(),
+  provider: Provider.nullable(),
+  model: z.string().nullable(),
+  runner_version: z.string(),
+  dependencies: z.record(z.string()).nullable(),
+  verdict: Verdict.nullable(),
+  score: z.number().int().nullable(),
+  blockers: z.number().int().nullable(),
+  gate_triggered: z.boolean().nullable(),
   findings_count: z.number().int(),
-  critical: z.number().int().nullish(),
-  warning: z.number().int().nullish(),
-  suggestion: z.number().int().nullish(),
+  critical: z.number().int(),
+  warning: z.number().int(),
+  suggestion: z.number().int(),
+  tokens_in: z.number().int().nullable(),
+  tokens_out: z.number().int().nullable(),
   cost_usd: z.number().nullable(),
-  duration_ms: z.number().int().nullish(),
-  agent: z.string(),
-  version: z.string().nullish(),
-  pr_number: z.number().int().nullish(),
+  duration_ms: z.number().int().nullable(),
+  findings: z.array(CiArtifactFinding).max(100),
+  findings_truncated: z.boolean(),
 });
 export type CiResultArtifact = z.infer<typeof CiResultArtifact>;
 

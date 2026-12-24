@@ -11,6 +11,8 @@ export interface BuildResultArtifactInput {
   durationMs: number;
   agent: string;
   prNumber: number;
+  /** "owner/name" of the repository the PR belongs to. */
+  repo: string;
 }
 
 function severityCounts(findings: Finding[]): { critical: number; warning: number; suggestion: number } {
@@ -32,15 +34,48 @@ function severityCounts(findings: Finding[]): { critical: number; warning: numbe
 export function buildResultArtifact(input: BuildResultArtifactInput): CiResultArtifact {
   const counts = severityCounts(input.findings);
   const candidate = {
+    schema_version: 2,
+    status: 'succeeded',
+    error: null,
+    post_error: null,
+    // Identity the runner does not resolve yet stays null (CI env identity is feature B, AC-28).
+    repo: input.repo,
+    repo_id: null,
+    pr_number: input.prNumber,
+    commit_sha: null,
+    run_id: null,
+    run_attempt: null,
+    agent: input.agent,
+    agent_slug: null,
+    agent_version: null,
+    provider: null,
+    model: null,
+    runner_version: RUNNER_VERSION,
+    dependencies: null,
+    verdict: null,
+    score: null,
+    blockers: null,
+    gate_triggered: null,
     findings_count: input.findings.length,
     critical: counts.critical,
     warning: counts.warning,
     suggestion: counts.suggestion,
+    tokens_in: null,
+    tokens_out: null,
     cost_usd: input.costUsd,
     duration_ms: input.durationMs,
-    agent: input.agent,
-    version: RUNNER_VERSION,
-    pr_number: input.prNumber,
+    findings: input.findings.map((f) => ({
+      severity: f.severity,
+      category: f.category,
+      title: f.title,
+      file: f.file,
+      start_line: f.start_line,
+      end_line: f.end_line,
+      confidence: f.confidence,
+      rationale: f.rationale,
+      suggestion: f.suggestion ?? null,
+    })),
+    findings_truncated: false,
   };
   const result = CiResultArtifact.safeParse(candidate);
   if (!result.success) {

@@ -71,6 +71,7 @@ describe('shared agent-evals contract', () => {
   // Paths are relative to `vendor/shared/`. Later groups append `contracts/eval-ci.ts` and `adapters.ts`.
   const COPIES = [
     'contracts/agent-evals.ts',
+    'contracts/eval-ci.ts',
     'contracts/observability.ts',
     'contracts/platform.ts',
     'contracts/review-api.ts',
