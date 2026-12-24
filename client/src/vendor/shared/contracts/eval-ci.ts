@@ -202,7 +202,7 @@ export type CiExportInput = z.infer<typeof CiExportInput>;
 /** Caller-facing input type — `.default()` fields stay optional (web hooks). */
 export type CiExportInputBody = z.input<typeof CiExportInput>;
 
-/** `POST /agents/:id/export-ci/files` — the same fields without `action`. */
+/** `POST /agents/:id/ci-files` — the same fields without `action`. */
 export const CiFilesRequest = CiExportInput.omit({ action: true });
 export type CiFilesRequest = z.infer<typeof CiFilesRequest>;
 export type CiFilesRequestBody = z.input<typeof CiFilesRequest>;
@@ -325,7 +325,7 @@ export const CiRunDetail = CiRun.extend({
 });
 export type CiRunDetail = z.infer<typeof CiRunDetail>;
 
-/** Result of `POST /ci/runs/refresh`. */
+/** Result of `POST /ci/refresh`. `rejects[]` also lists runs skipped as "artifact expired". */
 export const CiRefreshResult = z.object({
   repos_checked: z.number().int(),
   stored: z.number().int(),

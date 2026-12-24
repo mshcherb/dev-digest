@@ -213,7 +213,7 @@ describe('GitHubClient repository and PR state', () => {
     expect(new URL(calls[0]!.url).pathname).toBe('/repos/acme/api');
   });
 
-  it('AC-35: getPullRequestState maps merged:true, state and the merged_at string', async () => {
+  it('AC-35 / AC-50: getPullRequestState maps merged_at (with merged:true and state)', async () => {
     const { gh, calls } = client(() =>
       json(200, { number: 5, state: 'closed', merged: true, merged_at: '2026-12-20T10:00:00Z' }),
     );
