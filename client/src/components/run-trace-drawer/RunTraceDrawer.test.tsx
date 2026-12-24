@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
 import { mockApi, renderWithProviders } from "@/test/render";
-import messages from "../../../../../../../../messages/en/runs.json"; // apps/web/messages/en/runs.json
+import messages from "../../../messages/en/runs.json"; // apps/web/messages/en/runs.json
 
 /** A fresh trace per test; `null` skills is a trace recorded without them. */
 function makeTrace(skills: string[] | null = ["secret-gate", "pr-rubric"]): RunTrace {
@@ -31,13 +31,18 @@ function makeTrace(skills: string[] | null = ["secret-gate", "pr-rubric"]): RunT
 }
 
 // Only the SSE stream is stubbed (jsdom has no EventSource); the trace comes through the real hook.
-vi.mock("@/lib/hooks/reviews", () => ({
-  useRunEvents: () => ({ events: [], running: false }),
-}));
+const live = vi.hoisted(() => ({ running: false }));
+vi.mock("@/lib/hooks/reviews", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/hooks/reviews")>("@/lib/hooks/reviews");
+  return { ...actual, useRunEvents: () => ({ events: [], running: live.running }) };
+});
+
+import { useCancelRun } from "@/lib/hooks/reviews";
 
 import { RunTraceDrawer } from "./RunTraceDrawer";
 
 afterEach(() => {
+  live.running = false;
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -145,5 +150,66 @@ describe("A5 Run Trace drawer (smoke)", async () => {
     fireEvent.click(screen.getByText("log"));
     // LiveLogStream renders its filter input
     expect(screen.getByPlaceholderText("Filter log…")).toBeInTheDocument();
+  });
+});
+
+function Stoppable({ running }: { running: boolean }) {
+  const cancel = useCancelRun();
+  return <RunTraceDrawer runId="r1" agentName="Security" running={running} onStop={() => cancel.mutate("r1")} onClose={() => {}} />;
+}
+
+function renderStoppable(running: boolean, routes: Parameters<typeof mockApi>[0]) {
+  const http = mockApi(routes);
+  renderWithProviders(
+    <NextIntlClientProvider locale="en" messages={{ runs: messages }}>
+      <Stoppable running={running} />
+    </NextIntlClientProvider>,
+  );
+  return http;
+}
+
+describe("Run trace drawer, multi-agent live behaviour", () => {
+  it("AC-52: a 404 before the trace row exists keeps loading, then shows the trace", async () => {
+    let calls = 0;
+    mockApi({
+      "GET /runs/r1/trace": () => (++calls === 1 ? { status: 404, body: { error: { code: "not_found", message: "no trace" } } } : { body: makeTrace() }),
+    });
+    renderWithProviders(
+      <NextIntlClientProvider locale="en" messages={{ runs: messages }}>
+        <RunTraceDrawer runId="r1" agentName="Security" onClose={() => {}} />
+      </NextIntlClientProvider>,
+    );
+    // Loading while the first request answered 404 and the retry is pending.
+    expect(await screen.findByText("Loading trace…")).toBeInTheDocument();
+    expect(await screen.findByText("Configuration", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(calls).toBe(2);
+  });
+
+  it("AC-51: a running run opens on the live log with a Stop run button and no trace request", async () => {
+    live.running = true;
+    const http = renderStoppable(true, { "GET /runs/r1/trace": () => ({ body: makeTrace() }) });
+    // The log tab is the open one: its filter input is rendered.
+    expect(await screen.findByPlaceholderText("Filter log…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop run" })).toBeInTheDocument();
+    expect(http.sent("GET", "/runs/r1/trace")).toHaveLength(0);
+  });
+
+  it("AC-53: Stop run sends one cancel for this run only", async () => {
+    live.running = true;
+    const http = renderStoppable(true, { "POST /runs/r1/cancel": () => ({ body: { ok: true } }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Stop run" }));
+    await waitFor(() => expect(http.sent("POST", "/runs/r1/cancel")).toHaveLength(1));
+    expect(http.requests.filter((r) => r.method === "POST")).toHaveLength(1);
+  });
+
+  it("AC-51: after the run the stats and the dropped-by-grounding list are shown, no Stop run", async () => {
+    const trace = makeTrace();
+    trace.grounding_dropped = [{ file: "src/x.ts", line: 9, title: "Phantom bug", reason: "line not in diff" }];
+    await renderDrawer(trace);
+    expect(screen.queryByRole("button", { name: "Stop run" })).not.toBeInTheDocument();
+    expect(screen.getByText("Dropped by grounding")).toBeInTheDocument();
+    expect(screen.getByText("src/x.ts:9")).toBeInTheDocument();
+    expect(screen.getByText("Phantom bug")).toBeInTheDocument();
+    expect(screen.getByText("line not in diff")).toBeInTheDocument();
   });
 });

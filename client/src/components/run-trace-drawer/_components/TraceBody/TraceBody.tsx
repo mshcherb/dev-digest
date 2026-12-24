@@ -8,7 +8,7 @@ import { Badge } from "@devdigest/ui";
 import type { RunTrace, FindingRecord } from "@devdigest/shared";
 import { PROMPT_COLORS } from "../../constants";
 import { formatTokenFlow, formatUsd } from "@/lib/format";
-import { formatSeconds } from "../../helpers";
+import { formatSeconds, promptRecorded } from "../../helpers";
 import { s } from "../../styles";
 import { TraceSection } from "../TraceSection";
 import { ToolCallRow } from "../ToolCallRow";
@@ -123,41 +123,71 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
 
       <FindingsSection findings={findings} />
 
+      {trace.grounding_dropped && (
+        <TraceSection
+          icon="AlertOctagon"
+          title={t("trace.groundingDropped")}
+          right={<Badge color="var(--text-muted)">{trace.grounding_dropped.length}</Badge>}
+        >
+          {trace.grounding_dropped.length === 0 ? (
+            <span style={s.noToolCalls}>{t("trace.noneDropped")}</span>
+          ) : (
+            <div style={s.droppedList}>
+              {trace.grounding_dropped.map((d, i) => (
+                <div key={i} style={s.droppedRow}>
+                  <span className="mono" style={s.droppedLoc}>
+                    {d.file}:{d.line}
+                  </span>
+                  <span style={s.droppedTitle}>{d.title}</span>
+                  <span style={s.droppedReason}>{d.reason}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </TraceSection>
+      )}
+
       <TraceSection icon="FileText" title={t("trace.promptAssembly")}>
-        <PromptBlock label={t("trace.prompt.system")} text={trace.prompt_assembly.system} color={PROMPT_COLORS.system} />
-        {trace.prompt_assembly.intent != null && (
-          <PromptBlock label={t("trace.prompt.intent")} text={trace.prompt_assembly.intent} color={PROMPT_COLORS.intent} />
+        {trace.config.source === "ci" && !promptRecorded(trace.prompt_assembly) ? (
+          <span style={s.noToolCalls}>{t("trace.promptNotRecorded")}</span>
+        ) : (
+          <>
+            <PromptBlock label={t("trace.prompt.system")} text={trace.prompt_assembly.system} color={PROMPT_COLORS.system} />
+            {trace.prompt_assembly.intent != null && (
+              <PromptBlock label={t("trace.prompt.intent")} text={trace.prompt_assembly.intent} color={PROMPT_COLORS.intent} />
+            )}
+            {trace.prompt_assembly.skills != null && (
+              <PromptBlock
+                label={t("trace.prompt.skills")}
+                text={trace.prompt_assembly.skills}
+                color={PROMPT_COLORS.skills}
+                meta={
+                  trace.prompt_assembly.skills_tokens != null
+                    ? t("trace.prompt.tokens", { count: trace.prompt_assembly.skills_tokens })
+                    : undefined
+                }
+              />
+            )}
+            {trace.prompt_assembly.memory != null && (
+              <PromptBlock label={t("trace.prompt.memory")} text={trace.prompt_assembly.memory} color={PROMPT_COLORS.memory} />
+            )}
+            {trace.prompt_assembly.repo_map != null && (
+              <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
+            )}
+            {trace.prompt_assembly.specs != null && (
+              <PromptBlock
+                label={t("trace.prompt.specs")}
+                text={trace.prompt_assembly.specs}
+                color={PROMPT_COLORS.specs}
+                meta={trace.specs_tokens != null ? t("trace.prompt.tokens", { count: trace.specs_tokens }) : undefined}
+              />
+            )}
+            {trace.prompt_assembly.callers != null && (
+              <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} />
+            )}
+            <PromptBlock label={t("trace.prompt.user")} text={trace.prompt_assembly.user} color={PROMPT_COLORS.user} />
+          </>
         )}
-        {trace.prompt_assembly.skills != null && (
-          <PromptBlock
-            label={t("trace.prompt.skills")}
-            text={trace.prompt_assembly.skills}
-            color={PROMPT_COLORS.skills}
-            meta={
-              trace.prompt_assembly.skills_tokens != null
-                ? t("trace.prompt.tokens", { count: trace.prompt_assembly.skills_tokens })
-                : undefined
-            }
-          />
-        )}
-        {trace.prompt_assembly.memory != null && (
-          <PromptBlock label={t("trace.prompt.memory")} text={trace.prompt_assembly.memory} color={PROMPT_COLORS.memory} />
-        )}
-        {trace.prompt_assembly.repo_map != null && (
-          <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
-        )}
-        {trace.prompt_assembly.specs != null && (
-          <PromptBlock
-            label={t("trace.prompt.specs")}
-            text={trace.prompt_assembly.specs}
-            color={PROMPT_COLORS.specs}
-            meta={trace.specs_tokens != null ? t("trace.prompt.tokens", { count: trace.specs_tokens }) : undefined}
-          />
-        )}
-        {trace.prompt_assembly.callers != null && (
-          <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} />
-        )}
-        <PromptBlock label={t("trace.prompt.user")} text={trace.prompt_assembly.user} color={PROMPT_COLORS.user} />
       </TraceSection>
 
       <TraceSection

@@ -12,7 +12,7 @@ import type { FindingRecord } from "@devdigest/shared";
 import { useRunTrace } from "@/lib/hooks/trace";
 import { useRunEvents } from "@/lib/hooks/reviews";
 import { DRAWER_WIDTH, LOG_HEIGHT, TABS } from "./constants";
-import { eventsToLog, traceLog } from "@/app/repos/[repoId]/pulls/[number]/run-log";
+import { eventsToLog, traceLog } from "@/components/run-log";
 import { s } from "./styles";
 import { TraceBody } from "./_components/TraceBody";
 
@@ -25,6 +25,8 @@ export interface RunTraceDrawerProps {
   findings?: FindingRecord[];
   /** When true, the drawer defaults to the live log and streams SSE. */
   running?: boolean;
+  /** Cancels this run only; the "Stop run" button shows while the run is live. */
+  onStop?: () => void;
   onClose: () => void;
 }
 
@@ -39,6 +41,7 @@ export function RunTraceDrawer({
   prNumber,
   findings = [],
   running = false,
+  onStop,
   onClose,
 }: RunTraceDrawerProps) {
   const t = useTranslations("runs");
@@ -74,6 +77,11 @@ export function RunTraceDrawer({
       onClose={onClose}
       footer={
         <div style={s.footer}>
+          {stillRunning && onStop && (
+            <Button kind="danger" size="sm" icon="X" onClick={onStop}>
+              {t("drawer.stopRun")}
+            </Button>
+          )}
           <Button
             kind="secondary"
             size="sm"

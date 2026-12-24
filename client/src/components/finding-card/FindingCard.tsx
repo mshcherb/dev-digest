@@ -19,9 +19,26 @@ import {
   type Category,
 } from "@devdigest/ui";
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
-import { lineLabel } from "@/app/repos/[repoId]/pulls/[number]/finding-location";
+import { lineLabel } from "@/lib/finding-location";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { s } from "./styles";
+
+/** The fields the card reads: a `FindingRecord` and an `AgentColumnFinding` both fit. */
+export type FindingCardFinding = Pick<
+  FindingRecord,
+  | "id"
+  | "severity"
+  | "category"
+  | "title"
+  | "file"
+  | "start_line"
+  | "end_line"
+  | "confidence"
+  | "rationale"
+  | "suggestion"
+  | "accepted_at"
+  | "dismissed_at"
+>;
 
 export function FindingCard({
   f,
@@ -31,15 +48,18 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  learnAction,
   evalAction,
 }: {
-  f: FindingRecord;
+  f: FindingCardFinding;
   focused?: boolean;
   defaultExpanded?: boolean;
   onAction?: (action: FindingActionKind, reply?: string) => void;
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** Optional extra action (the "Learn" button); rendered before the eval-case action. */
+  learnAction?: React.ReactNode;
   /** The eval-case action; rendered last in the action row. */
   evalAction?: React.ReactNode;
 }) {
@@ -114,6 +134,7 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {learnAction}
             {evalAction}
           </div>
         </div>

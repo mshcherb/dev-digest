@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
-import messages from "../../../../../../../../messages/en/prReview.json";
+import messages from "../../../messages/en/prReview.json";
 import { FindingCard } from "./FindingCard";
 
 afterEach(cleanup);
@@ -78,5 +78,20 @@ describe("FindingCard (smoke, both themes)", () => {
     // the title and the location step back only once the finding is decided
     expect(effective(screen.getByText("Hardcoded Stripe secret key"))).toBe(textOpacity);
     expect(effective(screen.getByText("src/config.ts:11"))).toBe(textOpacity);
+  });
+
+  it("learn slot: it renders before the eval action in the action row", () => {
+    renderWithIntl(
+      <FindingCard
+        f={FINDING}
+        defaultExpanded
+        learnAction={<button type="button">Learn</button>}
+        evalAction={<button type="button">Turn into eval case</button>}
+      />,
+    );
+    const learn = screen.getByText("Learn");
+    const evalBtn = screen.getByText("Turn into eval case");
+    // Learn precedes the eval action in document order.
+    expect(learn.compareDocumentPosition(evalBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

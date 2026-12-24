@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
-import messages from "../../../../../../../../../../messages/en/runs.json";
+import messages from "../../../../../messages/en/runs.json";
 import { TraceBody } from "./TraceBody";
 
 const SECTION = "## Project context\n\n### docs/specs/a.md\nalpha body\n\n### docs/specs/b.md\nbeta body";
@@ -105,5 +105,40 @@ describe("TraceBody project context", () => {
     renderBody(makeTrace({ specs_skipped: [{ path: "docs/gone.md", reason: "missing" }] }));
     expect(screen.queryByText("none")).toBeNull();
     expect(screen.getByText("docs/gone.md")).toBeInTheDocument();
+  });
+});
+
+describe("TraceBody multi-agent additions", () => {
+  it("AC-11: an empty dropped list says none dropped; a legacy trace hides the section", () => {
+    const { unmount } = renderBody(makeTrace({ grounding_dropped: [] }));
+    expect(screen.getByText("Dropped by grounding")).toBeInTheDocument();
+    expect(screen.getByText("None dropped")).toBeInTheDocument();
+    unmount();
+    renderBody(makeTrace());
+    expect(screen.queryByText("Dropped by grounding")).not.toBeInTheDocument();
+  });
+
+  it("AC-70: a CI trace without a prompt shows the notice instead of the prompt blocks", () => {
+    const ci = makeTrace({
+      config: { agent: "Security", provider: "openai", model: "gpt-4.1", pr: 1, source: "ci" },
+      prompt_assembly: { system: "", user: "" },
+    });
+    renderBody(ci);
+    expect(screen.getByText("Prompt not recorded for CI runs")).toBeInTheDocument();
+    expect(screen.queryByText("System")).not.toBeInTheDocument();
+    cleanup();
+    // A local run keeps its prompt blocks and no notice.
+    renderBody(makeTrace());
+    expect(screen.queryByText("Prompt not recorded for CI runs")).not.toBeInTheDocument();
+    expect(screen.getByText("System")).toBeInTheDocument();
+  });
+
+  it("AC-60: a hostile dropped title and reason render as text, not HTML", () => {
+    const hostile = '<img src=x onerror="window.__pwned=1">';
+    const { container } = renderBody(
+      makeTrace({ grounding_dropped: [{ file: "a.ts", line: 1, title: hostile, reason: hostile }] }),
+    );
+    expect(screen.getAllByText(hostile)).toHaveLength(2);
+    expect(container.querySelector("img")).toBeNull();
   });
 });

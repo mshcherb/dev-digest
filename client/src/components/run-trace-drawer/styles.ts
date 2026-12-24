@@ -191,5 +191,10 @@ export const s = {
   footer: { display: "flex", gap: 10 } satisfies CSSProperties,
   tabBody: { paddingTop: 18 } satisfies CSSProperties,
   emptyNote: { fontSize: 13, color: "var(--text-muted)", padding: 16 } satisfies CSSProperties,
+  droppedList: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
+  droppedRow: { display: "flex", flexDirection: "column", gap: 2 } satisfies CSSProperties,
+  droppedLoc: { fontSize: 11.5, color: "var(--text-muted)" } satisfies CSSProperties,
+  droppedTitle: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  droppedReason: { fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
   noToolCalls: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
 } as const;

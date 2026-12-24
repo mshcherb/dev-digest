@@ -5,7 +5,7 @@ import React from "react";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { AgentEvalCase, AgentEvalCasePreview, FindingRecord } from "@devdigest/shared";
 import { mockApi, renderWithProviders, type ApiReply } from "@/test/render";
-import { FindingCard } from "../FindingCard";
+import { FindingCard } from "@/components/finding-card";
 import { EvalCaseAction } from "./EvalCaseAction";
 
 afterEach(() => {
@@ -259,5 +259,18 @@ describe("EvalCaseAction", () => {
     // Clicks inside the dialog and on the action must not reach the card header either.
     fireEvent.click(screen.getByLabelText("Name"));
     expect(screen.getByText("A secret is committed.")).toBeInTheDocument();
+  });
+
+  it("AC-71: a CI finding card shows Accept, Dismiss and Turn into eval case", async () => {
+    // A column finding (what a CI run's finding looks like to the card) has extra fields and no
+    // review_id: the structural card and action types must accept it.
+    mockApi({ [CASES]: noCases, [PREVIEW_GET]: () => ({ body: PREVIEW }) });
+    const ci = { ...finding({ accepted_at: DECIDED }), attribution: { source: "ci" } };
+    renderWithProviders(
+      <FindingCard f={ci} defaultExpanded evalAction={<EvalCaseAction finding={ci} agentExists prId="pr1" />} />,
+    );
+    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
+    await waitFor(() => expect(turnInto()).toBeEnabled());
   });
 });

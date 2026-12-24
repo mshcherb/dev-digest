@@ -17,7 +17,7 @@ export function EvalCaseAction({
   agentExists,
   prId,
 }: {
-  finding: FindingRecord;
+  finding: Pick<FindingRecord, "id" | "accepted_at" | "dismissed_at">;
   /** False when the review has no agent any more (`review.agent_name` empty). */
   agentExists: boolean;
   prId: string | null;

@@ -1,3 +1,5 @@
+import type { PromptAssembly } from "@devdigest/shared";
+
 /** Seconds-formatted duration. */
 export function formatSeconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
@@ -26,4 +28,10 @@ export function splitMatches(line: string, query: string): { text: string; match
   }
   if (from < line.length) parts.push({ text: line.slice(from), match: false });
   return parts;
+}
+
+/** True when the trace holds any prompt text; a CI run records none (AC-70). */
+export function promptRecorded(pa: PromptAssembly): boolean {
+  const { skills_tokens: _tokens, ...text } = pa;
+  return Object.values(text).some((v) => typeof v === "string" && v.length > 0);
 }

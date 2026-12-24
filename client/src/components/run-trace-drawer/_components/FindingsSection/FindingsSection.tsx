@@ -6,7 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, SEV } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
-import { lineLabel } from "@/app/repos/[repoId]/pulls/[number]/finding-location";
+import { lineLabel } from "@/lib/finding-location";
 import { s } from "../../styles";
 import { TraceSection } from "../TraceSection";
 

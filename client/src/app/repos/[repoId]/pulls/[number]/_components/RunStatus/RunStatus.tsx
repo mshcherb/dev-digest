@@ -6,7 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { LiveLogStream } from "@devdigest/ui";
 import { useRunEvents } from "@/lib/hooks/reviews";
-import { eventsToLog } from "@/app/repos/[repoId]/pulls/[number]/run-log";
+import { eventsToLog } from "@/components/run-log";
 import { LOG_HEIGHT } from "./constants";
 import { s } from "./styles";
 
