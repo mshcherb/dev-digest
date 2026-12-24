@@ -40,6 +40,7 @@ import type {
 import { parseUnifiedDiff } from './git/diff-parser.js';
 import { GitHubFileError, MAX_FILE_BYTES } from './github/file-error.js';
 import { GitHubArtifactError } from './github/artifact-error.js';
+import { assertResetBranchAllowed } from './github/commit-guard.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -271,6 +272,7 @@ export class MockGitHubClient implements GitHubClient {
   }
 
   async commitFiles(_repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+    assertResetBranchAllowed(payload);
     this.committed.push(payload);
     return { branch: payload.branch };
   }

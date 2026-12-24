@@ -7,6 +7,8 @@
 // - AC-28: CiResultArtifact v2 succeeded sample parses; schema_version 1 is rejected
 // - AC-29: CiResultArtifact failed sample parses with nulls for fields a failed run cannot resolve; error and post_error are capped at 500
 // - AC-32: CiResultArtifact caps findings at 100 and cuts title 300, rationale and suggestion 4000
+// - SR-3 / AC-17: CiExportInput.workflow_override holds at most 65536 characters
+// - SR-4 / AC-32 / AC-39: CiArtifactFinding category 100, file 1024; CiResultArtifact repo/agent/provider/model 200, agent_slug 100, commit_sha 64, runner_version 64, dependencies 50 entries with keys 214 and values 64 (CiRunDetail mirrors them)
 // - AC-54 / AC-53: CiRun status is succeeded|no_findings|failed only; CiRunsPage holds at most 50 rows with a nullable cursor
 // - AC-59 / AC-41: CiRunDetail adds dependencies, digest status, error and findings that each carry a FindingAttribution
 // - AC-51: CiRefreshResult carries the counts, the rejects with reasons and the per-repository errors
@@ -389,6 +391,56 @@ describe('shared export-to-CI contract', () => {
     expect(ok(A, withFinding({ suggestion: str(4000) }))).toBe(true);
     expect(ok(A, withFinding({ suggestion: str(4001) }))).toBe(false);
     expect(ok(A, withFinding({ severity: 'BLOCKER' }))).toBe(false);
+  });
+
+  it('SR-3 / AC-17: CiExportInput.workflow_override holds at most 65536 characters', () => {
+    const I = schema('CiExportInput');
+    expect(ok(I, { ...exportInput, workflow_override: str(65536) })).toBe(true);
+    expect(ok(I, { ...exportInput, workflow_override: str(65537) })).toBe(false);
+  });
+
+  it('SR-4 / AC-32: CiArtifactFinding category holds 100 and file 1024 characters', () => {
+    const A = schema('CiResultArtifact');
+    const withFinding = (patch: Record<string, unknown>) => ({ ...succeeded, findings: [{ ...artFinding, ...patch }] });
+    expect(ok(A, withFinding({ category: str(100) }))).toBe(true);
+    expect(ok(A, withFinding({ category: str(101) }))).toBe(false);
+    expect(ok(A, withFinding({ file: str(1024) }))).toBe(true);
+    expect(ok(A, withFinding({ file: str(1025) }))).toBe(false);
+  });
+
+  it.each([
+    ['repo', 200],
+    ['agent', 200],
+    ['model', 200],
+    ['agent_slug', 100],
+    ['commit_sha', 64],
+    ['runner_version', 64],
+  ])('SR-4 / AC-39: CiResultArtifact.%s holds at most %i characters', (field, cap) => {
+    const A = schema('CiResultArtifact');
+    expect(ok(A, { ...succeeded, [field]: str(cap) })).toBe(true);
+    expect(ok(A, { ...succeeded, [field]: str(cap + 1) })).toBe(false);
+  });
+
+  it('SR-4 / AC-39: CiResultArtifact.dependencies holds 50 entries, keys of 214 and values of 64 characters', () => {
+    const A = schema('CiResultArtifact');
+    const entries = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`dep-${i}`, '1.0.0']));
+    expect(ok(A, { ...succeeded, dependencies: entries(50) })).toBe(true);
+    expect(ok(A, { ...succeeded, dependencies: entries(51) })).toBe(false);
+    expect(ok(A, { ...succeeded, dependencies: { [str(214)]: '1' } })).toBe(true);
+    expect(ok(A, { ...succeeded, dependencies: { [str(215)]: '1' } })).toBe(false);
+    expect(ok(A, { ...succeeded, dependencies: { runner: str(64) } })).toBe(true);
+    expect(ok(A, { ...succeeded, dependencies: { runner: str(65) } })).toBe(false);
+  });
+
+  it('SR-4 / AC-39: CiRunDetail.dependencies mirrors the 50 entry, 214 key and 64 value caps', () => {
+    const D = schema('CiRunDetail');
+    const entries = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`dep-${i}`, '1.0.0']));
+    expect(ok(D, { ...runDetail, dependencies: entries(50) })).toBe(true);
+    expect(ok(D, { ...runDetail, dependencies: entries(51) })).toBe(false);
+    expect(ok(D, { ...runDetail, dependencies: { [str(214)]: '1' } })).toBe(true);
+    expect(ok(D, { ...runDetail, dependencies: { [str(215)]: '1' } })).toBe(false);
+    expect(ok(D, { ...runDetail, dependencies: { runner: str(64) } })).toBe(true);
+    expect(ok(D, { ...runDetail, dependencies: { runner: str(65) } })).toBe(false);
   });
 
   it('AC-54: CiRun status is only succeeded|no_findings|failed', () => {

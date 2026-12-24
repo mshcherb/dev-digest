@@ -1,6 +1,7 @@
 // Covers:
 // - mock git/GitHub/index/embedder adapters return deterministic shapes without network
 // - MockGitHubClient CI reads (runs, artifacts, zips, PR state, repository), reads recording, zip size limit, committed[] extras, PR numbers
+// - SR-2 / AC-96: MockGitHubClient.commitFiles with resetToBase rejects on the base, on branch === base and on a non-devdigest/ branch; devdigest/ci and non-reset commits still work
 // - structured review pipeline from the mock LLM through grounding
 import { describe, it, expect } from 'vitest';
 import { GitHubArtifactError } from '../src/adapters/github/artifact-error.js';
@@ -114,6 +115,26 @@ describe('MockGitHubClient CI reads and writes', () => {
       resetToBase: true,
     });
     expect(gh.committed[0]).toMatchObject({ deletePaths: ['a.yml'], resetToBase: true });
+  });
+
+  it.each([
+    ['main', 'main'],
+    ['devdigest/ci', 'devdigest/ci'],
+    ['feature/x', 'main'],
+  ])('SR-2 / AC-96: resetToBase on branch %s (base %s) rejects and records nothing', async (branch, base) => {
+    const gh = new MockGitHubClient();
+    await expect(
+      gh.commitFiles(repo, { branch, base, message: 'm', files: [], resetToBase: true }),
+    ).rejects.toThrow();
+    expect(gh.committed).toHaveLength(0);
+  });
+
+  it('SR-2 / AC-96: resetToBase on devdigest/ci works, and commits without resetToBase go to any branch', async () => {
+    const gh = new MockGitHubClient();
+    await gh.commitFiles(repo, { branch: 'devdigest/ci', base: 'main', message: 'm', files: [], resetToBase: true });
+    await gh.commitFiles(repo, { branch: 'feature/x', base: 'main', message: 'm', files: [] });
+    await gh.commitFiles(repo, { branch: 'main', base: 'main', message: 'm', files: [], resetToBase: false });
+    expect(gh.committed.map((c) => c.branch)).toEqual(['devdigest/ci', 'feature/x', 'main']);
   });
 
   it('R4: openPullRequest and findOpenPr return a number', async () => {

@@ -21,6 +21,7 @@ import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { buildPathHistoryQuery, parsePathHistory } from './path-history-query.js';
 import { GitHubFileError, MAX_FILE_BYTES } from './file-error.js';
 import { GitHubArtifactError } from './artifact-error.js';
+import { assertResetBranchAllowed } from './commit-guard.js';
 
 const TIMEOUT = 30_000;
 const API_BASE = 'https://api.github.com';
@@ -291,6 +292,7 @@ export class OctokitGitHubClient implements GitHubClient {
     repo: RepoRef,
     payload: CommitFilesPayload,
   ): Promise<{ branch: string }> {
+    assertResetBranchAllowed(payload);
     return withRetry(() =>
       withTimeout(
         (async () => {

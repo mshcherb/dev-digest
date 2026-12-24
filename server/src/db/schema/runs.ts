@@ -63,6 +63,7 @@ export const agentRuns = pgTable(
     agentRanAtIdx: index('agent_runs_agent_ran_at_idx').on(t.agentId, t.ranAt),
     workspaceRanAtIdx: index('agent_runs_workspace_ran_at_idx').on(t.workspaceId, t.ranAt),
     multiRunIdx: index('agent_runs_multi_run_idx').on(t.multiRunId),
+    ciInstallationIdx: index('agent_runs_ci_installation_idx').on(t.ciInstallationId),
   }),
 );
 

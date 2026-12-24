@@ -4,6 +4,7 @@
 // - downloadArtifactZip: two hops, token only on the first, none on the redirect target (NFR-07); streamed maxBytes limit (NFR-04); 410 rejects
 // - getRepository and getPullRequestState mapping (merged:true)
 // - commitFiles: deletePaths become createTree entries with sha:null (AC-27); resetToBase parents on the base head and force-updates the ref (AC-96)
+// - SR-2 / AC-96: resetToBase rejects with 0 requests on the base branch, on branch === base and on a non-devdigest/ branch; devdigest/ci still works
 // - openPullRequest and findOpenPr return {url, number}
 import { describe, it, expect } from 'vitest';
 import { OctokitGitHubClient } from '../src/adapters/github/octokit.js';
@@ -287,6 +288,28 @@ describe('GitHubClient.commitFiles', () => {
     const create = calls.find((c) => c.method === 'POST' && c.url.endsWith('/git/refs'))!;
     expect(commit.body.parents).toEqual(['basesha']);
     expect(create.body).toMatchObject({ ref: 'refs/heads/devdigest/ci', sha: 'newcommit' });
+  });
+
+  it.each([
+    ['main', 'main'],
+    ['devdigest/ci', 'devdigest/ci'],
+    ['feature/x', 'main'],
+  ])('SR-2 / AC-96: resetToBase on branch %s (base %s) rejects before any HTTP request', async (branch, base) => {
+    const { gh, calls } = gitApi('branchsha');
+    await expect(gh.commitFiles(repo, { ...payload, branch, base, resetToBase: true })).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('SR-2 / AC-96: resetToBase on devdigest/ci (a missing branch) still commits', async () => {
+    const { gh, calls } = gitApi(null);
+    await gh.commitFiles(repo, { ...payload, branch: 'devdigest/ci', resetToBase: true });
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it('SR-2: without resetToBase the guard does not apply, even when branch equals base', async () => {
+    const { gh, calls } = gitApi('branchsha');
+    await expect(gh.commitFiles(repo, { ...payload, branch: 'devdigest/ci', base: 'devdigest/ci' })).resolves.toBeTruthy();
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/git/commits'))).toBe(true);
   });
 });
 

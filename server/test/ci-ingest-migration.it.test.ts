@@ -6,6 +6,7 @@
 // - AC-44: a run attempt is stored at most once per (workspace, repo GitHub id, Actions run id, attempt); a different attempt is allowed
 // - AC-86: ci_seen_runs exists, is unique on (workspace, repo GitHub id, Actions run id, attempt) and keeps a different attempt
 // - AC-86: deleting the workspace cascades its ci_seen_runs rows
+// - SR-1: agent_runs has the index agent_runs_ci_installation_idx on (ci_installation_id)
 // - AC-50: deleting a ci_installations row sets agent_runs.ci_installation_id to NULL and keeps the run
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
@@ -253,6 +254,13 @@ describe.skipIf(!hasDocker)('migration 0019: CI ingest columns and seen runs', (
     expect(gone!.n).toBe(0);
     const [still] = await sql`SELECT count(*)::int AS n FROM ci_seen_runs WHERE workspace_id = ${workspaceId}`;
     expect(still!.n).toBe(keep!.n);
+  });
+
+  it('SR-1: agent_runs has a plain index agent_runs_ci_installation_idx on (ci_installation_id) for the FK', async () => {
+    const idx = await sql`SELECT indexdef FROM pg_indexes WHERE tablename = 'agent_runs' AND indexname = 'agent_runs_ci_installation_idx'`;
+    expect(idx).toHaveLength(1);
+    expect(idx[0]!.indexdef).toContain('(ci_installation_id)');
+    expect(idx[0]!.indexdef).not.toContain('UNIQUE');
   });
 
   it('AC-50: deleting a ci_installations row sets ci_installation_id of its runs to NULL and keeps them', async () => {

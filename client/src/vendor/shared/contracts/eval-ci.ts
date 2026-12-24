@@ -194,7 +194,7 @@ export const CiExportInput = z.object({
   /** Omitted → the repository default branch (resolved by the server). */
   base: z.string().min(1).optional(),
   /** Edited workflow text from the wizard preview; validated server-side. */
-  workflow_override: z.string().optional(),
+  workflow_override: z.string().max(65536).optional(),
   /** Confirms replacing an existing DevDigest installation on the repo. */
   confirm_replace: z.boolean().optional(),
 });
@@ -293,18 +293,27 @@ export const CiRunsPage = z.object({
 });
 export type CiRunsPage = z.infer<typeof CiRunsPage>;
 
+/**
+ * Dependency versions reported by the runner: at most 50 entries, keys up to 214 characters
+ * (the npm package-name limit), values up to 64. Untrusted on ingest.
+ */
+export const CiDependencies = z
+  .record(z.string().max(214), z.string().max(64))
+  .refine((o) => Object.keys(o).length <= 50, { message: 'at most 50 dependencies' });
+export type CiDependencies = z.infer<typeof CiDependencies>;
+
 /** `GET /ci/runs/:id` — a run plus what the detail drawer shows. */
 export const CiRunDetail = CiRun.extend({
-  dependencies: z.record(z.string()).nullable(),
+  dependencies: CiDependencies.nullable(),
   digest_status: z.enum(['matched', 'unavailable']),
   error: z.string().nullable(),
   findings: z.array(
     z.object({
       id: z.string(),
       severity: Severity,
-      category: z.string(),
+      category: z.string().max(100),
       title: z.string(),
-      file: z.string(),
+      file: z.string().max(1024),
       start_line: z.number().int(),
       end_line: z.number().int(),
       confidence: z.number(),
@@ -330,11 +339,11 @@ export type CiRefreshResult = z.infer<typeof CiRefreshResult>;
 /** One finding in the CI artifact; texts are capped so the artifact stays small. */
 export const CiArtifactFinding = z.object({
   severity: Severity,
-  category: z.string(),
+  category: z.string().max(100),
   title: z.string().max(300),
-  file: z.string(),
-  start_line: z.number().int(),
-  end_line: z.number().int(),
+  file: z.string().max(1024),
+  start_line: z.number().int().min(0),
+  end_line: z.number().int().min(0),
   confidence: z.number(),
   rationale: z.string().max(4000),
   suggestion: z.string().max(4000).nullable(),
@@ -351,19 +360,19 @@ export const CiResultArtifact = z.object({
   status: z.enum(['succeeded', 'failed']),
   error: z.string().max(500).nullable(),
   post_error: z.string().max(500).nullable(),
-  repo: z.string(),
+  repo: z.string().max(200),
   repo_id: z.number().int().nullable(),
   pr_number: z.number().int().nullable(),
-  commit_sha: z.string().nullable(),
+  commit_sha: z.string().max(64).nullable(),
   run_id: z.number().int().nullable(),
   run_attempt: z.number().int().nullable(),
-  agent: z.string().nullable(),
-  agent_slug: z.string().nullable(),
+  agent: z.string().max(200).nullable(),
+  agent_slug: z.string().max(100).nullable(),
   agent_version: z.number().int().nullable(),
   provider: Provider.nullable(),
-  model: z.string().nullable(),
-  runner_version: z.string(),
-  dependencies: z.record(z.string()).nullable(),
+  model: z.string().max(200).nullable(),
+  runner_version: z.string().max(64),
+  dependencies: CiDependencies.nullable(),
   verdict: Verdict.nullable(),
   score: z.number().int().nullable(),
   blockers: z.number().int().nullable(),

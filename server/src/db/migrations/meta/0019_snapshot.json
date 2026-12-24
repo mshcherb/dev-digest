@@ -1,5 +1,5 @@
 {
-  "id": "f08002c6-a3cc-4926-af1b-a626bd7051b4",
+  "id": "7254eba5-e6b0-4322-afca-8318e3c5a05a",
   "prevId": "e3f0a226-05de-41a7-a39a-161938d57376",
   "version": "7",
   "dialect": "postgresql",
@@ -3922,6 +3922,21 @@
           "columns": [
             {
               "expression": "multi_run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_runs_ci_installation_idx": {
+          "name": "agent_runs_ci_installation_idx",
+          "columns": [
+            {
+              "expression": "ci_installation_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

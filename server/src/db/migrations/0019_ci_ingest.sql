@@ -41,4 +41,5 @@ ALTER TABLE "agent_runs" ADD COLUMN "verdict" text;--> statement-breakpoint
 ALTER TABLE "ci_seen_runs" ADD CONSTRAINT "ci_seen_runs_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "ci_seen_runs_uq" ON "ci_seen_runs" USING btree ("workspace_id","repo_github_id","actions_run_id","actions_run_attempt");--> statement-breakpoint
 ALTER TABLE "agent_runs" ADD CONSTRAINT "agent_runs_ci_installation_id_ci_installations_id_fk" FOREIGN KEY ("ci_installation_id") REFERENCES "public"."ci_installations"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "agent_runs_ci_run_uq" ON "agent_runs" USING btree ("workspace_id","ci_repo_github_id","actions_run_id","actions_run_attempt");
+CREATE UNIQUE INDEX "agent_runs_ci_run_uq" ON "agent_runs" USING btree ("workspace_id","ci_repo_github_id","actions_run_id","actions_run_attempt");--> statement-breakpoint
+CREATE INDEX "agent_runs_ci_installation_idx" ON "agent_runs" USING btree ("ci_installation_id");
