@@ -122,6 +122,9 @@ export async function createAgentRun(
     prId: string;
     provider: string | null;
     model: string | null;
+    /** Snapshot of the agent at run time (survives agent deletion / edits). */
+    agentName?: string | null;
+    agentVersion?: number | null;
   },
 ): Promise<string> {
   const [row] = await db
@@ -134,6 +137,8 @@ export async function createAgentRun(
       model: values.model,
       status: 'running',
       source: 'local',
+      agentName: values.agentName ?? null,
+      agentVersion: values.agentVersion ?? null,
     })
     .returning({ id: t.agentRuns.id });
   return row!.id;

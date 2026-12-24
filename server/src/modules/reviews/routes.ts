@@ -6,10 +6,11 @@ import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import type { ReviewService } from './service.js';
+import { parseRunMode } from './domain/run-request.js';
 
 /**
  * reviews module.
- *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   POST   /pulls/:id/review  {agentId} | {all:true} | {agentIds}  → run review(s); returns runs (+ multi_run_id)
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
@@ -29,17 +30,16 @@ export default async function reviewsRoutes(appBase: FastifyInstance, service: R
     async (req) => {
     const { workspaceId } = await getContext(container, req);
     const body = RunRequest.parse(req.body ?? {});
-    const targets = await service.resolveTargets(workspaceId, {
-      ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
-      ...(body.all !== undefined ? { all: body.all } : {}),
-    });
-    const { runs, reviews } = await service.runReview(
+    const mode = parseRunMode(body);
+    const targets = await service.resolveTargets(workspaceId, mode);
+    const { runs, reviews, multi_run_id } = await service.runReview(
       workspaceId,
       req.params.id,
       targets,
       req.log,
+      { multi: mode.kind === 'multi' },
     );
-    return { pr_id: req.params.id, runs, reviews };
+    return { pr_id: req.params.id, runs, reviews, multi_run_id };
   });
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -

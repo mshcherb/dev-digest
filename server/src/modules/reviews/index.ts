@@ -22,6 +22,8 @@ import { GetSmartDiff } from './application/get-smart-diff.js';
 import { DrizzleSmartDiffReader } from './infrastructure/drizzle-smart-diff.reader.js';
 import smartDiffRoutes from './http/smart-diff.routes.js';
 import { RunSkills } from './application/run-skills.js';
+import { InMemoryRunStartTracker } from './infrastructure/in-memory-run-start.tracker.js';
+import { DrizzleMultiAgentRunWriter } from './infrastructure/drizzle-multi-agent-run.writer.js';
 import { DrizzleRunSkillsRepository } from './infrastructure/drizzle-run-skills.repository.js';
 
 /** What the app composition root needs from reviews (boot-time reaper). */
@@ -63,7 +65,11 @@ export function createReviewsModule(deps: {
     tokenizer: deps.tokenizer,
     runs: new DrizzleRunSkillsRepository(deps.runtime.db),
   });
+  const tracker = new InMemoryRunStartTracker();
+  const multiRuns = new DrizzleMultiAgentRunWriter(deps.runtime.db);
   const service = new ReviewService(deps.runtime, {
+    tracker,
+    multiRuns,
     agents: deps.agents,
     repoIntel: deps.repoIntel,
     runSkills,

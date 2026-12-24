@@ -51,3 +51,7 @@ export const ROLE_RULES: readonly { role: FileRole; patterns: readonly RegExp[] 
     ],
   },
 ];
+
+/** Multi-agent runs: most agents one request may name, and how many run at the same time. */
+export const MAX_AGENTS_PER_RUN = 8;
+export const MAX_PARALLEL_AGENTS = 4;

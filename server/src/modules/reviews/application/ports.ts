@@ -115,3 +115,36 @@ export interface ReviewProjectContext {
     input: { agentId: string; repoId: string },
   ): Promise<ReviewProjectContextResult>;
 }
+
+/** The agent fields a run snapshots when it is created. */
+export interface RunAgentSnapshot {
+  id: string;
+  name: string;
+  version: number;
+  provider: string;
+  model: string;
+}
+
+/**
+ * In-process record of when the executor started each run. A stored `running`
+ * run with no start time is still queued behind the pool of 4 (derived state).
+ */
+export interface RunStartTracker {
+  markStarted(runId: string, atMs: number): void;
+  startedAt(runId: string): number | undefined;
+  forget(runId: string): void;
+}
+
+/** Writes of a multi-agent run: the parent row and its linked agent runs. */
+export interface MultiAgentRunWriter {
+  /** One transaction; the runs are created in the order of `agents`, status `running`. */
+  createWithRuns(
+    workspaceId: string,
+    prId: string,
+    agents: readonly RunAgentSnapshot[],
+  ): Promise<{ multiRunId: string; runIds: string[] }>;
+  /** Sets `finished_at` once, when no linked run is `running` any more. */
+  markFinishedIfSettled(workspaceId: string, multiRunId: string): Promise<void>;
+  /** After the boot reaper: sets `finished_at` on every settled multi-agent run still open. */
+  markReapedFinished(): Promise<number>;
+}
