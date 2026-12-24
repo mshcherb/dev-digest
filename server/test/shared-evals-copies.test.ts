@@ -1,3 +1,7 @@
+// Covers:
+// - AC-76 / Shared agreements item 2: every contract file in COPIES is byte-identical in the server and client vendor copies
+// - AC-76: both barrels export the agent-evals contract, and no AgentEval name collides with an old Eval name
+// - AC-76, AC-88, AC-28: samples of each agent-evals response shape parse, input limits hold, run summaries carry their configuration
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -64,9 +68,18 @@ const caseResult = {
 const delta = { old: 0.5, new: 0.75, delta: 0.25, reason: null };
 
 describe('shared agent-evals contract', () => {
-  it('AC-76: server and client agent-evals.ts are byte-identical', () => {
-    const server = read('../src/vendor/shared/contracts/agent-evals.ts');
-    const client = read('../../client/src/vendor/shared/contracts/agent-evals.ts');
+  // Paths are relative to `vendor/shared/`. Later groups append `contracts/eval-ci.ts` and `adapters.ts`.
+  const COPIES = [
+    'contracts/agent-evals.ts',
+    'contracts/observability.ts',
+    'contracts/platform.ts',
+    'contracts/review-api.ts',
+    'contracts/trace.ts',
+  ];
+
+  it.each(COPIES)('AC-76 / Shared agreements item 2: server and client %s are byte-identical', (file) => {
+    const server = read(`../src/vendor/shared/${file}`);
+    const client = read(`../../client/src/vendor/shared/${file}`);
     expect(client.equals(server)).toBe(true);
   });
 

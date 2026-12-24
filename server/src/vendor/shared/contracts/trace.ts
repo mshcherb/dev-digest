@@ -87,6 +87,8 @@ export const RunTrace = z.object({
     source: z.enum(['local', 'ci']).default('local'),
     /** Names of the skills that were in the prompt, in order. */
     skills: z.array(z.string()).nullish(),
+    commit_sha: z.string().optional(),
+    dependencies: z.record(z.string()).optional(),
   }),
   stats: RunStats,
   prompt_assembly: PromptAssembly,
@@ -101,6 +103,10 @@ export const RunTrace = z.object({
   /** Documents that were attached but not injected. */
   specs_skipped: z.array(z.object({ path: z.string(), reason: SpecSkipReason })).nullish(),
   log: z.array(RunLogLine),
+  /** Findings the grounding step dropped, with the reason. Absent in older traces. */
+  grounding_dropped: z
+    .array(z.object({ file: z.string(), line: z.number().int(), title: z.string(), reason: z.string() }))
+    .optional(),
 });
 export type RunTrace = z.infer<typeof RunTrace>;
 
