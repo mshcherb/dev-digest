@@ -3,10 +3,15 @@
    and `ResizeObserver` are stubbed. */
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, cleanup, act } from "@testing-library/react";
+import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
 import type { PrDetail } from "@devdigest/shared";
+import { mockApi, renderWithProviders } from "@/test/render";
 import { PR_HEADER_HEIGHT_VAR } from "../../constants";
 import { PrDetailHeader } from "./PrDetailHeader";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 const VAR = "--pr-header-height";
 
@@ -111,5 +116,25 @@ describe("PrDetailHeader height", () => {
     expect(published()).toBe("");
     resize(210);
     expect(published()).toBe("");
+  });
+});
+
+describe("PrDetailHeader run control", () => {
+  it("AC-25: with a PR id the header shows the agent picker, not the old run dropdown", () => {
+    mockApi({ "GET /agents": () => ({ body: [] }) });
+    renderWithProviders(
+      <PrDetailHeader
+        pr={PR}
+        prId="p1"
+        tab="diff"
+        findingsCount={0}
+        onSetTab={() => {}}
+        onRunStart={() => {}}
+        onRunsStarted={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Run Review/ }));
+    // The picker popover is a dialog with the agents label.
+    expect(screen.getByRole("dialog", { name: "Agents to run" })).toBeInTheDocument();
   });
 });

@@ -1,0 +1,43 @@
+{
+  "configure": {
+    "title": "Configure run",
+    "subtitle": "Pick a pull request and the agents that review it together.",
+    "prStep": "Pull request",
+    "prLabel": "Pull request",
+    "prPlaceholder": "Select a pull request",
+    "prNone": "No open pull requests in this repository.",
+    "prLoading": "Loading pull requests…",
+    "pickPrFirst": "Pick a pull request first",
+    "mergedWarning": "Already {status} — the review is informational and will not affect the merged code.",
+    "agentsStep": "Agents",
+    "selectAll": "Select all",
+    "clearAll": "Clear all",
+    "noAgents": "No agents yet",
+    "noAgentsLink": "Create an agent",
+    "overLimit": "At most {max} agents per run",
+    "agentsLoading": "Loading agents…",
+    "caption": {
+      "estimate": "≈ {seconds}s · {cost}",
+      "costUnknown": "cost unknown",
+      "noHistory": "no history",
+      "unavailable": "estimate unavailable"
+    },
+    "total": {
+      "label": "Estimated total",
+      "value": "≈ {seconds}s · {cost}",
+      "withoutHistory": "+{count} without history",
+      "costUnknown": "+{count} cost unknown",
+      "cap": "At most {cap} agents run at the same time."
+    },
+    "run": {
+      "selectAgents": "Select agents",
+      "runOne": "Run 1 agent",
+      "runMany": "Run multi-agent review ({count})",
+      "starting": "Starting…"
+    },
+    "startFailed": "Could not start the review: {message}"
+  },
+  "landing": {
+    "loading": "Opening the latest multi-agent review…"
+  }
+}
