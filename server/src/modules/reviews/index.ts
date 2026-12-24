@@ -21,6 +21,12 @@ import type { FileRole } from './domain/constants.js';
 import { GetSmartDiff } from './application/get-smart-diff.js';
 import { DrizzleSmartDiffReader } from './infrastructure/drizzle-smart-diff.reader.js';
 import smartDiffRoutes from './http/smart-diff.routes.js';
+import multiAgentRoutes from './http/multi-agent.routes.js';
+import { GetMultiAgentRun } from './application/get-multi-agent-run.js';
+import { GetLatestMultiAgentRun } from './application/get-latest-multi-agent-run.js';
+import { GetRunEstimates } from './application/get-run-estimates.js';
+import { DrizzleMultiAgentRunReader } from './infrastructure/drizzle-multi-agent-run.reader.js';
+import { DrizzleRunEstimateReader } from './infrastructure/drizzle-run-estimate.reader.js';
 import { RunSkills } from './application/run-skills.js';
 import { InMemoryRunStartTracker } from './infrastructure/in-memory-run-start.tracker.js';
 import { DrizzleMultiAgentRunWriter } from './infrastructure/drizzle-multi-agent-run.writer.js';
@@ -79,12 +85,19 @@ export function createReviewsModule(deps: {
   const getSmartDiff = new GetSmartDiff({
     reader: new DrizzleSmartDiffReader(deps.runtime.db),
   });
+  const multiRunReader = new DrizzleMultiAgentRunReader(deps.runtime.db);
+  const multiAgentUseCases = {
+    getRun: new GetMultiAgentRun({ reader: multiRunReader, tracker, clock: { now: () => new Date() } }),
+    getLatest: new GetLatestMultiAgentRun({ reader: multiRunReader }),
+    getEstimates: new GetRunEstimates({ reader: new DrizzleRunEstimateReader(deps.runtime.db) }),
+  };
   const findingForEval = new FindingForEval({ reader: new DrizzleDecidedFindingReader(deps.runtime.db) });
   const pullRepo = new ReviewRepository(deps.runtime.db);
   return {
     routes: async (app: FastifyInstance) => {
       await routes(app, service);
       smartDiffRoutes(app, getSmartDiff);
+      multiAgentRoutes(app, multiAgentUseCases);
     },
     facade: {
       reapStaleRuns: () => service.reapStaleRuns(),
