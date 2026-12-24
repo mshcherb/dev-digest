@@ -32,10 +32,17 @@ export const agentRuns = pgTable(
   score: integer('score'),
   /** Findings that tripped the agent's gate (severity ≥ ciFailOn). */
   blockers: integer('blockers'),
+  /** Parent multi-agent run; null for single-agent runs. */
+  multiRunId: uuid('multi_run_id').references(() => multiAgentRuns.id, { onDelete: 'set null' }),
+  /** Agent name snapshot, survives agent deletion. */
+  agentName: text('agent_name'),
+  /** Agent version snapshot at run time. */
+  agentVersion: integer('agent_version'),
   },
   (t) => ({
     agentRanAtIdx: index('agent_runs_agent_ran_at_idx').on(t.agentId, t.ranAt),
     workspaceRanAtIdx: index('agent_runs_workspace_ran_at_idx').on(t.workspaceId, t.ranAt),
+    multiRunIdx: index('agent_runs_multi_run_idx').on(t.multiRunId),
   }),
 );
 
@@ -75,4 +82,5 @@ export const multiAgentRuns = pgTable('multi_agent_runs', {
     .notNull()
     .references(() => pullRequests.id, { onDelete: 'cascade' }),
   ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
 });
