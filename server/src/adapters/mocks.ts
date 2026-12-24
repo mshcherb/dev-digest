@@ -32,9 +32,14 @@ import type {
   AuthWorkspace,
   SecretsProvider,
   SecretKey,
+  RepoInfo,
+  WorkflowRun,
+  WorkflowArtifact,
+  PullRequestState,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
 import { GitHubFileError, MAX_FILE_BYTES } from './github/file-error.js';
+import { GitHubArtifactError } from './github/artifact-error.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -143,6 +148,16 @@ export interface MockGitHubOptions {
   publicRepos?: string[];
   /** PR history per path for listPullsTouchingFiles; a path without a key has none. */
   history?: Record<string, FilePullHistory['pulls']>;
+  /** Answer of getRepository (default: id 1, branch `main`). */
+  repository?: RepoInfo;
+  /** Completed runs per workflow file name; an unknown file is `{found:false}`. */
+  workflowRuns?: Record<string, WorkflowRun[]>;
+  /** Artifacts per run id. */
+  artifacts?: Record<number, WorkflowArtifact[]>;
+  /** Zip bytes per artifact id; a missing id is `not_found`. */
+  zips?: Record<number, Uint8Array>;
+  /** PR state keyed `owner/name#N`; a missing key is open and unmerged. */
+  prStates?: Record<string, PullRequestState>;
 }
 
 /** One recorded read of linked content. */
@@ -151,7 +166,12 @@ export type MockGitHubRead =
   | { method: 'fetchIssueOnce'; repo: string; number: number }
   | { method: 'getFileAtRef'; repo: string; path: string; ref: string }
   | { method: 'isRepoPublic'; repo: string }
-  | { method: 'listPullsTouchingFiles'; repo: string; ref: string; paths: string[] };
+  | { method: 'listPullsTouchingFiles'; repo: string; ref: string; paths: string[] }
+  | { method: 'getRepository'; repo: string }
+  | { method: 'listCompletedWorkflowRuns'; repo: string; workflowFile: string; perPage: number }
+  | { method: 'listRunArtifacts'; repo: string; runId: number }
+  | { method: 'downloadArtifactZip'; repo: string; artifactId: number; maxBytes: number }
+  | { method: 'getPullRequestState'; repo: string; number: number };
 
 export class MockGitHubClient implements GitHubClient {
   public posted: { n: number; review: GitHubReviewPayload }[] = [];
@@ -242,9 +262,12 @@ export class MockGitHubClient implements GitHubClient {
     };
   }
 
-  async openPullRequest(_repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }> {
+  async openPullRequest(
+    _repo: RepoRef,
+    payload: OpenPrPayload,
+  ): Promise<{ url: string; number: number }> {
     this.openedPrs.push(payload);
-    return { url: 'https://github.com/mock/mock/pull/1' };
+    return { url: 'https://github.com/mock/mock/pull/1', number: 1 };
   }
 
   async commitFiles(_repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
@@ -252,9 +275,9 @@ export class MockGitHubClient implements GitHubClient {
     return { branch: payload.branch };
   }
 
-  async findOpenPr(_repo: RepoRef, branch: string): Promise<{ url: string } | null> {
+  async findOpenPr(_repo: RepoRef, branch: string): Promise<{ url: string; number: number } | null> {
     const pr = this.openedPrs.find((p) => p.head === branch);
-    return pr ? { url: 'https://github.com/mock/mock/pull/1' } : null;
+    return pr ? { url: 'https://github.com/mock/mock/pull/1', number: 1 } : null;
   }
 
   async getIssue(repo: RepoRef, n: number): Promise<IssueMeta> {
@@ -310,6 +333,54 @@ export class MockGitHubClient implements GitHubClient {
     const name = `${repo.owner}/${repo.name}`;
     this.reads.push({ method: 'isRepoPublic', repo: name });
     return this.opts.publicRepos?.includes(name) ?? false;
+  }
+
+  async getRepository(repo: RepoRef): Promise<RepoInfo> {
+    this.reads.push({ method: 'getRepository', repo: `${repo.owner}/${repo.name}` });
+    return this.opts.repository ?? { githubId: 1, defaultBranch: 'main' };
+  }
+
+  async listCompletedWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: { perPage: number },
+  ): Promise<{ found: false } | { found: true; runs: WorkflowRun[] }> {
+    this.reads.push({
+      method: 'listCompletedWorkflowRuns',
+      repo: `${repo.owner}/${repo.name}`,
+      workflowFile,
+      perPage: opts.perPage,
+    });
+    const runs = this.opts.workflowRuns?.[workflowFile];
+    return runs ? { found: true, runs } : { found: false };
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number): Promise<WorkflowArtifact[]> {
+    this.reads.push({ method: 'listRunArtifacts', repo: `${repo.owner}/${repo.name}`, runId });
+    return this.opts.artifacts?.[runId] ?? [];
+  }
+
+  async downloadArtifactZip(
+    repo: RepoRef,
+    artifactId: number,
+    opts: { maxBytes: number },
+  ): Promise<Uint8Array> {
+    this.reads.push({
+      method: 'downloadArtifactZip',
+      repo: `${repo.owner}/${repo.name}`,
+      artifactId,
+      maxBytes: opts.maxBytes,
+    });
+    const zip = this.opts.zips?.[artifactId];
+    if (!zip) throw new GitHubArtifactError('not_found');
+    if (zip.byteLength > opts.maxBytes) throw new GitHubArtifactError('too_large');
+    return zip;
+  }
+
+  async getPullRequestState(repo: RepoRef, n: number): Promise<PullRequestState> {
+    const name = `${repo.owner}/${repo.name}`;
+    this.reads.push({ method: 'getPullRequestState', repo: name, number: n });
+    return this.opts.prStates?.[`${name}#${n}`] ?? { state: 'open', merged: false };
   }
 
   async currentLogin(): Promise<string> {

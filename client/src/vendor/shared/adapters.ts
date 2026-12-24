@@ -61,6 +61,12 @@ export interface StructuredRequest<T> {
   maxTokens?: number;
   timeoutMs?: number;
   maxRetries?: number;
+  /**
+   * OpenRouter session id — groups related generations (e.g. all map-reduce
+   * chunks of one review) into a session in the OpenRouter dashboard. Sent as
+   * the `session_id` body field; ignored by providers that don't support it.
+   */
+  sessionId?: string;
 }
 
 export interface StructuredResult<T> {
@@ -74,7 +80,7 @@ export interface StructuredResult<T> {
 }
 
 export interface LLMProvider {
-  readonly id: 'openai' | 'anthropic';
+  readonly id: 'openai' | 'anthropic' | 'openrouter';
   listModels(): Promise<ModelInfo[]>;
   complete(req: CompletionRequest): Promise<CompletionResult>;
   completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>>;
@@ -119,6 +125,62 @@ export interface OpenPrPayload {
   body: string;
 }
 
+/** A single file to write in a commit (path relative to repo root + UTF-8 text). */
+export interface CommitFile {
+  path: string;
+  contents: string;
+}
+
+export interface CommitFilesPayload {
+  /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
+  branch: string;
+  /** Base branch to fork from when `branch` does not yet exist (e.g. "main"). */
+  base: string;
+  message: string;
+  files: CommitFile[];
+  /** Paths removed in the same commit (tree entries with `sha: null`). */
+  deletePaths?: string[];
+  /**
+   * Start the commit from the tip of `base` even when `branch` exists, and force-update the
+   * ref, so the branch holds exactly base + this commit.
+   */
+  resetToBase?: boolean;
+}
+
+/** What the CI export needs to know about a repository. */
+export interface RepoInfo {
+  githubId: number;
+  defaultBranch: string;
+}
+
+/** One completed GitHub Actions workflow run. */
+export interface WorkflowRun {
+  id: number;
+  attempt: number;
+  event: string;
+  path: string;
+  headSha: string;
+  conclusion: string | null;
+  startedAt: string;
+  htmlUrl: string;
+  repositoryId: number;
+  headRepositoryId: number | null;
+  pullNumbers: number[];
+}
+
+export interface WorkflowArtifact {
+  id: number;
+  name: string;
+  sizeBytes: number;
+  digest: string | null;
+  expired: boolean;
+}
+
+export interface PullRequestState {
+  state: 'open' | 'closed';
+  merged: boolean;
+}
+
 /** Pull requests associated with the commits that touched one path (see `GitHubClient.listPullsTouchingFiles`). */
 export interface FilePullHistory {
   path: string;
@@ -137,7 +199,15 @@ export interface GitHubClient {
     n: number,
     input: CreateReviewCommentInput,
   ): Promise<PrReviewComment>;
-  openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
+  openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string; number: number }>;
+  /**
+   * Commit `files` onto `branch` as ONE atomic commit (Git Data API: blobs →
+   * tree → commit → ref). Creates the branch from `base` if missing, else
+   * fast-forwards it. Idempotent: re-publishing just adds a new commit.
+   */
+  commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
+  /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
+  findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string; number: number } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /**
    * One HTTP request, no retry, no throttle retry. The caller owns the deadline through `signal`.
@@ -164,6 +234,27 @@ export interface GitHubClient {
     path: string,
     ref: string,
   ): Promise<{ content: string; size: number } | null>;
+  /** Repository id and default branch. */
+  getRepository(repo: RepoRef): Promise<RepoInfo>;
+  /**
+   * Completed runs of one workflow file, newest first. One request, no retry.
+   * `{found:false}` when the workflow file does not exist (404).
+   */
+  listCompletedWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: { perPage: number },
+  ): Promise<{ found: false } | { found: true; runs: WorkflowRun[] }>;
+  /** Artifacts of one run. One request, no retry. */
+  listRunArtifacts(repo: RepoRef, runId: number): Promise<WorkflowArtifact[]>;
+  /**
+   * The zip of one artifact. Follows the redirect by hand so the token never leaves GitHub;
+   * stops reading past `maxBytes`. Throws an error with `problem` `'too_large'`, `'expired'`
+   * or `'not_found'` (`GitHubArtifactError`).
+   */
+  downloadArtifactZip(repo: RepoRef, artifactId: number, opts: { maxBytes: number }): Promise<Uint8Array>;
+  /** State and merge flag of one PR. One request, no retry. */
+  getPullRequestState(repo: RepoRef, n: number): Promise<PullRequestState>;
   /** Whether the repository is public. */
   isRepoPublic(repo: RepoRef): Promise<boolean>;
   /** GET /user — for "posting as @user". */
@@ -209,8 +300,22 @@ export interface GitCommit {
 export interface GitClient {
   clone(repo: RepoRef, url: string, opts?: CloneOptions): Promise<{ path: string }>;
   fetchPullHead(repo: RepoRef, n: number): Promise<void>;
+  /**
+   * Resync an already-cloned repo to the tip of `branch`: fetch from origin and
+   * advance the local working tree to `origin/<branch>`. Unlike `clone`'s bare
+   * `fetch` (which only moves remote-tracking refs), this moves local HEAD so a
+   * subsequent index reflects the latest code. Returns the new HEAD sha.
+   */
+  sync(repo: RepoRef, branch: string): Promise<{ head: string }>;
   currentHead(repo: RepoRef): Promise<string>;
   diff(repo: RepoRef, base: string, head: string): Promise<UnifiedDiff>;
+  /**
+   * Names of files changed between two commits (`git diff --name-only base..head`).
+   * Two-dot form is intentional — we want files reachable from `head` but not `base`,
+   * matching the incremental indexer's "what moved since last_indexed_sha?" semantics.
+   * Returns an empty array when the two refs resolve to the same commit.
+   */
+  diffNameOnly(repo: RepoRef, base: string, head: string): Promise<string[]>;
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;
   log(repo: RepoRef, path?: string): Promise<GitCommit[]>;
   readFile(repo: RepoRef, path: string): Promise<string>;

@@ -76,6 +76,7 @@ describe('shared agent-evals contract', () => {
     'contracts/platform.ts',
     'contracts/review-api.ts',
     'contracts/trace.ts',
+    'adapters.ts',
   ];
 
   it.each(COPIES)('AC-76 / Shared agreements item 2: server and client %s are byte-identical', (file) => {
