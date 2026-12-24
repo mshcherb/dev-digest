@@ -587,6 +587,14 @@ specs updated together.
 3. Contract owners after the foundations PR
    - `vendor/shared` (both copies), migrations and `server/src/db/schema/**` are frozen in both worktrees. A needed
      change goes through a follow-up PR to `main` agreed in both specs, never through a worktree.
+   - Agreed follow-up PR (user, 2026-12-24, option (a) for three plan questions; branch
+     `chore/hw7-contract-followup`, PR to `main`): the one allowed contract, schema and migration change after the
+     foundations PR #16. Contents: `PullRequestState.mergedAt` (string or null, from GitHub's `merged_at`) in both
+     `adapters.ts` copies, mapped by the adapter's PR-state read; migration `0020_ci_merged_at` adding
+     `ci_installations.merged_at` (timestamp with time zone, nullable, no default, no index, no backfill); `CiRun.pr_number`
+     nullable in both `eval-ci.ts` copies (the UI shows "—"); comment fixes in `eval-ci.ts` (`CiFilesRequest` is
+     `POST /agents/:id/ci-files`; `CiRefreshResult` is `POST /ci/refresh`, and its `rejects[]` also lists runs skipped as
+     'artifact expired'). The number `0020` is final: A needs no migration.
    - `observability.ts` (including `FindingAttribution`), `trace.ts`, `RunRequest` in `platform.ts` and
      `review-api.ts` (including `ReviewRunResponse`): owner A; B reads only.
    - `eval-ci.ts` (including `AgentManifest`, `CiResultArtifact`, `CiRun`): owner B; A reads only.

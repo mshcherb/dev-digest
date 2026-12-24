@@ -179,6 +179,8 @@ export interface WorkflowArtifact {
 export interface PullRequestState {
   state: 'open' | 'closed';
   merged: boolean;
+  /** ISO time GitHub reports in `merged_at`; null if not merged. */
+  mergedAt: string | null;
 }
 
 /** Pull requests associated with the commits that touched one path (see `GitHubClient.listPullsTouchingFiles`). */
@@ -253,7 +255,7 @@ export interface GitHubClient {
    * or `'not_found'` (`GitHubArtifactError`).
    */
   downloadArtifactZip(repo: RepoRef, artifactId: number, opts: { maxBytes: number }): Promise<Uint8Array>;
-  /** State and merge flag of one PR. One request, no retry. */
+  /** State, merge flag and merge time of one PR. One request, no retry. */
   getPullRequestState(repo: RepoRef, n: number): Promise<PullRequestState>;
   /** Whether the repository is public. */
   isRepoPublic(repo: RepoRef): Promise<boolean>;

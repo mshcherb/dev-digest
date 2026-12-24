@@ -2,7 +2,7 @@
 // - listCompletedWorkflowRuns: URL, status/per_page params, snake_case mapping, one request; 404 -> found:false; 500 is one request (no retry)
 // - listRunArtifacts maps size/digest/expired and keeps digest null when GitHub omits it
 // - downloadArtifactZip: two hops, token only on the first, none on the redirect target (NFR-07); streamed maxBytes limit (NFR-04); 410 rejects
-// - getRepository and getPullRequestState mapping (merged:true)
+// - getRepository and getPullRequestState mapping (merged:true, mergedAt from merged_at string or null; AC-50)
 // - commitFiles: deletePaths become createTree entries with sha:null (AC-27); resetToBase parents on the base head and force-updates the ref (AC-96)
 // - SR-2 / AC-96: resetToBase rejects with 0 requests on the base branch, on branch === base and on a non-devdigest/ branch; devdigest/ci still works
 // - openPullRequest and findOpenPr return {url, number}
@@ -213,10 +213,23 @@ describe('GitHubClient repository and PR state', () => {
     expect(new URL(calls[0]!.url).pathname).toBe('/repos/acme/api');
   });
 
-  it('AC-35: getPullRequestState maps merged:true and state', async () => {
-    const { gh, calls } = client(() => json(200, { number: 5, state: 'closed', merged: true }));
-    expect(await gh.getPullRequestState(repo, 5)).toEqual({ state: 'closed', merged: true });
+  it('AC-35 / AC-50: getPullRequestState maps merged_at (with merged:true and state)', async () => {
+    const { gh, calls } = client(() =>
+      json(200, { number: 5, state: 'closed', merged: true, merged_at: '2026-12-20T10:00:00Z' }),
+    );
+    expect(await gh.getPullRequestState(repo, 5)).toEqual({
+      state: 'closed',
+      merged: true,
+      mergedAt: '2026-12-20T10:00:00Z',
+    });
     expect(new URL(calls[0]!.url).pathname).toBe('/repos/acme/api/pulls/5');
+  });
+
+  it('AC-50: getPullRequestState gives mergedAt null for an open and for a closed-unmerged PR (merged_at null)', async () => {
+    const open = client(() => json(200, { number: 6, state: 'open', merged: false, merged_at: null }));
+    expect(await open.gh.getPullRequestState(repo, 6)).toEqual({ state: 'open', merged: false, mergedAt: null });
+    const closed = client(() => json(200, { number: 7, state: 'closed', merged: false, merged_at: null }));
+    expect(await closed.gh.getPullRequestState(repo, 7)).toEqual({ state: 'closed', merged: false, mergedAt: null });
   });
 });
 

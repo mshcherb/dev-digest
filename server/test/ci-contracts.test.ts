@@ -10,6 +10,7 @@
 // - SR-3 / AC-17: CiExportInput.workflow_override holds at most 65536 characters
 // - SR-4 / AC-32 / AC-39: CiArtifactFinding category 100, file 1024; CiResultArtifact repo/agent/provider/model 200, agent_slug 100, commit_sha 64, runner_version 64, dependencies 50 entries with keys 214 and values 64 (CiRunDetail mirrors them)
 // - AC-54 / AC-53: CiRun status is succeeded|no_findings|failed only; CiRunsPage holds at most 50 rows with a nullable cursor
+// - AC-45 / AC-50: CiRun pr_number is a nullable integer (null parses and stays null, a non-integer fails)
 // - AC-59 / AC-41: CiRunDetail adds dependencies, digest status, error and findings that each carry a FindingAttribution
 // - AC-51: CiRefreshResult carries the counts, the rejects with reasons and the per-repository errors
 import { describe, it, expect } from 'vitest';
@@ -467,6 +468,16 @@ describe('shared export-to-CI contract', () => {
     }
     expect(ok(R, { ...runRow, verdict: 'approve' })).toBe(true);
     expect(ok(R, { ...runRow, verdict: 'merge' })).toBe(false);
+  });
+
+  it('AC-45 / AC-50: CiRun accepts pr_number null (the UI shows "—") but still an integer', () => {
+    const R = schema('CiRun');
+    expect(R.parse({ ...runRow, pr_number: null }).pr_number).toBeNull();
+    expect(R.parse({ ...runRow, pr_number: 7 }).pr_number).toBe(7);
+    expect(ok(R, { ...runRow, pr_number: 7.5 })).toBe(false);
+    expect(ok(R, { ...runRow, pr_number: '7' })).toBe(false);
+    const { pr_number: _omit, ...without } = runRow as Record<string, unknown>;
+    expect(ok(R, without)).toBe(false);
   });
 
   it('AC-53: CiRunsPage holds at most 50 rows and a nullable next cursor', () => {
