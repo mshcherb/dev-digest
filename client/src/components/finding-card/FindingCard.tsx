@@ -23,12 +23,15 @@ import { lineLabel } from "@/lib/finding-location";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { s } from "./styles";
 
-/** The fields the card reads: a `FindingRecord` and an `AgentColumnFinding` both fit. */
+/**
+ * The fields the card reads: a `FindingRecord` and an `AgentColumnFinding` both fit.
+ * `category` is a plain string: the multi-agent contract does not narrow it, and the card only
+ * hands it to a tag that renders nothing for an unknown value.
+ */
 export type FindingCardFinding = Pick<
   FindingRecord,
   | "id"
   | "severity"
-  | "category"
   | "title"
   | "file"
   | "start_line"
@@ -38,7 +41,7 @@ export type FindingCardFinding = Pick<
   | "suggestion"
   | "accepted_at"
   | "dismissed_at"
->;
+> & { category: string };
 
 export function FindingCard({
   f,

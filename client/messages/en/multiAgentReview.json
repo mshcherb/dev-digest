@@ -38,6 +38,72 @@
     "startFailed": "Could not start the review: {message}"
   },
   "landing": {
-    "loading": "Opening the latest multi-agent review…"
+    "loading": "Opening the latest multi-agent review…",
+    "error": "Could not open the latest multi-agent review"
+  },
+  "results": {
+    "loading": "Loading the multi-agent review…",
+    "errorTitle": "Could not load the multi-agent review",
+    "refreshFailed": "Could not refresh",
+    "notFoundTitle": "Multi-agent run not found",
+    "notFoundBody": "It may have been removed, or it belongs to another workspace.",
+    "notFoundLink": "Configure run",
+    "empty": "No agent runs left in this review",
+    "startNew": "Start new review",
+    "header": {
+      "agents": "{count, plural, one {# agent} other {# agents}}",
+      "fanOut": "parallel fan-out",
+      "summary": "{agents} · {fanOut} · {seconds}s · {cost}",
+      "mode": "View mode",
+      "columns": "Columns",
+      "tabs": "Tabs"
+    }
+  },
+  "columns": {
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+    "noFindings": "No findings from this agent",
+    "viewTrace": "View trace",
+    "score": "Score {score}"
+  },
+  "tabs": {
+    "tablist": "Agents",
+    "learn": "Learn",
+    "learnTooltip": "Memory arrives in a later lesson",
+    "noSummary": "No summary.",
+    "noFindings": "No findings from this agent",
+    "verdict": "Verdict"
+  },
+  "groups": {
+    "title": "Grouped findings",
+    "none": "No finding was flagged by more than one agent.",
+    "agents": "Flagged by {names}",
+    "expand": "Show every agent's finding",
+    "collapse": "Hide the originals",
+    "lines": "{file}:{start}–{end}"
+  },
+  "conflicts": {
+    "title": "Where agents disagree",
+    "onlyConflicts": "Show only conflicts",
+    "noConflicts": "No conflicts in this run",
+    "noOverlap": "No overlapping findings",
+    "conflict": "Conflict",
+    "take": {
+      "ignored": "did not flag",
+      "pending": "Pending",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "severity": {
+      "CRITICAL": "Critical",
+      "WARNING": "Warning",
+      "SUGGESTION": "Suggestion"
+    }
   }
 }
