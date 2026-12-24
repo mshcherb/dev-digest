@@ -7,6 +7,8 @@ import { RunnerError } from './errors.js';
 
 const VALID_MANIFEST_YAML = `
 name: "Security Reviewer"
+slug: "security-reviewer"
+version: 1
 provider: "openrouter"
 model: "deepseek/deepseek-v4-flash"
 system_prompt: "Review this PR for security issues."
@@ -43,6 +45,8 @@ describe('manifest loading + validation (AC-20)', () => {
       path.join(dir, 'agents', 'bad.yaml'),
       `
 name: "Bad Agent"
+slug: "bad-agent"
+version: 1
 model: "gpt-4.1"
 system_prompt: "review"
 ci_fail_on: "sometimes"

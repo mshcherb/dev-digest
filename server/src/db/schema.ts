@@ -36,7 +36,7 @@ import { agents, agentVersions, agentSkills } from './schema/agents';
 import { memory, conventions } from './schema/knowledge';
 import { codeChunks, symbols, references, onboarding } from './schema/context';
 import { evalCases, evalRuns, evalRunResults, conformanceChecks, composedReviews } from './schema/eval';
-import { ciInstallations, ciRuns } from './schema/ci';
+import { ciInstallations, ciRuns, ciSeenRuns } from './schema/ci';
 import { agentRuns, agentRunSkills, runTraces, multiAgentRuns } from './schema/runs';
 import { jobs, installedPlugins, digests } from './schema/ops';
 import {
@@ -80,6 +80,7 @@ export const schema = {
   composedReviews,
   ciInstallations,
   ciRuns,
+  ciSeenRuns,
   agentRuns,
   agentRunSkills,
   runTraces,

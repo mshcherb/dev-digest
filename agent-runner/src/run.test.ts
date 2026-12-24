@@ -30,6 +30,8 @@ const FIXTURE_DIFF_RAW = `diff --git a/src/config.ts b/src/config.ts
 
 const VALID_MANIFEST_YAML = `
 name: "Security Reviewer"
+slug: "security-reviewer"
+version: 1
 provider: "openrouter"
 model: "deepseek/deepseek-v4-flash"
 system_prompt: "Review this PR for security issues."
@@ -198,7 +200,7 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
   it('AC-20: fails clearly (non-zero exit, no artifact) when the manifest is invalid, before any LLM call is made', async () => {
     writeFileSync(
       path.join(dir, 'agents', 'security-reviewer.yaml'),
-      'name: "bad"\nmodel: "m"\nsystem_prompt: "p"\nci_fail_on: "sometimes"\n',
+      'name: "bad"\nslug: "bad"\nversion: 1\nmodel: "m"\nsystem_prompt: "p"\nci_fail_on: "sometimes"\n',
     );
     const stub = makeStubLlm(GROUNDED_PLUS_HALLUCINATED_REVIEW);
     const result = await runCi(baseDeps({ llm: stub.llm }));

@@ -1,8 +1,9 @@
-import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision, primaryKey, index } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, bigint, jsonb, timestamp, doublePrecision, primaryKey, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { workspaces } from './core';
 import { agents } from './agents';
 import { skills } from './skills';
 import { pullRequests } from './pulls';
+import { ciInstallations } from './ci';
 
 // ============================================================ Observability
 
@@ -32,10 +33,37 @@ export const agentRuns = pgTable(
   score: integer('score'),
   /** Findings that tripped the agent's gate (severity ≥ ciFailOn). */
   blockers: integer('blockers'),
+  /** Parent multi-agent run; null for single-agent runs. */
+  multiRunId: uuid('multi_run_id').references(() => multiAgentRuns.id, { onDelete: 'set null' }),
+  /** Agent name snapshot, survives agent deletion. */
+  agentName: text('agent_name'),
+  /** Agent version snapshot at run time. */
+  agentVersion: integer('agent_version'),
+  /** CI ingest: installation this run came from; null for local runs. */
+  ciInstallationId: uuid('ci_installation_id').references(() => ciInstallations.id, {
+    onDelete: 'set null',
+  }),
+  ciRepo: text('ci_repo'),
+  ciRepoGithubId: bigint('ci_repo_github_id', { mode: 'number' }),
+  externalPrNumber: integer('external_pr_number'),
+  actionsRunId: bigint('actions_run_id', { mode: 'number' }),
+  actionsRunAttempt: integer('actions_run_attempt'),
+  actionsJobUrl: text('actions_job_url'),
+  commitSha: text('commit_sha'),
+  runnerVersion: text('runner_version'),
+  verdict: text('verdict'),
   },
   (t) => ({
+    ciRunUq: uniqueIndex('agent_runs_ci_run_uq').on(
+      t.workspaceId,
+      t.ciRepoGithubId,
+      t.actionsRunId,
+      t.actionsRunAttempt,
+    ),
     agentRanAtIdx: index('agent_runs_agent_ran_at_idx').on(t.agentId, t.ranAt),
     workspaceRanAtIdx: index('agent_runs_workspace_ran_at_idx').on(t.workspaceId, t.ranAt),
+    multiRunIdx: index('agent_runs_multi_run_idx').on(t.multiRunId),
+    ciInstallationIdx: index('agent_runs_ci_installation_idx').on(t.ciInstallationId),
   }),
 );
 
@@ -75,4 +103,5 @@ export const multiAgentRuns = pgTable('multi_agent_runs', {
     .notNull()
     .references(() => pullRequests.id, { onDelete: 'cascade' }),
   ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
 });

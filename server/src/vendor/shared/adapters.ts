@@ -138,6 +138,47 @@ export interface CommitFilesPayload {
   base: string;
   message: string;
   files: CommitFile[];
+  /** Paths removed in the same commit (tree entries with `sha: null`). */
+  deletePaths?: string[];
+  /**
+   * Start the commit from the tip of `base` even when `branch` exists, and force-update the
+   * ref, so the branch holds exactly base + this commit.
+   */
+  resetToBase?: boolean;
+}
+
+/** What the CI export needs to know about a repository. */
+export interface RepoInfo {
+  githubId: number;
+  defaultBranch: string;
+}
+
+/** One completed GitHub Actions workflow run. */
+export interface WorkflowRun {
+  id: number;
+  attempt: number;
+  event: string;
+  path: string;
+  headSha: string;
+  conclusion: string | null;
+  startedAt: string;
+  htmlUrl: string;
+  repositoryId: number;
+  headRepositoryId: number | null;
+  pullNumbers: number[];
+}
+
+export interface WorkflowArtifact {
+  id: number;
+  name: string;
+  sizeBytes: number;
+  digest: string | null;
+  expired: boolean;
+}
+
+export interface PullRequestState {
+  state: 'open' | 'closed';
+  merged: boolean;
 }
 
 /** Pull requests associated with the commits that touched one path (see `GitHubClient.listPullsTouchingFiles`). */
@@ -158,7 +199,7 @@ export interface GitHubClient {
     n: number,
     input: CreateReviewCommentInput,
   ): Promise<PrReviewComment>;
-  openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
+  openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string; number: number }>;
   /**
    * Commit `files` onto `branch` as ONE atomic commit (Git Data API: blobs →
    * tree → commit → ref). Creates the branch from `base` if missing, else
@@ -166,7 +207,7 @@ export interface GitHubClient {
    */
   commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
-  findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
+  findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string; number: number } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /**
    * One HTTP request, no retry, no throttle retry. The caller owns the deadline through `signal`.
@@ -193,6 +234,27 @@ export interface GitHubClient {
     path: string,
     ref: string,
   ): Promise<{ content: string; size: number } | null>;
+  /** Repository id and default branch. */
+  getRepository(repo: RepoRef): Promise<RepoInfo>;
+  /**
+   * Completed runs of one workflow file, newest first. One request, no retry.
+   * `{found:false}` when the workflow file does not exist (404).
+   */
+  listCompletedWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: { perPage: number },
+  ): Promise<{ found: false } | { found: true; runs: WorkflowRun[] }>;
+  /** Artifacts of one run. One request, no retry. */
+  listRunArtifacts(repo: RepoRef, runId: number): Promise<WorkflowArtifact[]>;
+  /**
+   * The zip of one artifact. Follows the redirect by hand so the token never leaves GitHub;
+   * stops reading past `maxBytes`. Throws an error with `problem` `'too_large'`, `'expired'`
+   * or `'not_found'` (`GitHubArtifactError`).
+   */
+  downloadArtifactZip(repo: RepoRef, artifactId: number, opts: { maxBytes: number }): Promise<Uint8Array>;
+  /** State and merge flag of one PR. One request, no retry. */
+  getPullRequestState(repo: RepoRef, n: number): Promise<PullRequestState>;
   /** Whether the repository is public. */
   isRepoPublic(repo: RepoRef): Promise<boolean>;
   /** GET /user — for "posting as @user". */
