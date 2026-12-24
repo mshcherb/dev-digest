@@ -310,8 +310,10 @@ check in the worktree's own stack; feature B adds no e2e flows. `Verify: manual`
   Verify: integration — PR number not in the list rejected; empty list accepted (residual risk, Untrusted inputs).
 - AC-37: (P1) IF a run fails a rule of AC-36, AC-103, AC-38, AC-39 or AC-87, THEN the system shall store it as a failed
   CI run with the error "Rejected by ingest: <rule>" for the first broken rule, store no review and no findings for it,
-  and not download its artifact again on later refreshes (AC-44).
-  Verify: integration — failed row with the rule text; no review or findings rows; a second refresh makes no download.
+  and not download its artifact again on later refreshes (AC-44); the stored PR number is null when the run lists no PR
+  and no accepted artifact gives one (the UI shows "—").
+  Verify: integration — failed row with the rule text; no review or findings rows; a second refresh makes no download;
+  a rejected run with an empty PR list has a null PR number.
 - AC-38: (P1) WHEN GitHub reports an artifact digest, the system shall compare it with the SHA-256 of the downloaded zip
   and reject a mismatch.
   Verify: integration — matching and mismatching digests.
@@ -359,8 +361,9 @@ check in the worktree's own stack; feature B adds no e2e flows. `Verify: manual`
   Verify: integration — two refreshes; attempt 2; a rejected run and a run without artifact are not duplicated either.
 - AC-45: (P1) IF a completed run with conclusion `failure` or `timed_out` has no `devdigest-result` artifact and passes
   the run-metadata rules of AC-36, THEN the system shall store a failed CI run with "No result artifact (conclusion:
-  <conclusion>)", linked to the installation of AC-50.
-  Verify: integration — `failure` and `timed_out` without artifact.
+  <conclusion>)", linked to the installation of AC-50; the stored PR number is null when the run lists no PR and no
+  accepted artifact gives one (the UI shows "—").
+  Verify: integration — `failure` and `timed_out` without artifact; a run with an empty PR list has a null PR number.
 - AC-86: (P1) WHEN a completed run has conclusion `success`, `skipped` or `cancelled` and no result to store, or its
   artifact has expired (AC-49), the system shall store a seen record (workspace, repository GitHub id, Actions run id,
   attempt, conclusion) and no CI run, and shall list no artifacts for a run with conclusion `skipped`.
@@ -379,17 +382,20 @@ check in the worktree's own stack; feature B adds no e2e flows. `Verify: manual`
   403, 404 or 422) for one repository during a refresh, THEN the system shall still refresh the other repositories,
   keep stored data, and return a per-repository error that names the PAT's Actions read permission as a possible cause.
   Verify: integration — two repositories, one failing.
-- AC-49: (P1) IF an artifact has expired or its download answers 410, THEN the system shall store no CI run for it and
-  count it with the reason "artifact expired" in the refresh result.
-  Verify: integration — expired flag and 410.
+- AC-49: (P1) IF an artifact has expired or its download answers 410, THEN the system shall store no CI run for it,
+  count it under `skipped` in the refresh result and list it in `rejects[]` with the reason 'artifact expired'.
+  Verify: integration — expired flag and 410: `skipped` count and a `rejects[]` entry 'artifact expired'.
 - AC-50: (P1) The system shall link each considered run, with or without an artifact, to the installation of that
-  repository whose export PR was merged most recently before the run started, using the repository GitHub id and the
-  run's start time from run metadata; IF none exists, THEN the run fails AC-36 with the rule "no matching installation".
+  repository whose export PR was merged most recently before the run started, using the installation's stored merge
+  time (`ci_installations.merged_at`, taken from the export PR's `merged_at` when a refresh sees it merged), the
+  repository GitHub id and the run's start time from run metadata; IF none exists, THEN the run fails AC-36 with the
+  rule "no matching installation".
   Verify: integration — two exports with versions 1 and 2; a run after the second merge links to version 2; a run
   before any merge is rejected.
 - AC-51: (P1) WHEN a refresh is requested, the system shall respond with the number of repositories checked, runs
-  stored, runs skipped and rejected with their reasons, and per-repository errors.
-  Verify: integration — response shape.
+  stored, runs skipped and rejected with their reasons, and per-repository errors; an expired artifact (AC-49) counts
+  under `skipped` and is listed in `rejects[]` with the reason 'artifact expired'.
+  Verify: integration — response shape; an expired artifact appears in `skipped` and in `rejects[]`.
 - AC-102: (P1) IF a refresh is requested while one is running for the same workspace, THEN the system shall start no
   second refresh and shall answer both requests with the result of the running one.
   Verify: integration — two concurrent requests give one set of GitHub calls and equal responses.
@@ -633,7 +639,8 @@ Contracts (`@devdigest/shared`, both copies, all in the foundations PR; `eval-ci
   `post_as`; `triggers` (subset of `opened | synchronize | reopened`, at least one, default `opened`, `synchronize`);
   `workflow_override` (optional string); `confirm_replace` (optional boolean); `base` becomes optional (default: the
   repository's default branch).
-- `CiFilesRequest` (new): the same fields without `action`; response `CiFile[]` plus runner file sizes.
+- `CiFilesRequest` (new; body of `POST /agents/:id/ci-files`): the same fields without `action`; response `CiFile[]`
+  plus runner file sizes.
 - `CiInstallationStatus` (new): `pr_open | merged | closed | failed | replaced`.
 - `CiInstallation`: adds `status`, `workflow_version` (integer), `repo_github_id` (integer), `agent_slug`, `pr_url`,
   `pr_number`, `branch`, `post_as`, `triggers`, `fail_on`, `agent_version`, `error` (nullable), `last_synced_at`
@@ -643,21 +650,25 @@ Contracts (`@devdigest/shared`, both copies, all in the foundations PR; `eval-ci
   `findings_truncated` and `findings[]` (severity, category, title, file, start line, end line, confidence, rationale,
   suggestion); fields that a failed run cannot resolve are nullable; it carries no job URL that the studio uses (AC-88).
 - `CiRun` (reshaped list row): run id, installation id (nullable), agent id (nullable), agent name, agent version (the
-  manifest version), repository, PR number, PR id (nullable), PR title (nullable), commit SHA, status (`succeeded |
+  manifest version), repository, PR number (nullable: the run lists no PR and no accepted artifact gives one; follow-up
+  PR, Shared agreements item 3), PR id (nullable), PR title (nullable), commit SHA, status (`succeeded |
   no_findings | failed`, derived), verdict (nullable), score, blockers, severity counts, findings count, tokens in and
   out, cost, duration, ran at, Actions run id, attempt, job URL (nullable), runner version, model.
 - `CiRunsPage` (new; response of `GET /ci/runs`): rows (at most 50) and a cursor for the next older page (null when
   none).
 - `CiRunDetail` (new): `CiRun` plus dependencies, digest status, error and findings, each with a `FindingAttribution`
   (read from A's `observability.ts`).
-- `CiRefreshResult` (new): repositories checked, stored, skipped and rejected counts with reasons, per-repository errors.
+- `CiRefreshResult` (new; response of `POST /ci/refresh`): repositories checked, stored, skipped and rejected counts
+  with reasons (`rejects[]` also lists runs skipped as 'artifact expired', AC-49), per-repository errors.
 - `RunTrace.config` (`trace.ts`, owner A, added in the foundations PR by agreement): optional `commit_sha` (string) and
   `dependencies` (record of name → version string).
 - GitHub adapter contract (`vendor/shared/adapters.ts`), all in the foundations PR: get repository (GitHub id, default
   branch); list completed runs of a workflow file (newest first, page size; each with id, attempt, event, path, head
   SHA, conclusion, start time, `html_url`, repository id, head repository id, PR numbers; a 404 reported as "not
   found"); list a run's artifacts (id, name, size, digest, expired); download an artifact zip with a byte limit,
-  following the redirect without the token; read a PR's state by number (open or closed, merged or not). The commit
+  following the redirect without the token; read a PR's state by number (open or closed, merged or not, and
+  `PullRequestState.mergedAt`: ISO time from GitHub's `merged_at`, null while unmerged; follow-up PR, Shared
+  agreements item 3). The commit
   payload (`CommitFilesPayload`) gains an optional list of paths to delete (AC-27) and an optional flag to reset the
   branch to the base head before committing (AC-96). Existing `commitFiles`, `openPullRequest` and `findOpenPr` are
   reused with these additions.
@@ -671,6 +682,8 @@ Tables (migration `0019`, foundations PR; `ci_runs` stays empty):
 - `ci_installations` adds `repo_github_id` (bigint), `agent_slug` (text, snapshot at export), `status`,
   `workflow_version` (integer), `pr_url`, `pr_number` (integer), `branch`, `post_as`, `triggers` (jsonb), `fail_on`,
   `agent_version`, `error`, `last_synced_at`.
+- Migration `0020_ci_merged_at` (follow-up PR, Shared agreements item 3): `ci_installations.merged_at` (timestamp with
+  time zone, nullable, no default, no index, no backfill), the stored merge time of the export PR used by AC-50.
 - New table `ci_seen_runs`: `workspace_id`, `repo_github_id` (bigint), `actions_run_id` (bigint),
   `actions_run_attempt` (integer), `conclusion` (text), `reason` (text), `seen_at`; unique on the first four (AC-86).
 - Written by B from `ci/` only: `agent_runs` (`source = 'ci'`, `agent_name`, `agent_version` from 0018), `run_traces`,
@@ -758,6 +771,14 @@ specs updated together.
 3. Contract owners after the foundations PR
    - `vendor/shared` (both copies), migrations and `server/src/db/schema/**` are frozen in both worktrees. A needed
      change goes through a follow-up PR to `main` agreed in both specs, never through a worktree.
+   - Agreed follow-up PR (user, 2026-12-24, option (a) for three plan questions; branch
+     `chore/hw7-contract-followup`, PR to `main`): the one allowed contract, schema and migration change after the
+     foundations PR #16. Contents: `PullRequestState.mergedAt` (string or null, from GitHub's `merged_at`) in both
+     `adapters.ts` copies, mapped by the adapter's PR-state read; migration `0020_ci_merged_at` adding
+     `ci_installations.merged_at` (timestamp with time zone, nullable, no default, no index, no backfill); `CiRun.pr_number`
+     nullable in both `eval-ci.ts` copies (the UI shows "—"); comment fixes in `eval-ci.ts` (`CiFilesRequest` is
+     `POST /agents/:id/ci-files`; `CiRefreshResult` is `POST /ci/refresh`, and its `rejects[]` also lists runs skipped as
+     'artifact expired'). The number `0020` is final: A needs no migration.
    - `observability.ts` (including `FindingAttribution`), `trace.ts`, `RunRequest` in `platform.ts` and
      `review-api.ts` (including `ReviewRunResponse`): owner A; B reads only.
    - `eval-ci.ts` (including `AgentManifest`, `CiResultArtifact`, `CiRun`): owner B; A reads only.
@@ -1011,6 +1032,9 @@ Sources this spec was built from:
 - Code read for the review fixes: `server/src/vendor/shared/adapters.ts` (`CommitFilesPayload`, via the review),
   `reviewer-core/src/output/to-review.ts` (APPROVE event, via the review), `server/test/shared-evals-copies.test.ts`
   (compares only `agent-evals.ts`, via the review), `.gitignore` (`!agent-runner/dist/`).
+- Contract follow-up (user, 2026-12-24, option (a) for three plan questions): `plan.md` section "Precondition: contract
+  follow-up PR" of feature B; applied in AC-37, AC-45, AC-49, AC-50, AC-51, Module interactions and Shared agreements
+  item 3.
 - Not read: `upstream/lesson-7-lab/multiagents-finish` directly (no git access); its content comes from research B-1.
 
 ## Untrusted inputs

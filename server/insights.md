@@ -320,6 +320,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the version was read without a lock, and `onConflictDoNothing` on the snapshot hid the collision.
 **Do instead:** read with `.for('update')` inside the transaction of the update. To prove it in a test, queue both writers behind `LOCK TABLE agents IN SHARE MODE` and wait for two `wait_event_type='Lock'` sessions in `pg_stat_activity` (`server/test/agents-update-version.it.test.ts`).
 
+### 2026-12-24 — `drizzle(sql)` makes the raw postgres-js client return timestamptz as strings
+**Where:** `server/node_modules/drizzle-orm/postgres-js/driver.js:17` (`construct`, `transparentParser`), `server/test/ci-merged-at-migration.it.test.ts:94` (`to_char`)
+**Symptom:** in a migration it-test, a raw `` sql`SELECT merged_at ...` `` row gave `row.merged_at.toISOString is not a function` after `migrate(drizzle(sql), ...)` on the same client.
+**Cause:** drizzle-orm 0.45 `construct` overwrites `client.options.parsers` for date/time OIDs (1184, 1114, 1082, …) with an identity parser, so every later raw query on that client returns strings, not `Date`.
+**Do instead:** in raw-SQL assertions compare in SQL (`col = '...'::timestamptz AS same`, `to_char(col AT TIME ZONE 'UTC', ...)`), or read with a separate `postgres()` client that never went through `drizzle()`.
+
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->
 

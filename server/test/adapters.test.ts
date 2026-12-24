@@ -1,6 +1,7 @@
 // Covers:
 // - mock git/GitHub/index/embedder adapters return deterministic shapes without network
 // - MockGitHubClient CI reads (runs, artifacts, zips, PR state, repository), reads recording, zip size limit, committed[] extras, PR numbers
+// - AC-50: MockGitHubClient.getPullRequestState passes a configured mergedAt through and defaults to { open, merged:false, mergedAt:null }
 // - SR-2 / AC-96: MockGitHubClient.commitFiles with resetToBase rejects on the base, on branch === base and on a non-devdigest/ branch; devdigest/ci and non-reset commits still work
 // - structured review pipeline from the mock LLM through grounding
 import { describe, it, expect } from 'vitest';
@@ -70,7 +71,7 @@ describe('MockGitHubClient CI reads and writes', () => {
       workflowRuns: { 'devdigest-review.yml': [run] },
       artifacts: { 99: [artifact] },
       zips: { 7: zip },
-      prStates: { 'acme/api#5': { state: 'closed', merged: true } },
+      prStates: { 'acme/api#5': { state: 'closed', merged: true, mergedAt: '2026-12-20T10:00:00Z' } },
     });
     expect(await gh.getRepository(repo)).toEqual({ githubId: 11, defaultBranch: 'trunk' });
     expect(await gh.listCompletedWorkflowRuns(repo, 'devdigest-review.yml', { perPage: 30 })).toEqual({
@@ -79,7 +80,11 @@ describe('MockGitHubClient CI reads and writes', () => {
     });
     expect(await gh.listRunArtifacts(repo, 99)).toEqual([artifact]);
     expect(Array.from(await gh.downloadArtifactZip(repo, 7, { maxBytes: 4 }))).toEqual([1, 2, 3, 4]);
-    expect(await gh.getPullRequestState(repo, 5)).toEqual({ state: 'closed', merged: true });
+    expect(await gh.getPullRequestState(repo, 5)).toEqual({
+      state: 'closed',
+      merged: true,
+      mergedAt: '2026-12-20T10:00:00Z',
+    });
     expect(gh.reads.map((r) => r.method)).toEqual([
       'getRepository',
       'listCompletedWorkflowRuns',
@@ -88,6 +93,12 @@ describe('MockGitHubClient CI reads and writes', () => {
       'getPullRequestState',
     ]);
     expect(gh.reads.every((r) => (r as { repo: string }).repo === 'acme/api')).toBe(true);
+  });
+
+  it('AC-50: a missing prStates key defaults to open, unmerged, mergedAt null; a configured mergedAt null passes through', async () => {
+    const gh = new MockGitHubClient({ prStates: { 'acme/api#8': { state: 'closed', merged: false, mergedAt: null } } });
+    expect(await gh.getPullRequestState(repo, 99)).toEqual({ state: 'open', merged: false, mergedAt: null });
+    expect(await gh.getPullRequestState(repo, 8)).toEqual({ state: 'closed', merged: false, mergedAt: null });
   });
 
   it('AC-35: an unknown workflow file is found:false and still recorded', async () => {

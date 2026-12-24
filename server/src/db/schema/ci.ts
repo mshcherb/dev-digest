@@ -34,6 +34,8 @@ export const ciInstallations = pgTable('ci_installations', {
   agentVersion: integer('agent_version'),
   error: text('error'),
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  /** When the export PR merged; null until known and for older rows. */
+  mergedAt: timestamp('merged_at', { withTimezone: true }),
 });
 
 export const ciRuns = pgTable('ci_runs', {
