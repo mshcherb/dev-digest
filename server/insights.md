@@ -170,6 +170,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** `buildApp` runs before `listen`, and in every integration test.
 **Do instead:** put recovery that closes live work in `onListen` and limit it to rows older than the process. `listen()` does not await that hook, and `inject` never fires it: tests must listen and use `vi.waitFor`.
 
+### 2026-12-24 — `OctokitGitHubClient` passes an injected `fetch` to both Octokit instances, and the artifact zip bypasses Octokit
+**Where:** `server/src/adapters/github/octokit.ts:47` (constructor, `request: { fetch }`), `server/src/adapters/github/octokit.ts:548` (`downloadArtifactZip`, `doFetch`)
+**Symptom:** a fetch-double test of `commitFiles`, `openPullRequest` or `findOpenPr` called the real GitHub ("Bad credentials") when only `onceOctokit` got `opts.fetch`.
+**Cause:** the write paths go through the retrying `this.octokit`. Octokit's own redirect following would also resend the token to the artifact storage host.
+**Do instead:** keep `opts.fetch` on both instances. Download artifacts with raw fetch in two hops: `redirect: 'manual'` with the token, then the https `Location` with no auth and `redirect: 'error'`, with a streamed byte cap (`server/test/github-ci-adapter.test.ts`).
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 

@@ -54,6 +54,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the globs name `server|client|reviewer-core|e2e`; files of another package appear only under "Not covered by any skill" and do not affect the verdict.
 **Do instead:** read that list before trusting a PASS; when a package is added, add its globs to the `security` rules in the same change.
 
+### 2026-12-24 — test-writer cannot link `node_modules` into a scratch copy, so its red proof stops at "module missing"
+**Where:** `.claude/hooks/agent-guard.mjs:502` (`ln` operands), `.claude/agents/test-writer.md` (red/green proof)
+**Symptom:** in HW7 stage I1, groups G2 and G3 got the same refusal for `ln -s <repo>/server/node_modules <scratch>/red/server/node_modules`, so the test-writer did no mutation proof. Its red was only "Failed to load url" or a missing export. Write targets given as `$VAR/...` are refused too.
+**Cause:** agent-guard treats the `ln` source operand as a write target outside the allowed test paths.
+**Do instead:** accept import-level red for a new module and check green after the implementer. When a real mutation proof matters, prepare the scratch copy with linked `node_modules` in the main session before starting the test-writer, and give it literal absolute paths.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
