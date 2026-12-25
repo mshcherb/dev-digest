@@ -163,6 +163,9 @@ function checkSteps(doc: Plain, out: WorkflowRuleViolation[]): void {
           });
         }
       }
+      if (hasExpression(step.shell)) {
+        out.push({ id: 'run_expressions', message: 'no ${{ }} expression inside shell:; use a fixed shell name' });
+      }
     }
   }
   if (!restoreFound && !out.some((v) => v.id === 'base_config_restore')) {
@@ -187,8 +190,33 @@ function isForkGateOnly(condition: string): boolean {
   return text.trim().replace(/\s+/g, ' ') === FORK_GATE_CONDITION.replace(/\s+/g, ' ');
 }
 
+function hasExpression(value: unknown): boolean {
+  return typeof value === 'string' && value.includes('${{');
+}
+
+/** `defaults.run.shell` and `defaults.run.working-directory` reach a shell, so no expression may sit there. */
+function checkRunDefaults(defaults: unknown, where: string, out: WorkflowRuleViolation[]): void {
+  if (!isPlain(defaults) || !isPlain(defaults.run)) return;
+  for (const key of ['shell', 'working-directory']) {
+    if (hasExpression(defaults.run[key])) {
+      out.push({
+        id: 'run_expressions',
+        message: `${where}: no \${{ }} expression inside defaults.run.${key}; use a fixed value`,
+      });
+    }
+  }
+}
+
 function checkJobs(doc: Plain, out: WorkflowRuleViolation[]): void {
+  checkRunDefaults(doc.defaults, 'workflow', out);
   for (const [name, job] of jobsOf(doc)) {
+    checkRunDefaults(job.defaults, `job ${name}`, out);
+    if (job.uses !== undefined) {
+      out.push({
+        id: 'pinned_actions',
+        message: `job ${name}: jobs may not call reusable workflows (jobs.<id>.uses)`,
+      });
+    }
     if (typeof job.if !== 'string' || !isForkGateOnly(job.if)) {
       out.push({ id: 'fork_guard', message: `job ${name}: the if condition must be exactly ${FORK_GATE_CONDITION}` });
     }

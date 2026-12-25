@@ -310,6 +310,63 @@ describe('workflow rules: one failing case per rule', () => {
   });
 });
 
+describe('workflow rules: reusable workflows and shell expressions', () => {
+  const REUSABLE = 'uses: owner/repo/.github/workflows/x.yml@main\n    ';
+
+  it('AC-17: a job-level uses (reusable workflow) gives pinned_actions', () => {
+    // the job calls an unpinned reusable workflow
+    const text = mutate('timeout-minutes: 10', `${REUSABLE}timeout-minutes: 10`);
+    expect(ids(text)).toContain('pinned_actions');
+  });
+
+  it('AC-17: a job-level uses with secrets: inherit is rejected', () => {
+    // both the call and the secret hand-over are reported
+    const text = mutate('timeout-minutes: 10', `${REUSABLE}secrets: inherit\n    timeout-minutes: 10`);
+    expect(ids(text)).toEqual(expect.arrayContaining(['pinned_actions', 'secrets']));
+  });
+
+  it('AC-17: a SHA-pinned job-level uses without timeout-minutes is still rejected', () => {
+    // pinning does not make a reusable workflow call acceptable
+    const sha = 'a'.repeat(40);
+    const text = mutate('timeout-minutes: 10', `uses: owner/repo/.github/workflows/x.yml@${sha}`);
+    expect(ids(text)).toContain('pinned_actions');
+  });
+
+  it('AC-83: an expression in a step shell gives run_expressions', () => {
+    // a step shell built from an event value
+    const text = mutate('timeout-minutes: 10', 'timeout-minutes: 10').replace(
+      /(\n\s+)- name: /,
+      (m, ws) => `${ws}- shell: \${{ github.head_ref }}${ws}  run: echo hi${m}`,
+    );
+    expect(ids(text)).toContain('run_expressions');
+  });
+
+  it('AC-83: an expression in workflow defaults.run.shell or working-directory gives run_expressions', () => {
+    // workflow-level defaults reach every run step
+    for (const key of ['shell', 'working-directory']) {
+      const text = mutate('jobs:', `defaults:\n  run:\n    ${key}: \${{ github.event.pull_request.title }}\njobs:`);
+      expect(ids(text)).toContain('run_expressions');
+    }
+  });
+
+  it('AC-83: an expression in job defaults.run.shell or working-directory gives run_expressions', () => {
+    // job-level defaults reach the job run steps
+    for (const key of ['shell', 'working-directory']) {
+      const text = mutate(
+        'timeout-minutes: 10',
+        `defaults:\n      run:\n        ${key}: \${{ github.head_ref }}\n    timeout-minutes: 10`,
+      );
+      expect(ids(text)).toContain('run_expressions');
+    }
+  });
+
+  it('AC-83: a fixed shell and working-directory are fine', () => {
+    // literal values carry no event data
+    const text = mutate('jobs:', 'defaults:\n  run:\n    shell: bash\n    working-directory: .\njobs:');
+    expect(ids(text)).toEqual([]);
+  });
+});
+
 describe('workflow rules: API', () => {
   it('AC-17: assertWorkflowValid throws ci_workflow_invalid with every rule in details', () => {
     const text = mutate('timeout-minutes: 10', 'timeout-minutes: 99', mutate('pull_request:', 'pull_request_target:'));
