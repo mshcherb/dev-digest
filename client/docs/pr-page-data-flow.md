@@ -78,7 +78,7 @@ are in [`../../server/specs/m3-intent.md`](../../server/specs/m3-intent.md).
   `client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/IntentCard/IntentCard.tsx:183`
   (`SourceList`).
 - The run trace drawer shows `prompt_assembly.intent` as its own prompt block:
-  `client/src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/_components/TraceBody/TraceBody.tsx:92`
+  `client/src/components/run-trace-drawer/_components/TraceBody/TraceBody.tsx:157`
   (`PromptBlock`).
 
 ## Blast radius and prior PRs
@@ -192,13 +192,15 @@ jsdom has no layout, so the real scroll is checked in a browser; the tests only 
 ## Live progress: SSE only where a log is shown
 
 `useRunEvents(runIds)` opens one `EventSource` per run, accumulates `RunEvent`s, and sets
-`running = false` when every stream has closed: `client/src/lib/hooks/reviews.ts:199` (`useRunEvents`).
+`running = false` when every stream has closed: `client/src/lib/hooks/reviews.ts:205` (`useRunEvents`).
 
 - It listens to both the default message and the named `info | tool | result | error` events.
 - An `error` event raises a toast, since agent failures never surface as a query error:
-  `client/src/lib/hooks/reviews.ts:220` (`notify.error`).
+  `client/src/lib/hooks/reviews.ts:226` (`notify.error`).
 - Only two components use it: `RunStatus` (Live review box) and `RunTraceDrawer`.
-  `client/src/app/repos/[repoId]/pulls/[number]/_components/RunStatus/RunStatus.tsx:21` (`useRunEvents`).
+  `client/src/app/repos/[repoId]/pulls/[number]/_components/RunStatus/RunStatus.tsx:21` (`useRunEvents`),
+  `client/src/components/run-trace-drawer/RunTraceDrawer.tsx:49`. `RunTraceDrawer` (with its `run-log`
+  helpers) is shared with the multi-agent results page, so it lives in `src/components/`, not under this route.
 
 When the streams close, `RunStatus` calls `onDone` once
 (`client/src/app/repos/[repoId]/pulls/[number]/_components/RunStatus/RunStatus.tsx:22`, `wasRunning`).
@@ -214,11 +216,17 @@ id leaves the polled active list: `client/src/lib/hooks/reviews.ts:76` (`useOnRu
 
 ## Starting a run
 
-`useRunReview` posts `{ agentId }` or `{ all: true }`. On success it invalidates `reviews`
+`useRunReview` posts `{ agentId }`, `{ all: true }` or `{ agentIds }`. On success it invalidates `reviews`
 immediately, before any run has finished, so this refetch usually returns nothing new:
-`client/src/lib/hooks/reviews.ts:153` (`useRunReview`). The header's `onRunsStarted` invalidates
+`client/src/lib/hooks/reviews.ts:156` (`useRunReview`). The header's `onRunsStarted` invalidates
 the active-runs query, which is what brings in the new `liveRunIds`:
-`client/src/app/repos/[repoId]/pulls/[number]/page.tsx:157` (`onRunsStarted`).
+`client/src/app/repos/[repoId]/pulls/[number]/page.tsx:178` (`onRunsStarted`).
+
+The header's control is `RunAgentsPicker` (a popover with one checkbox per agent, the enabled ones
+preselected): exactly one chosen agent posts `{ agentId }` and stays on the page as above; two or more
+post `{ agentIds }` and navigate to `/multi-agent-review/<multi_run_id>` instead, where the live view is the
+results page ([multi-agent-review-pages.md](multi-agent-review-pages.md)):
+`client/src/app/repos/[repoId]/pulls/[number]/_components/RunAgentsPicker/RunAgentsPicker.tsx:55` (`start`).
 
 ## Component chain on the Agent runs tab
 

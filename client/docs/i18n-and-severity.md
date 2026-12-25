@@ -93,7 +93,7 @@ flowchart LR
   `client/src/app/repos/[repoId]/pulls/[number]/_components/SeverityCounters/SeverityCounters.tsx:49` (`SeverityBadge`).
 - The same pattern in the PR list: `client/src/app/repos/[repoId]/pulls/_components/FindingsCell/FindingsCell.tsx:64` (`SeverityBadge`).
 - `FindingCard` shows only the compact badge, no label:
-  `client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/FindingCard.tsx:58` (`SeverityBadge`).
+  `client/src/components/finding-card/FindingCard.tsx:84` (`SeverityBadge`).
 - A diff line with findings has no badge: it gets a left bar in `SEV[severity].c` and the words
   "blocker", "warning" or "suggestion" in the same colour, for the most severe finding that is not
   dismissed: `client/src/components/diff-viewer/CodeLine/CodeLine.tsx:55` (`boxShadow`),
@@ -133,8 +133,9 @@ They are plain literals because a value import from `@devdigest/shared` breaks t
 | `helpers.ts` (+ `helpers.test.ts`) | pure functions | when there is logic worth unit-testing |
 | `_components/` | private children | when the component has its own subtree |
 
-Real examples: `FindingsPanel/` has all of the above except `_components/`; `RunTraceDrawer/` adds
-`_components/`; `FindingsTab/` and `ReviewRunAccordion/` have no component test, and
+Real examples: `FindingsPanel/` has all of the above except `_components/`; `run-trace-drawer/`
+(`client/src/components/run-trace-drawer/`, shared by two routes, so a kebab-case folder under
+`src/components/` rather than a route-local `_components/<Name>/`) adds `_components/`; `FindingsTab/` and `ReviewRunAccordion/` have no component test, and
 `ReviewRunAccordion/` has no `styles.ts` (inline styles in the component).
 
 ## Pitfalls

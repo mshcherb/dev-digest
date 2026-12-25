@@ -75,7 +75,7 @@ flowchart TB
     conventions["conventions<br/>/repos/:id/conventions (extract · :conventionId)<br/>/repos/:id/conventions/skill-preview · /skill"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)<br/>GET /pulls/:id/smart-diff"]
+    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)<br/>GET /pulls/:id/smart-diff<br/>GET /multi-agent-runs/(latest|:id) · GET /run-estimates"]
     intent["intent<br/>GET · POST /pulls/:id/intent<br/>POST /pulls/:id/intent/recompute"]
     brief["brief<br/>GET · POST /pulls/:id/brief"]
     evals["evals<br/>/findings/:id/eval-case · /pulls/:id/eval-cases<br/>/agents/:id/(eval-cases|eval-runs) · /eval-cases/:id (+ confirm)<br/>/eval-runs/:id · /eval-runs/compare · /eval-dashboard"]
@@ -96,6 +96,14 @@ flowchart TB
   HEALTH["/health (liveness) · /health/ready (DB ping → 200/503)"]
 ```
 
+- **Multi-agent review** (in `modules/reviews/`, onion rings): `POST /pulls/:id/review` with `agentIds`
+  (1–8 distinct agents; 400 `invalid_run_request`, 404 for an unknown agent) starts one multi-agent run,
+  answers a `multi_run_id` and runs at most 4 agents at once; `{agentId}` and `{all:true}` answer
+  `multi_run_id: null`. `GET /multi-agent-runs/:id` returns columns (with a derived `queued` state), finding
+  groups and location rows; `GET /multi-agent-runs/latest` the newest run's pointer or `null`;
+  `GET /run-estimates` a time and cost estimate per agent. Start and read flow:
+  [`docs/multi-agent-review.md`](docs/multi-agent-review.md); `queued`, `finished_at` (also stamped by the boot
+  reaper) and `grounding_dropped`: [`docs/run-events-and-trace.md`](docs/run-events-and-trace.md).
 - **`blast`** (`modules/blast/`, onion rings): `GET /pulls/:id/blast` reads the prebuilt repo-intel index
   through the facade once and groups callers by changed symbol (no model, no re-parsing);
   `GET /pulls/:id/history` reads earlier merged PRs that touched the same files from GitHub with one
