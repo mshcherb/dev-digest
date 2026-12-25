@@ -16,3 +16,10 @@ describe("Eval Dashboard in the sidebar", () => {
     expect(activeKeyFor("/eval/runs/run1")).toBe("eval");
   });
 });
+
+describe("CI Runs in the sidebar", () => {
+  it("AC-52: the item is active on /ci-runs and not on other routes", () => {
+    expect(activeKeyFor("/ci-runs")).toBe("ci-runs");
+    expect(activeKeyFor("/agents")).toBe("agents");
+  });
+});

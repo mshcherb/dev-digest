@@ -11,7 +11,13 @@
       "last7Days": "Last 7 days",
       "allAgents": "All agents",
       "allRepos": "All repos",
-      "allStatuses": "All statuses"
+      "allStatuses": "All statuses",
+      "last30Days": "Last 30 days",
+      "allTime": "All time",
+      "time": "Time",
+      "agent": "Agent",
+      "repo": "Repository",
+      "status": "Status"
     },
     "table": {
       "timestamp": "Timestamp",
@@ -19,14 +25,72 @@
       "source": "Source",
       "findings": "Findings",
       "cost": "Cost",
-      "status": "Status"
+      "status": "Status",
+      "repository": "Repository",
+      "agent": "Agent",
+      "verdict": "Verdict",
+      "duration": "Duration",
+      "job": "Job"
     },
     "view": "View",
     "status": {
       "succeeded": "Succeeded",
       "noFindings": "No findings",
       "failed": "Failed",
-      "running": "Running"
+      "running": "Running",
+      "no_findings": "No findings"
+    },
+    "emptyCta": "Set up CI for an agent",
+    "errorTitle": "Could not load the CI runs",
+    "loading": "Loading CI runs…",
+    "autoRefreshAt": "auto-refresh on · last refresh {time}",
+    "autoRefreshNever": "auto-refresh on · not refreshed yet",
+    "refreshFailed": "The refresh failed. The list below may be out of date.",
+    "repoNotice": "{repo}: {message}",
+    "loadMore": "Load more",
+    "loadingMore": "Loading…",
+    "tableLabel": "CI runs",
+    "verdict": {
+      "approve": "Approve",
+      "comment": "Comment",
+      "request_changes": "Request changes"
+    },
+    "findingsCount": {
+      "critical": "{count} critical",
+      "warning": "{count} warning",
+      "suggestion": "{count} suggestion"
+    },
+    "source": "GitHub Actions",
+    "trace": "Trace",
+    "job": "Job",
+    "noPr": "—",
+    "details": {
+      "title": "CI run",
+      "close": "Close",
+      "loading": "Loading the run…",
+      "errorTitle": "Could not load the run",
+      "commit": "Commit",
+      "copySha": "Copy commit SHA",
+      "copied": "Copied",
+      "attempt": "Attempt",
+      "manifest": "Manifest version",
+      "model": "Model",
+      "runner": "Runner version",
+      "dependencies": "Dependencies",
+      "noDependencies": "None reported",
+      "digest": "Digest",
+      "digestMatched": "Matched",
+      "digestUnavailable": "Unavailable",
+      "error": "Error",
+      "findings": "Findings",
+      "findingsOnGitHub": "Findings are on GitHub",
+      "openJob": "Open the job on GitHub",
+      "none": "—",
+      "severity": {
+        "CRITICAL": "Critical",
+        "WARNING": "Warning",
+        "SUGGESTION": "Suggestion"
+      }
     }
   },
   "page": {
@@ -142,6 +206,12 @@
       }
     },
     "history": "Export history",
-    "historyEmpty": "No exports yet."
+    "historyEmpty": "No exports yet.",
+    "runs": "Recent CI runs",
+    "runsViewAll": "View all in CI Runs",
+    "runsEmpty": "No CI runs yet.",
+    "runsError": "Could not load the CI runs.",
+    "lastRun": "Last CI run {time}",
+    "noRunYet": "No CI run yet"
   }
 }

@@ -3,26 +3,32 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Button, EmptyState, ErrorState, FormField, SelectInput, Skeleton } from "@devdigest/ui";
 import type { Agent, CiFailOn, CiInstallation } from "@devdigest/shared";
 import { useUpdateAgent } from "@/lib/hooks/agents";
-import { useAgentCiInstallations } from "@/lib/hooks/ci";
+import { useAgentCiInstallations, useCiRuns } from "@/lib/hooks/ci";
 import { formatDateTime } from "@/lib/format";
+import { isWebUrl } from "@/lib/web-url";
 import { ExportWizard } from "../ExportWizard";
-import { activeRepoCount, failOnDrift, isWebUrl, latestPerRepo, newestFirst } from "./helpers";
+import { activeRepoCount, failOnDrift, lastRunByRepo, latestPerRepo, RECENT_RUNS, newestFirst } from "./helpers";
 import { s } from "./styles";
 
 const FAIL_ON_VALUES = ["critical", "warning", "any", "never"] as const satisfies readonly CiFailOn[];
 
 export function CiTab({ agent }: { agent: Agent }) {
   const t = useTranslations("ci.ciTab");
+  const tr = useTranslations("ci.runs");
   const query = useAgentCiInstallations(agent.id);
+  const runsQuery = useCiRuns({ range: "all", agent: agent.id });
   const update = useUpdateAgent();
   // `undefined`: closed. `null`: open without a prefill ("Add to CI"). An installation: "Update CI config".
   const [wizard, setWizard] = React.useState<CiInstallation | null | undefined>(undefined);
 
   const installations = query.data ?? [];
+  const firstPage = runsQuery.data?.pages[0]?.rows ?? [];
+  const lastRuns = lastRunByRepo(firstPage);
   const failOnOptions = FAIL_ON_VALUES.map((v) => ({ value: v, label: t(`failOn.options.${v}`) }));
 
   let body: React.ReactNode;
@@ -75,6 +81,11 @@ export function CiTab({ agent }: { agent: Agent }) {
                       {t("prLink", { number: i.pr_number ?? 0 })}
                     </a>
                   )}
+                  <span style={s.muted}>
+                    {lastRuns.has(i.repo)
+                      ? t("lastRun", { time: formatDateTime(lastRuns.get(i.repo)!.ran_at) })
+                      : t("noRunYet")}
+                  </span>
                   <div style={s.spacer} />
                   <Button kind="secondary" size="sm" onClick={() => setWizard(i)}>
                     {t("updateConfig")}
@@ -103,6 +114,33 @@ export function CiTab({ agent }: { agent: Agent }) {
               </li>
             ))}
           </ul>
+        </section>
+        <section style={s.section}>
+          <div style={s.head}>
+            <h2 style={s.h2}>{t("runs")}</h2>
+            <div style={s.spacer} />
+            <Link href={`/ci-runs?agent=${encodeURIComponent(agent.id)}`} style={s.link}>
+              {t("runsViewAll")}
+            </Link>
+          </div>
+          {runsQuery.isError ? (
+            <div style={s.muted}>{t("runsError")}</div>
+          ) : runsQuery.isPending ? (
+            <Skeleton height={44} />
+          ) : firstPage.length === 0 ? (
+            <div style={s.muted}>{t("runsEmpty")}</div>
+          ) : (
+            <ul style={s.list} aria-label={t("runs")}>
+              {firstPage.slice(0, RECENT_RUNS).map((r) => (
+                <li key={r.id} style={s.row}>
+                  <span style={s.repo}>{r.repo}</span>
+                  <span style={s.muted}>{r.pr_number == null ? "—" : `#${r.pr_number}`}</span>
+                  <span>{tr(`status.${r.status}`)}</span>
+                  <span style={s.muted}>{formatDateTime(r.ran_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </>
     );

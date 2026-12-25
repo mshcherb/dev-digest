@@ -1,4 +1,4 @@
-import type { CiFailOn, CiInstallation } from "@devdigest/shared";
+import type { CiFailOn, CiInstallation, CiRun } from "@devdigest/shared";
 
 /** Newest first: install time, then workflow version. */
 export function newestFirst(installations: readonly CiInstallation[]): CiInstallation[] {
@@ -27,7 +27,12 @@ export function failOnDrift(installation: CiInstallation, current: CiFailOn): Ci
   return installation.fail_on !== current ? installation.fail_on : null;
 }
 
-/** Same-origin check is not needed: a PR link opens only when GitHub gave an http(s) URL. */
-export function isWebUrl(url: string | null): url is string {
-  return !!url && /^https?:\/\//i.test(url);
+/** How many CI runs the CI tab lists (AC-69). */
+export const RECENT_RUNS = 10;
+
+/** The newest run per repository of a page; rows arrive newest first (AC-65). */
+export function lastRunByRepo(rows: readonly CiRun[]): Map<string, CiRun> {
+  const out = new Map<string, CiRun>();
+  for (const r of rows) if (!out.has(r.repo)) out.set(r.repo, r);
+  return out;
 }

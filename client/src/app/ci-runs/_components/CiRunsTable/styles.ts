@@ -1,0 +1,41 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  card: {
+    position: "relative",
+    overflowX: "auto",
+    borderRadius: 10,
+    background: "var(--bg-surface)",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border)",
+  } satisfies CSSProperties,
+  table: { width: "100%", borderCollapse: "collapse", fontSize: 13 } satisfies CSSProperties,
+  th: {
+    textAlign: "left",
+    padding: "9px 12px",
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: "0.05em",
+    textTransform: "uppercase",
+    color: "var(--text-muted)",
+    whiteSpace: "nowrap",
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: "var(--border)",
+  } satisfies CSSProperties,
+  td: {
+    padding: "10px 12px",
+    verticalAlign: "top",
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: "var(--border)",
+  } satisfies CSSProperties,
+  muted: { color: "var(--text-muted)" } satisfies CSSProperties,
+  wrapText: { wordBreak: "break-word", maxWidth: 260 } satisfies CSSProperties,
+  link: { color: "var(--accent)", textDecoration: "underline" } satisfies CSSProperties,
+  counts: { display: "flex", flexDirection: "column", gap: 2, whiteSpace: "nowrap" } satisfies CSSProperties,
+  error: { color: "var(--crit)", fontSize: 12, marginTop: 4, wordBreak: "break-word", maxWidth: 260 } satisfies CSSProperties,
+  actions: { display: "flex", alignItems: "center", gap: 10, whiteSpace: "nowrap" } satisfies CSSProperties,
+  more: { display: "flex", justifyContent: "center", padding: 12 } satisfies CSSProperties,
+} as const;

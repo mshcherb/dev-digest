@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import type { Agent, CiInstallation, Repo } from "@devdigest/shared";
+import type { Agent, CiInstallation, CiRun, Repo } from "@devdigest/shared";
 import { mockApi, renderWithProviders, type ApiHandler } from "@/test/render";
 import { CiTab } from "./CiTab";
 
@@ -211,6 +211,82 @@ describe("CiTab", () => {
     expect(await screen.findAllByText(hostile)).not.toHaveLength(0);
     expect(document.querySelector("img")).toBeNull();
     // a non-http(s) PR url is not turned into a link
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^PR #/ })).toBeNull();
+  });
+});
+
+function run(over: Partial<CiRun>): CiRun {
+  return {
+    id: "r",
+    ci_installation_id: "a",
+    agent_id: "ag1",
+    agent_name: "Security Reviewer",
+    agent_version: 2,
+    repo: "acme/api",
+    pr_number: 7,
+    pr_id: null,
+    pr_title: null,
+    commit_sha: "abcdef0123456789",
+    status: "succeeded",
+    verdict: "comment",
+    score: null,
+    blockers: null,
+    critical: 0,
+    warning: 1,
+    suggestion: 0,
+    findings_count: 1,
+    tokens_in: null,
+    tokens_out: null,
+    cost_usd: null,
+    duration_ms: 1000,
+    ran_at: "2026-12-10T10:00:00.000Z",
+    actions_run_id: 1,
+    actions_run_attempt: 1,
+    job_url: null,
+    runner_version: "1.0.0",
+    model: "m",
+    ...over,
+  };
+}
+
+describe("CiTab CI runs", () => {
+  const twelve = Array.from({ length: 12 }, (_, i) =>
+    run({ id: `r${i}`, repo: "acme/web", ran_at: `2026-12-${String(20 - i).padStart(2, "0")}T10:00:00.000Z` }),
+  );
+
+  it("AC-69: lists the last 10 CI runs and links to CI Runs with agent=<id>", async () => {
+    const http = setup(MIXED, { "GET /ci/runs": () => ({ body: { rows: twelve, next_cursor: null } }) });
+    const heading = await screen.findByText("Recent CI runs");
+    const section = heading.closest("section")!;
+    await waitFor(() => expect(within(section).getAllByRole("listitem")).toHaveLength(10));
+    expect(within(section).getByRole("link", { name: "View all in CI Runs" })).toHaveAttribute(
+      "href",
+      "/ci-runs?agent=ag1",
+    );
+    // the list is the agent's own: the request carries the agent filter
+    expect(http.sent("GET", "/ci/runs")[0]!.query.agent).toBe("ag1");
+  });
+
+  it("AC-65: each installation row shows the time of the newest CI run of its repository", async () => {
+    const rows = [
+      run({ id: "n", repo: "acme/api", ran_at: "2026-12-10T10:00:00.000Z" }),
+      run({ id: "o", repo: "acme/api", ran_at: "2026-12-09T10:00:00.000Z" }),
+    ];
+    setup(MIXED, { "GET /ci/runs": () => ({ body: { rows, next_cursor: null } }) });
+    await screen.findByText("CI deployment");
+    const api = screen.getAllByRole("listitem").find((r) => within(r).queryByText("v2"))!;
+    await waitFor(() => expect(within(api).getByText(/^Last CI run /)).toBeInTheDocument());
+    expect(within(api).getByText(/^Last CI run /).textContent).toBe(
+      `Last CI run ${new Date("2026-12-10T10:00:00.000Z").toLocaleString()}`,
+    );
+    // a repository without a run says so
+    const web = screen.getAllByRole("listitem").find((r) => within(r).queryByText("PR open"))!;
+    expect(within(web).getByText("No CI run yet")).toBeInTheDocument();
+  });
+
+  it("AC-69: a failed runs request shows a notice and keeps the deployments", async () => {
+    setup(MIXED, { "GET /ci/runs": () => ({ status: 500, body: { error: { code: "internal_error", message: "x" } } }) });
+    expect(await screen.findByText("Could not load the CI runs.")).toBeInTheDocument();
+    expect(screen.getByText("CI deployment")).toBeInTheDocument();
   });
 });

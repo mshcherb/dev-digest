@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { CiInstallation } from "@devdigest/shared";
-import { activeRepoCount, failOnDrift, isWebUrl, latestPerRepo, newestFirst } from "./helpers";
+import { activeRepoCount, failOnDrift, latestPerRepo, newestFirst } from "./helpers";
 
 function inst(over: Partial<CiInstallation>): CiInstallation {
   return {
@@ -55,11 +55,5 @@ describe("CiTab helpers", () => {
     expect(failOnDrift(inst({ fail_on: "any" }), "critical")).toBe("any");
     // equal
     expect(failOnDrift(inst({ fail_on: "critical" }), "critical")).toBeNull();
-  });
-
-  it("AC-62: only http(s) links are opened", () => {
-    expect(isWebUrl("https://github.com/a/b/pull/1")).toBe(true);
-    expect(isWebUrl("javascript:alert(1)")).toBe(false);
-    expect(isWebUrl(null)).toBe(false);
   });
 });

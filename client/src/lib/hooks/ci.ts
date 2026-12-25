@@ -1,7 +1,8 @@
 /* hooks/ci.ts — React Query hooks for Export to CI (wizard, agent CI tab). */
 "use client";
 
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import React from "react";
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiFetchBlob } from "../api";
 import type {
   CiExport,
@@ -9,12 +10,33 @@ import type {
   CiFilesRequestBody,
   CiFilesResponse,
   CiInstallation,
+  CiRefreshResult,
+  CiRunDetail,
+  CiRunStatus,
+  CiRunsPage,
 } from "@devdigest/shared";
+
+/** The time filter of the CI Runs list; `all` sends no `since`. */
+export type CiRunRange = "7d" | "30d" | "all";
+
+export interface CiRunFilters {
+  range?: CiRunRange;
+  /** Agent id. */
+  agent?: string | null;
+  /** `owner/name`. */
+  repo?: string | null;
+  status?: CiRunStatus | null;
+}
+
+const RANGE_DAYS: Record<Exclude<CiRunRange, "all">, number> = { "7d": 7, "30d": 30 };
 
 export const ciKeys = {
   all: ["ci"] as const,
   installations: ["ci", "installations"] as const,
   agentInstallations: (agentId: string | null | undefined) => ["ci", "installations", "agent", agentId] as const,
+  runs: ["ci", "runs"] as const,
+  runsList: (filters: CiRunFilters) => ["ci", "runs", "list", filters] as const,
+  run: (id: string | null | undefined) => ["ci", "runs", "detail", id] as const,
   repoInstallations: (repo: string | null | undefined) => ["ci", "installations", "repo", repo] as const,
 };
 
@@ -88,5 +110,56 @@ export function useRepoCiInstallations(repo: string | null | undefined) {
       ? () => api.get<CiInstallation[]>(`/ci/installations?repo=${encodeURIComponent(repo)}`)
       : skipToken,
     meta: { silent: true },
+  });
+}
+
+/**
+ * `GET /ci/runs`: newest first, 50 rows a page, `next_cursor` pages onward. `since` is computed when a
+ * list is first shown for a range, so the key holds the range and not a moving timestamp.
+ */
+export function useCiRuns(filters: CiRunFilters = {}) {
+  // Fixed per range, so every page of one list (AC-107) is cut at the same instant.
+  const days = filters.range && filters.range !== "all" ? RANGE_DAYS[filters.range] : null;
+  const since = React.useMemo(
+    () => (days ? new Date(Date.now() - days * 86_400_000).toISOString() : null),
+    [days],
+  );
+  return useInfiniteQuery({
+    queryKey: ciKeys.runsList(filters),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (since) params.set("since", since);
+      if (filters.agent) params.set("agent", filters.agent);
+      if (filters.repo) params.set("repo", filters.repo);
+      if (filters.status) params.set("status", filters.status);
+      if (pageParam) params.set("cursor", pageParam);
+      const qs = params.toString();
+      return api.get<CiRunsPage>(`/ci/runs${qs ? `?${qs}` : ""}`);
+    },
+    getNextPageParam: (last) => last.next_cursor,
+    meta: { silent: true },
+  });
+}
+
+/** `GET /ci/runs/:id`: the run with its findings, dependencies and digest status. */
+export function useCiRun(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ciKeys.run(id),
+    queryFn: id ? () => api.get<CiRunDetail>(`/ci/runs/${encodeURIComponent(id)}`) : skipToken,
+    meta: { silent: true },
+  });
+}
+
+/** `POST /ci/refresh`: ingests new artifacts; the lists and installation rows are read again afterwards. */
+export function useRefreshCiRuns() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<CiRefreshResult>("/ci/refresh"),
+    meta: { silent: true },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ciKeys.runs });
+      void qc.invalidateQueries({ queryKey: ciKeys.installations });
+    },
   });
 }
