@@ -1,0 +1,85 @@
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { CiExport, CiFilesResponse, CiInstallation } from '@devdigest/shared';
+import { AppError } from '../../../kernel/errors.js';
+import { getContext } from '../../_shared/context.js';
+import { IdParams } from '../../_shared/schemas.js';
+import type { ExportCi } from '../application/export-ci.js';
+import type { GenerateCiFiles } from '../application/generate-files.js';
+import type { ListAgentInstallations, ListRepoInstallations } from '../application/list-installations.js';
+import { toFileDto, toFilesDto, toInstallationDto } from './dto.js';
+import { ExportBody, FilesBody, RepoQuery } from './schemas.js';
+
+export interface CiUseCases {
+  generate: GenerateCiFiles;
+  exportCi: ExportCi;
+  listAgentInstallations: ListAgentInstallations;
+  listRepoInstallations: ListRepoInstallations;
+}
+
+/** Only GitHub Actions is built (AC-14). */
+function assertTarget(target: string): void {
+  if (target !== 'gha') throw new AppError('ci_target_unsupported', `Export target "${target}" is not supported`);
+}
+
+export default function ciRoutes(appBase: FastifyInstance, uc: CiUseCases): void {
+  const app = appBase.withTypeProvider<ZodTypeProvider>();
+  const workspace = async (req: Parameters<typeof getContext>[1]) => (await getContext(app.container, req)).workspaceId;
+
+  app.post(
+    '/agents/:id/ci-files',
+    { schema: { params: IdParams, body: FilesBody, response: { 200: CiFilesResponse } } },
+    async (req) => {
+      const b = req.body;
+      assertTarget(b.target);
+      return toFilesDto(
+        await uc.generate.execute(await workspace(req), req.params.id, {
+          repo: b.repo,
+          triggers: b.triggers,
+          postAs: b.post_as,
+          workflowOverride: b.workflow_override,
+        }),
+      );
+    },
+  );
+
+  // `response` covers the JSON branch; the zip branch sends a Buffer, which Fastify does not serialize.
+  app.post(
+    '/agents/:id/export-ci',
+    { schema: { params: IdParams, body: ExportBody, response: { 200: CiExport } } },
+    async (req, reply) => {
+      const b = req.body;
+      assertTarget(b.target);
+      const result = await uc.exportCi.execute(await workspace(req), req.params.id, {
+        repo: b.repo,
+        action: b.action,
+        postAs: b.post_as,
+        triggers: b.triggers,
+        base: b.base,
+        workflowOverride: b.workflow_override,
+        confirmReplace: b.confirm_replace,
+      });
+      if (result.kind === 'zip') {
+        return reply
+          .type('application/zip')
+          .header('content-disposition', `attachment; filename="${result.filename}"`)
+          // The typed reply only knows the JSON shape; a Buffer is sent as it is (see test/ci-routes-smoke.test.ts).
+          .send(Buffer.from(result.bytes) as never);
+      }
+      return { installation: toInstallationDto(result.installation), files: result.files.map(toFileDto), pr_url: result.prUrl };
+    },
+  );
+
+  app.get(
+    '/agents/:id/ci-installations',
+    { schema: { params: IdParams, response: { 200: z.array(CiInstallation) } } },
+    async (req) => (await uc.listAgentInstallations.execute(await workspace(req), req.params.id)).map(toInstallationDto),
+  );
+
+  app.get(
+    '/ci/installations',
+    { schema: { querystring: RepoQuery, response: { 200: z.array(CiInstallation) } } },
+    async (req) => (await uc.listRepoInstallations.execute(await workspace(req), req.query.repo)).map(toInstallationDto),
+  );
+}

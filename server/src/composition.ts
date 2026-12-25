@@ -25,6 +25,7 @@ import { createWorkspaceModule } from './modules/workspace/index.js';
 import { createAgentsModule, type AgentsFacade } from './modules/agents/index.js';
 import { createReviewsModule, type ReviewsFacade } from './modules/reviews/index.js';
 import { createRepoIntelModule, type RepoIntel } from './modules/repo-intel/index.js';
+import { createCiModule } from './modules/ci/index.js';
 import { createEvalsModule, type EvalsFacade, type Timer as EvalsTimer } from './modules/evals/index.js';
 
 /** Module-level test doubles (adapter doubles live in `ContainerOverrides`). */
@@ -35,6 +36,8 @@ export interface ModuleOverrides {
   brief?: { fetch?: typeof fetch; timer?: Timer; logger?: Logger };
   /** Evals module doubles: the model transport, its timers, the clock and the logger. */
   evals?: { fetch?: typeof fetch; timer?: EvalsTimer; clock?: Clock; logger?: Logger };
+  /** CI module doubles: the directory of the runner build and the logger. */
+  ci?: { runnerDir?: string; logger?: Logger };
 }
 
 /** Facades of modules that other modules or the app consume. */
@@ -137,6 +140,14 @@ export function composeModules(
     ...(overrides.evals?.timer ? { timer: overrides.evals.timer } : {}),
     ...(overrides.evals?.clock ? { clock: overrides.evals.clock } : {}),
   });
+  const ci = createCiModule({
+    db: container.db,
+    agents: agents.facade,
+    repos: repos.facade,
+    github: () => container.github(),
+    logger: overrides.ci?.logger ?? logger,
+    ...(overrides.ci?.runnerDir ? { runnerDir: overrides.ci.runnerDir } : {}),
+  });
 
   return {
     modules: {
@@ -162,6 +173,7 @@ export function composeModules(
       brief.routes,
       conventions.routes,
       evals.routes,
+      ci.routes,
     ],
     registerJobs() {
       repos.registerJobs(); // clone
