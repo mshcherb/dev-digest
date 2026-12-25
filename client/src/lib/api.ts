@@ -18,7 +18,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+/** Sends the request; a network failure or a non-2xx answer becomes an `ApiError`. */
+async function send(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -57,9 +58,37 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     }
     throw new ApiError(message, res.status, code, details);
   }
+  return res;
+}
 
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, init);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** The file name of a `content-disposition` header (`filename*=UTF-8''…` wins over `filename="…"`), or null. */
+function filenameOf(header: string | null): string | null {
+  if (!header) return null;
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (star?.[1]) {
+    try {
+      return decodeURIComponent(star[1].trim());
+    } catch {
+      /* fall through to the plain form */
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain?.[1]?.trim() || null;
+}
+
+/** Like `apiFetch`, for a binary answer (zip download): the blob and the file name the server chose. */
+export async function apiFetchBlob(
+  path: string,
+  init?: RequestInit
+): Promise<{ blob: Blob; filename: string | null }> {
+  const res = await send(path, init);
+  return { blob: await res.blob(), filename: filenameOf(res.headers.get("content-disposition")) };
 }
 
 export const api = {
