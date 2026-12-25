@@ -128,10 +128,33 @@ describe('workflow rules: one failing case per rule', () => {
     }
   });
 
-  it('AC-08: the fork condition combined only by && still passes', () => {
-    // an extra top-level conjunct narrows the job, it cannot widen it
+  it('AC-08: the fork condition combined with && also gives fork_guard', () => {
+    // deny by default: only the exact gate is accepted, an extra conjunct is not
     const text = mutate(`if: ${FORK_GATE_CONDITION}`, `if: github.actor != 'bot' && ${FORK_GATE_CONDITION}`);
-    expect(ids(text)).not.toContain('fork_guard');
+    expect(ids(text)).toContain('fork_guard');
+  });
+
+  it('AC-17: nested, wrapped or combined fork conditions give fork_guard', () => {
+    const G = FORK_GATE_CONDITION;
+    const bypasses = [
+      `(true && ${G} && true) == false`,
+      `false == (true && ${G} && true)`,
+      `format('{0}', true && ${G} && true) != 'x'`,
+      '${{ 1 }} && ' + G + ' && ${{ 1 }}',
+      `${G} && always()`,
+      `${G} && true`,
+    ];
+    for (const condition of bypasses) {
+      expect(ids(mutate(`if: ${G}`, `if: ${condition}`)), condition).toContain('fork_guard');
+    }
+  });
+
+  it('AC-17: the exact gate, wrapped or with extra spaces, passes', () => {
+    const G = FORK_GATE_CONDITION;
+    const spaced = G.replace(/ /g, '   ');
+    for (const condition of [G, '${{ ' + G + ' }}', '${{' + G + '}}', spaced]) {
+      expect(ids(mutate(`if: ${G}`, `if: ${condition}`)), condition).not.toContain('fork_guard');
+    }
   });
 
   it('AC-09: a tag pin gives pinned_actions', () => {
@@ -260,7 +283,6 @@ describe('workflow rules: one failing case per rule', () => {
       'echo ${{ toJSON(github.event) }}',
       "echo ${{ github['event'] }}",
       "echo ${{ format('{0}', github.event.pull_request.body) }}",
-      "echo ${{ format('{0}', github) }}",
       'echo ${{ GITHUB.EVENT.pull_request.title }}',
     ];
     for (const dump of dumps) {
@@ -268,9 +290,18 @@ describe('workflow rules: one failing case per rule', () => {
     }
   });
 
-  it('AC-83: a fixed github field such as github.sha inside run: is not flagged', () => {
-    // sha is not author controlled
-    expect(ids(mutate('set -euo pipefail', 'echo ${{ github.sha }}'))).not.toContain('run_expressions');
+  it('AC-83: any ${{ inside run: gives run_expressions, even indirect or safe-looking', () => {
+    // indirection through env, step or job outputs, string literals holding }}, and fixed fields all fail
+    const exprs = [
+      'echo ${{ env.T }}',
+      'echo ${{ steps.x.outputs.y }}',
+      'echo ${{ needs.a.outputs.b }}',
+      "echo ${{ format('}}{0}', github.event.pull_request.title) }}",
+      'echo ${{ github.sha }}',
+    ];
+    for (const expr of exprs) {
+      expect(ids(mutate('set -euo pipefail', expr)), expr).toContain('run_expressions');
+    }
   });
 
   it('AC-83: the same expression under env is fine', () => {

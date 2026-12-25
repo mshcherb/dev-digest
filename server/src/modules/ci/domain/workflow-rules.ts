@@ -38,13 +38,6 @@ const ALLOWED_SECRET = 'OPENROUTER_API_KEY';
 const FULL_SHA_ACTION = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$/;
 const RESTORE_COMMAND = 'git checkout "$BASE_SHA" -- .devdigest';
 const UPLOAD_ACTION = 'actions/upload-artifact@';
-/**
- * Event-controlled values that must never be spliced into a shell script: `github.event`, `github.head_ref`,
- * `inputs`, and the whole `github` context (`toJSON(github)`, `format(..., github)`, `github['event']`).
- * Only `github.<field>` with a fixed field other than those two passes. Contexts are case-insensitive.
- */
-const UNSAFE_EXPRESSION = /\bgithub\b(?!\s*\.\s*(?!event\b|head_ref\b)[a-z_])|\binputs\s*[.[]/i;
-
 function isPlain(value: unknown): value is Plain {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -163,13 +156,11 @@ function checkSteps(doc: Plain, out: WorkflowRuleViolation[]): void {
         }
       }
       if (typeof step.run === 'string') {
-        for (const match of step.run.matchAll(/\$\{\{([\s\S]*?)\}\}/g)) {
-          if (UNSAFE_EXPRESSION.test(match[1] ?? '')) {
-            out.push({
-              id: 'run_expressions',
-              message: `a run: script must not contain the expression \${{${match[1]}}}; pass it through env`,
-            });
-          }
+        if (step.run.includes('${{')) {
+          out.push({
+            id: 'run_expressions',
+            message: 'no ${{ }} expression inside run:; pass values through env',
+          });
         }
       }
     }
@@ -186,21 +177,20 @@ function checkSteps(doc: Plain, out: WorkflowRuleViolation[]): void {
 }
 
 /**
- * True when the fork condition is the whole `if`, or one term of a top-level `&&` chain. Any `||` or
- * negation (`!` not part of `!=`) makes the guard bypassable, so such an `if` fails. A `${{ }}` wrapper is allowed.
+ * Deny by default: the job `if` must be exactly the fork condition, optionally inside one `${{ }}` wrapper
+ * that spans the whole string. Any other text, including `GATE && x`, fails.
  */
-function keepsForkGate(condition: string): boolean {
+function isForkGateOnly(condition: string): boolean {
   let text = condition.trim();
-  const wrapped = /^\$\{\{([\s\S]*)\}\}$/.exec(text);
-  if (wrapped) text = (wrapped[1] ?? '').trim();
-  if (text.includes('||') || /!(?!=)/.test(text)) return false;
-  return text.split('&&').some((term) => term.trim() === FORK_GATE_CONDITION);
+  if (text.startsWith('${{') && text.endsWith('}}')) text = text.slice(3, -2);
+  if (text.includes('${{') || text.includes('}}')) return false;
+  return text.trim().replace(/\s+/g, ' ') === FORK_GATE_CONDITION.replace(/\s+/g, ' ');
 }
 
 function checkJobs(doc: Plain, out: WorkflowRuleViolation[]): void {
   for (const [name, job] of jobsOf(doc)) {
-    if (typeof job.if !== 'string' || !keepsForkGate(job.if)) {
-      out.push({ id: 'fork_guard', message: `job ${name}: the if condition must keep ${FORK_GATE_CONDITION}` });
+    if (typeof job.if !== 'string' || !isForkGateOnly(job.if)) {
+      out.push({ id: 'fork_guard', message: `job ${name}: the if condition must be exactly ${FORK_GATE_CONDITION}` });
     }
     const timeout = job['timeout-minutes'];
     if (typeof timeout !== 'number' || timeout > JOB_TIMEOUT_MINUTES) {
