@@ -36,8 +36,8 @@ export interface ModuleOverrides {
   brief?: { fetch?: typeof fetch; timer?: Timer; logger?: Logger };
   /** Evals module doubles: the model transport, its timers, the clock and the logger. */
   evals?: { fetch?: typeof fetch; timer?: EvalsTimer; clock?: Clock; logger?: Logger };
-  /** CI module doubles: the directory of the runner build and the logger. */
-  ci?: { runnerDir?: string; logger?: Logger };
+  /** CI module doubles: the directory of the runner build, the clock and the logger. */
+  ci?: { runnerDir?: string; clock?: Clock; logger?: Logger };
 }
 
 /** Facades of modules that other modules or the app consume. */
@@ -147,6 +147,7 @@ export function composeModules(
     github: () => container.github(),
     logger: overrides.ci?.logger ?? logger,
     ...(overrides.ci?.runnerDir ? { runnerDir: overrides.ci.runnerDir } : {}),
+    ...(overrides.ci?.clock ? { clock: overrides.ci.clock } : {}),
   });
 
   return {

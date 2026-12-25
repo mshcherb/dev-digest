@@ -181,4 +181,68 @@ d('DrizzleInstallationRepository (integration)', () => {
     // the installation keeps the fail-on value it was exported with
     expect((await repo.getById(ws1, saved.id))?.failOn).toBe('critical');
   });
+  it('AC-35: listPolled returns pr_open and merged rows, never failed, closed or replaced', async () => {
+    const gid = 8001;
+    const mk = (slug: string) => repo.create(ws1, draft(agent1, { repoGithubId: gid, repo: 'acme/poll', agentSlug: slug }));
+    const open = await mk('open');
+    const merged = await mk('merged');
+    const failed = await mk('failed');
+    const closed = await mk('closed');
+    const replaced = await mk('replaced');
+    await repo.markMerged(ws1, merged.id, new Date('2026-12-20T10:00:00Z'));
+    await repo.markFailed(ws1, failed.id, 'x');
+    await repo.markClosed(ws1, closed.id);
+    await repo.markMerged(ws1, replaced.id, new Date('2026-12-19T10:00:00Z'));
+    await repo.markReplaced(ws1, [replaced.id]);
+    const polled = (await repo.listPolled(ws1)).filter((i) => i.repo === 'acme/poll');
+    // only the open and the merged installation are polled
+    expect(polled.map((i) => i.id).sort()).toEqual([open.id, merged.id].sort());
+    // another workspace polls nothing of it
+    expect((await repo.listPolled(ws2)).filter((i) => i.repo === 'acme/poll')).toEqual([]);
+  });
+
+  it('AC-27: markMerged stores merged_at, markReplaced only touches merged rows, other workspaces change nothing', async () => {
+    const a = await repo.create(ws1, draft(agent1, { repoGithubId: 8002, repo: 'acme/m' }));
+    const b = await repo.create(ws1, draft(agent2, { repoGithubId: 8002, repo: 'acme/m', agentSlug: 'two' }));
+    await repo.markMerged(ws2, a.id, new Date('2026-12-20T10:00:00Z'));
+    // a foreign workspace cannot merge it
+    expect((await repo.getById(ws1, a.id))?.status).toBe('pr_open');
+    await repo.markMerged(ws1, a.id, new Date('2026-12-20T10:00:00Z'));
+    await repo.markReplaced(ws1, [a.id, b.id]);
+    // a is merged then replaced, b was pr_open and stays so
+    expect((await repo.getById(ws1, a.id))?.status).toBe('replaced');
+    expect((await repo.getById(ws1, a.id))?.mergedAt?.toISOString()).toBe('2026-12-20T10:00:00.000Z');
+    expect((await repo.getById(ws1, b.id))?.status).toBe('pr_open');
+  });
+
+  it('AC-47: markClosed moves only pr_open rows to closed; a merged row is untouched', async () => {
+    const a = await repo.create(ws1, draft(agent1, { repoGithubId: 8003, repo: 'acme/c' }));
+    const b = await repo.create(ws1, draft(agent2, { repoGithubId: 8003, repo: 'acme/c', agentSlug: 'two' }));
+    await repo.markMerged(ws1, b.id, new Date('2026-12-21T10:00:00Z'));
+    await repo.markClosed(ws1, a.id);
+    await repo.markClosed(ws1, b.id);
+    // a closed, b stays merged
+    expect([(await repo.getById(ws1, a.id))?.status, (await repo.getById(ws1, b.id))?.status]).toEqual(['closed', 'merged']);
+  });
+
+  it('AC-50: listLinkable returns rows with a merge time in any status, for the repository only', async () => {
+    const a = await repo.create(ws1, draft(agent1, { repoGithubId: 8004, repo: 'acme/l' }));
+    const b = await repo.create(ws1, draft(agent2, { repoGithubId: 8004, repo: 'acme/l', agentSlug: 'two' }));
+    await repo.create(ws1, draft(agent1, { repoGithubId: 8004, repo: 'acme/l', agentSlug: 'never-merged' }));
+    await repo.create(ws1, draft(agent1, { repoGithubId: 8005, repo: 'acme/other' }));
+    await repo.markMerged(ws1, a.id, new Date('2026-12-20T10:00:00Z'));
+    await repo.markMerged(ws1, b.id, new Date('2026-12-21T10:00:00Z'));
+    await repo.markReplaced(ws1, [a.id]);
+    const linkable = await repo.listLinkable(ws1, 8004);
+    // the replaced row stays linkable; the never merged row is not
+    expect(linkable.map((i) => i.id).sort()).toEqual([a.id, b.id].sort());
+    expect(await repo.listLinkable(ws2, 8004)).toEqual([]);
+  });
+
+  it('AC-35: touchSynced sets last_synced_at', async () => {
+    const a = await repo.create(ws1, draft(agent1, { repoGithubId: 8006, repo: 'acme/t' }));
+    await repo.touchSynced(ws1, a.id, new Date('2026-12-25T12:00:00Z'));
+    // the stored time is the one passed in
+    expect((await repo.getById(ws1, a.id))?.lastSyncedAt?.toISOString()).toBe('2026-12-25T12:00:00.000Z');
+  });
 });

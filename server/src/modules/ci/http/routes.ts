@@ -1,13 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CiExport, CiFilesResponse, CiInstallation } from '@devdigest/shared';
+import { CiExport, CiFilesResponse, CiInstallation, CiRefreshResult } from '@devdigest/shared';
 import { AppError } from '../../../kernel/errors.js';
 import { getContext } from '../../_shared/context.js';
 import { IdParams } from '../../_shared/schemas.js';
 import type { ExportCi } from '../application/export-ci.js';
 import type { GenerateCiFiles } from '../application/generate-files.js';
 import type { ListAgentInstallations, ListRepoInstallations } from '../application/list-installations.js';
+import type { RefreshCiRuns } from '../application/refresh-ci-runs.js';
 import { toFileDto, toFilesDto, toInstallationDto } from './dto.js';
 import { ExportBody, FilesBody, RepoQuery } from './schemas.js';
 
@@ -16,6 +17,7 @@ export interface CiUseCases {
   exportCi: ExportCi;
   listAgentInstallations: ListAgentInstallations;
   listRepoInstallations: ListRepoInstallations;
+  refreshCiRuns: RefreshCiRuns;
 }
 
 /** Only GitHub Actions is built (AC-14). */
@@ -81,5 +83,19 @@ export default function ciRoutes(appBase: FastifyInstance, uc: CiUseCases): void
     '/ci/installations',
     { schema: { querystring: RepoQuery, response: { 200: z.array(CiInstallation) } } },
     async (req) => (await uc.listRepoInstallations.execute(await workspace(req), req.query.repo)).map(toInstallationDto),
+  );
+
+  // The body is optional (`nullish`: Fastify hands an absent body to the validator as null). A client that sends
+  // `content-type: application/json` with no bytes would get Fastify's 400 for an empty JSON body, so the header is
+  // dropped for an empty request.
+  app.post(
+    '/ci/refresh',
+    {
+      schema: { body: z.object({}).nullish(), response: { 200: CiRefreshResult } },
+      onRequest: async (req) => {
+        if (req.headers['content-length'] === '0') delete req.headers['content-type'];
+      },
+    },
+    async (req) => uc.refreshCiRuns.execute(await workspace(req)),
   );
 }

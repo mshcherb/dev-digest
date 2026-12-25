@@ -26,6 +26,8 @@ export interface Installation {
   error: string | null;
   installedAt: Date;
   lastSyncedAt: Date | null;
+  /** When the export PR merged (GitHub's `merged_at`); null until a refresh saw it merged, and for older rows. */
+  mergedAt: Date | null;
 }
 
 /** Statuses whose manifest is (or is about to be) in the repository. */

@@ -59,6 +59,7 @@ export function toInstallation(row: Row): Installation | null {
     error: row.error,
     installedAt: row.installedAt,
     lastSyncedAt: row.lastSyncedAt,
+    mergedAt: row.mergedAt,
   };
 }
 

@@ -1,6 +1,6 @@
 // Drizzle store of CI installations. `ci_installations` has no workspace column: every query joins `agents`
 // on `agents.workspace_id` (AC-77).
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import { NotFoundError } from '../../../kernel/errors.js';
@@ -77,6 +77,66 @@ export class DrizzleInstallationRepository implements InstallationRepository {
         .update(t.ciInstallations)
         .set({ status: 'failed', error })
         .where(and(eq(t.ciInstallations.id, id), inArray(t.ciInstallations.agentId, owned)));
+    } catch (err) {
+      throw new CiStoreError(err);
+    }
+  }
+
+  async listPolled(workspaceId: string): Promise<Installation[]> {
+    return this.read(
+      and(eq(t.agents.workspaceId, workspaceId), inArray(t.ciInstallations.status, ['pr_open', 'merged'])),
+    );
+  }
+
+  async markMerged(workspaceId: string, id: string, mergedAt: Date): Promise<void> {
+    await this.update(workspaceId, [id], 'pr_open', { status: 'merged', mergedAt });
+  }
+
+  async markClosed(workspaceId: string, id: string): Promise<void> {
+    await this.update(workspaceId, [id], 'pr_open', { status: 'closed' });
+  }
+
+  async markReplaced(workspaceId: string, ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.update(workspaceId, ids, 'merged', { status: 'replaced' });
+  }
+
+  async listLinkable(workspaceId: string, repoGithubId: number): Promise<Installation[]> {
+    return this.read(
+      and(
+        eq(t.agents.workspaceId, workspaceId),
+        eq(t.ciInstallations.repoGithubId, repoGithubId),
+        isNotNull(t.ciInstallations.mergedAt),
+      ),
+    );
+  }
+
+  async touchSynced(workspaceId: string, id: string, at: Date): Promise<void> {
+    await this.update(workspaceId, [id], null, { lastSyncedAt: at });
+  }
+
+  /** One scoped update: only rows of the workspace's agents, optionally only from one status. */
+  private async update(
+    workspaceId: string,
+    ids: readonly string[],
+    fromStatus: string | null,
+    set: Partial<typeof t.ciInstallations.$inferInsert>,
+  ): Promise<void> {
+    try {
+      const owned = this.db
+        .select({ id: t.agents.id })
+        .from(t.agents)
+        .where(eq(t.agents.workspaceId, workspaceId));
+      await this.db
+        .update(t.ciInstallations)
+        .set(set)
+        .where(
+          and(
+            inArray(t.ciInstallations.id, [...ids]),
+            inArray(t.ciInstallations.agentId, owned),
+            fromStatus === null ? undefined : eq(t.ciInstallations.status, fromStatus),
+          ),
+        );
     } catch (err) {
       throw new CiStoreError(err);
     }
