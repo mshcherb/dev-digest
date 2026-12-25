@@ -1,5 +1,8 @@
 // Ports the CI export use cases need. Implementations live in infrastructure/ or are adapted in index.ts.
 import type { ManifestFields, RepoRef } from '../domain/types.js';
+import type { CiRunStatus } from '../domain/ci-run-status.js';
+import type { CiRunCursor } from '../domain/ci-run-cursor.js';
+import type { DigestStatus } from '../domain/ci-trace-log.js';
 import type { IngestArtifact, IngestArtifactRef, IngestRun } from '../domain/ingest-rules.js';
 import type {
   Installation,
@@ -214,4 +217,74 @@ export interface RefreshResult {
   rejected: number;
   rejects: { repo: string; actions_run_id: number; reason: string }[];
   errors: { repo: string; message: string }[];
+}
+
+/** One row of the CI Runs list (a CI-sourced `agent_runs` row with its PR title and severity counts). */
+export interface CiRunRow {
+  id: string;
+  ciInstallationId: string | null;
+  agentId: string | null;
+  /** Stored snapshot, else the current agent name, else "Deleted agent". */
+  agentName: string;
+  agentVersion: number | null;
+  repo: string;
+  prNumber: number | null;
+  prId: string | null;
+  prTitle: string | null;
+  commitSha: string;
+  status: CiRunStatus;
+  verdict: string | null;
+  score: number | null;
+  blockers: number | null;
+  critical: number;
+  warning: number;
+  suggestion: number;
+  findingsCount: number | null;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  costUsd: number | null;
+  durationMs: number | null;
+  ranAt: Date;
+  actionsRunId: number;
+  actionsRunAttempt: number;
+  jobUrl: string | null;
+  runnerVersion: string;
+  model: string;
+}
+
+export interface CiRunFindingRow {
+  id: string;
+  severity: string;
+  category: string;
+  title: string;
+  file: string;
+  startLine: number;
+  endLine: number;
+  confidence: number;
+  rationale: string;
+  suggestion: string | null;
+}
+
+export interface CiRunDetailRow extends CiRunRow {
+  dependencies: Record<string, string> | null;
+  digestStatus: DigestStatus;
+  error: string | null;
+  /** Empty when the PR is not imported (AC-94) or the run failed. */
+  findings: CiRunFindingRow[];
+}
+
+export interface CiRunsQuery {
+  since?: Date;
+  agentId?: string;
+  repo?: string;
+  status?: CiRunStatus;
+  cursor?: CiRunCursor;
+}
+
+/** Read side of the CI runs. Every method is scoped to the workspace. */
+export interface CiRunsReadModel {
+  /** Newest first, at most 50 rows; `next` is the cursor of the last row when older rows exist. */
+  list(workspaceId: string, query: CiRunsQuery): Promise<{ rows: CiRunRow[]; next: CiRunCursor | null }>;
+  /** Null for an unknown id, a local run or a run of another workspace. */
+  detail(workspaceId: string, id: string): Promise<CiRunDetailRow | null>;
 }

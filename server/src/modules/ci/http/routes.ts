@@ -1,16 +1,18 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CiExport, CiFilesResponse, CiInstallation, CiRefreshResult } from '@devdigest/shared';
+import { CiExport, CiFilesResponse, CiInstallation, CiRefreshResult, CiRunDetail, CiRunsPage } from '@devdigest/shared';
 import { AppError } from '../../../kernel/errors.js';
 import { getContext } from '../../_shared/context.js';
 import { IdParams } from '../../_shared/schemas.js';
 import type { ExportCi } from '../application/export-ci.js';
+import type { GetCiRun } from '../application/get-ci-run.js';
 import type { GenerateCiFiles } from '../application/generate-files.js';
 import type { ListAgentInstallations, ListRepoInstallations } from '../application/list-installations.js';
+import type { ListCiRuns } from '../application/list-ci-runs.js';
 import type { RefreshCiRuns } from '../application/refresh-ci-runs.js';
-import { toFileDto, toFilesDto, toInstallationDto } from './dto.js';
-import { ExportBody, FilesBody, RepoQuery } from './schemas.js';
+import { toFileDto, toFilesDto, toInstallationDto, toRunDetailDto, toRunDto } from './dto.js';
+import { ExportBody, FilesBody, RepoQuery, RunsQuery } from './schemas.js';
 
 export interface CiUseCases {
   generate: GenerateCiFiles;
@@ -18,6 +20,8 @@ export interface CiUseCases {
   listAgentInstallations: ListAgentInstallations;
   listRepoInstallations: ListRepoInstallations;
   refreshCiRuns: RefreshCiRuns;
+  listCiRuns: ListCiRuns;
+  getCiRun: GetCiRun;
 }
 
 /** Only GitHub Actions is built (AC-14). */
@@ -97,5 +101,27 @@ export default function ciRoutes(appBase: FastifyInstance, uc: CiUseCases): void
       },
     },
     async (req) => uc.refreshCiRuns.execute(await workspace(req)),
+  );
+
+  app.get(
+    '/ci/runs',
+    { schema: { querystring: RunsQuery, response: { 200: CiRunsPage } } },
+    async (req) => {
+      const q = req.query;
+      const page = await uc.listCiRuns.execute(await workspace(req), {
+        ...(q.since ? { since: new Date(q.since) } : {}),
+        ...(q.agent ? { agentId: q.agent } : {}),
+        ...(q.repo ? { repo: q.repo } : {}),
+        ...(q.status ? { status: q.status } : {}),
+        ...(q.cursor ? { cursor: q.cursor } : {}),
+      });
+      return { rows: page.rows.map(toRunDto), next_cursor: page.nextCursor };
+    },
+  );
+
+  app.get(
+    '/ci/runs/:id',
+    { schema: { params: IdParams, response: { 200: CiRunDetail } } },
+    async (req) => toRunDetailDto(await uc.getCiRun.execute(await workspace(req), req.params.id)),
   );
 }

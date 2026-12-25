@@ -3,14 +3,16 @@
 import { RunTrace } from '@devdigest/shared';
 import type { AcceptedRun } from '../application/ports.js';
 import { cleanDeep } from '../domain/text-clean.js';
+import { DIGEST_MATCHED_MSG, DIGEST_UNAVAILABLE_MSG, severityCountsMsg } from '../domain/ci-trace-log.js';
 
 export function buildCiTrace(record: AcceptedRun): RunTrace {
   const { artifact, installation, digest, prNumber, run } = record;
   const log = [
     `Result read from GitHub Actions run ${run.id} (attempt ${run.attempt}) of ${installation.repo}`,
     'Checked: repository, head repository, event, workflow path, commit SHA, run id, attempt, agent slug',
-    digest === 'matched' ? 'Artifact digest matches the downloaded zip (sha256)' : 'digest unavailable',
+    digest === 'matched' ? DIGEST_MATCHED_MSG : DIGEST_UNAVAILABLE_MSG,
     `Runner ${artifact.runner_version} reported ${artifact.findings_count} finding(s)`,
+    severityCountsMsg(artifact),
   ];
   const trace = {
     config: {

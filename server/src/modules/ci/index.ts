@@ -5,11 +5,14 @@ import type { Db } from '../../db/client.js';
 import type { Clock, Logger } from '../../kernel/ports.js';
 import { ExportCi } from './application/export-ci.js';
 import { GenerateCiFiles } from './application/generate-files.js';
+import { GetCiRun } from './application/get-ci-run.js';
+import { ListCiRuns } from './application/list-ci-runs.js';
 import { ListAgentInstallations, ListRepoInstallations } from './application/list-installations.js';
 import { RefreshCiRuns } from './application/refresh-ci-runs.js';
 import type { AgentSource, RepoLookup, SkillSource } from './application/ports.js';
 import ciRoutes from './http/routes.js';
 import { ArtifactZipReader } from './infrastructure/artifact-zip.reader.js';
+import { DrizzleCiRunsReadModel } from './infrastructure/drizzle-ci-runs.read-model.js';
 import { DrizzleCiRunStore } from './infrastructure/drizzle-ci-run.store.js';
 import { DrizzleInstallationRepository } from './infrastructure/drizzle-installation.repository.js';
 import { FflateZipWriter } from './infrastructure/fflate-zip.writer.js';
@@ -90,6 +93,7 @@ export function createCiModule(deps: {
     manifests: yamlManifestSerializer,
     workflow: yamlWorkflowValidator,
   });
+  const runsReadModel = new DrizzleCiRunsReadModel(deps.db);
   const useCases = {
     generate,
     exportCi: new ExportCi({
@@ -101,6 +105,8 @@ export function createCiModule(deps: {
     }),
     listAgentInstallations: new ListAgentInstallations({ agents, installations }),
     listRepoInstallations: new ListRepoInstallations({ installations }),
+    listCiRuns: new ListCiRuns({ agents, runs: runsReadModel }),
+    getCiRun: new GetCiRun({ runs: runsReadModel }),
     refreshCiRuns: new RefreshCiRuns({
       installations,
       runs: new DrizzleCiRunStore(deps.db),
