@@ -21,6 +21,7 @@ import path from 'node:path';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
 import { runCi, type PostAs } from './run.js';
+import { redact } from './redact.js';
 
 function resolvePostAs(value: string | undefined): PostAs {
   if (value === 'github_review' || value === 'pr_comment' || value === 'none') return value;
@@ -36,7 +37,10 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // key still constructs the provider; the first `completeStructured` call
   // will fail (and be caught by `runCi`'s hard-fail path) rather than the
   // runner crashing before it can report a clear error.
-  const llm = new OpenRouterProvider(env.OPENROUTER_API_KEY ?? '');
+  // `maxRetries: 2` -> at most 3 HTTP tries per attempt; the guard in `runCi` caps attempts and tokens.
+  const llm = new OpenRouterProvider(env.OPENROUTER_API_KEY ?? '', { maxRetries: 2 });
+  // Every log line goes through `redact` so a secret never reaches the Actions log (AC-30).
+  const log = (line: string): void => console.log(`[agent-runner] ${redact(line, env)}`);
 
   const result = await runCi({
     devdigestDir,
@@ -44,16 +48,17 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     llm,
     postAs,
     resultPath,
+    log,
     readFile: readFileSync,
     readDir: readdirSync,
     writeFile: writeFileSync,
   });
 
-  if (result.artifact === null) {
-    console.error(`[agent-runner] FAILED: ${result.error}`);
+  if (!result.ok) {
+    console.error(`[agent-runner] FAILED: ${redact(result.error, env)}`);
   } else {
-    console.log(
-      `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
+    log(
+      `findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
         `gateTriggered=${result.gateTriggered} posted=${result.posted.kind}`,
     );
   }
@@ -73,7 +78,7 @@ if (isDirectRun) {
       process.exitCode = code;
     },
     (err) => {
-      console.error('[agent-runner] fatal error:', err);
+      console.error('[agent-runner] fatal error:', redact(String(err), process.env));
       process.exitCode = 1;
     },
   );

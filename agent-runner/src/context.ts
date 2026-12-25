@@ -16,6 +16,9 @@ export interface CiEnv {
   GITHUB_REPOSITORY?: string;
   PR_NUMBER?: string;
   GITHUB_EVENT_PATH?: string;
+  GITHUB_REPOSITORY_ID?: string;
+  GITHUB_RUN_ID?: string;
+  GITHUB_RUN_ATTEMPT?: string;
   [key: string]: string | undefined;
 }
 
@@ -30,6 +33,14 @@ export interface PrContext {
   /** True when the PR head is a fork — informational only; the workflow
    *  itself is responsible for never scheduling this job for fork PRs. */
   isFork: boolean;
+  /** Numeric repository id (`GITHUB_REPOSITORY_ID`); null when unset or malformed. */
+  repoId: number | null;
+  /** Actions run id (`GITHUB_RUN_ID`). */
+  runId: number | null;
+  /** Actions run attempt (`GITHUB_RUN_ATTEMPT`). */
+  runAttempt: number | null;
+  /** PR head commit (`pull_request.head.sha` of the event file). */
+  headSha: string | null;
 }
 
 interface PullRequestEventPayload {
@@ -37,7 +48,7 @@ interface PullRequestEventPayload {
     number?: number;
     title?: string;
     body?: string | null;
-    head?: { repo?: { fork?: boolean } | null };
+    head?: { sha?: string; repo?: { fork?: boolean } | null };
   };
 }
 
@@ -57,6 +68,38 @@ function readEventPayload(
   } catch {
     return null;
   }
+}
+
+function positiveInt(value: string | undefined): number | null {
+  if (!value) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/** Identity fields that never throw: used by the failure path when the context is broken (AC-29). */
+export interface CiIdentity {
+  repo: string;
+  repoId: number | null;
+  prNumber: number | null;
+  headSha: string | null;
+  runId: number | null;
+  runAttempt: number | null;
+}
+
+/** Best-effort identity from env + event file; every unresolved field is null. */
+export function resolveIdentity(
+  env: CiEnv,
+  readFile: typeof readFileSync = readFileSync,
+): CiIdentity {
+  const pr = readEventPayload(env.GITHUB_EVENT_PATH, readFile)?.pull_request;
+  return {
+    repo: env.GITHUB_REPOSITORY ?? '',
+    repoId: positiveInt(env.GITHUB_REPOSITORY_ID),
+    prNumber: positiveInt(env.PR_NUMBER) ?? (typeof pr?.number === 'number' ? positiveInt(String(pr.number)) : null),
+    headSha: typeof pr?.head?.sha === 'string' && pr.head.sha ? pr.head.sha : null,
+    runId: positiveInt(env.GITHUB_RUN_ID),
+    runAttempt: positiveInt(env.GITHUB_RUN_ATTEMPT),
+  };
 }
 
 /** Resolve the PR context from env + (best-effort) event payload. */
@@ -90,5 +133,9 @@ export function resolvePrContext(
     title: pr?.title ?? '',
     body: pr?.body ?? '',
     isFork: pr?.head?.repo?.fork ?? false,
+    repoId: positiveInt(env.GITHUB_REPOSITORY_ID),
+    runId: positiveInt(env.GITHUB_RUN_ID),
+    runAttempt: positiveInt(env.GITHUB_RUN_ATTEMPT),
+    headSha: typeof pr?.head?.sha === 'string' && pr.head.sha ? pr.head.sha : null,
   };
 }

@@ -78,4 +78,47 @@ ci_fail_on: "sometimes"
     const manifestPath = path.join(dir, 'agents', 'broken.yaml');
     expect(() => loadAgentManifest(manifestPath)).toThrow(RunnerError);
   });
+
+  it('AC-01: loads a manifest in the exact format the server serializer writes (version and slug kept)', () => {
+    // Fixture produced by `yaml.stringify` over the serializer's fixed key order (unquoted scalars, block system_prompt).
+    const serialized = [
+      'name: Security Reviewer',
+      'slug: security-reviewer',
+      'version: 7',
+      'provider: openrouter',
+      'model: deepseek/deepseek-v4-flash',
+      'system_prompt: Review this PR for security issues.',
+      'skills:',
+      '  - auth-basics',
+      '  - auth-basics-2',
+      'strategy: single-pass',
+      'ci_fail_on: warning',
+      '',
+    ].join('\n');
+    writeFileSync(path.join(dir, 'agents', 'security-reviewer.yaml'), serialized);
+
+    const manifest = loadManifest(dir);
+
+    // Expected: snapshot fields survive the read-back unchanged.
+    expect(manifest.version).toBe(7);
+    expect(manifest.slug).toBe('security-reviewer');
+    expect(manifest.skills).toEqual(['auth-basics', 'auth-basics-2']);
+    expect(manifest.ci_fail_on).toBe('warning');
+  });
+
+  it('AC-01: a manifest without version or slug is refused', () => {
+    writeFileSync(
+      path.join(dir, 'agents', 'old.yaml'),
+      'name: Old\nmodel: m\nsystem_prompt: p\n',
+    );
+    expect(() => loadManifest(dir)).toThrow(/version/);
+    expect(() => loadManifest(dir)).toThrow(/slug/);
+  });
+
+  it('AC-34: zero manifests fail naming the count, several fail naming the count', () => {
+    expect(() => findManifestPath(dir)).toThrow(/No agent manifest/);
+    writeFileSync(path.join(dir, 'agents', 'a.yaml'), VALID_MANIFEST_YAML);
+    writeFileSync(path.join(dir, 'agents', 'b.yaml'), VALID_MANIFEST_YAML);
+    expect(() => findManifestPath(dir)).toThrow(/found 2/);
+  });
 });
