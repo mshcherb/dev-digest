@@ -112,6 +112,28 @@ describe('workflow rules: one failing case per rule', () => {
     expect(ids(mutate(`if: ${FORK_GATE_CONDITION}`, 'if: true'))).toContain('fork_guard');
   });
 
+  it('AC-17: a bypassable fork condition gives fork_guard', () => {
+    // each of these keeps the text of the guard but lets a fork PR through
+    const bypasses = [
+      `${FORK_GATE_CONDITION} || true`,
+      `(${FORK_GATE_CONDITION}) || true`,
+      `!(${FORK_GATE_CONDITION})`,
+      `!${FORK_GATE_CONDITION}`,
+      `${FORK_GATE_CONDITION} == false || true`,
+      `true || ${FORK_GATE_CONDITION}`,
+      `${FORK_GATE_CONDITION}x`,
+    ];
+    for (const condition of bypasses) {
+      expect(ids(mutate(`if: ${FORK_GATE_CONDITION}`, `if: ${condition}`)), condition).toContain('fork_guard');
+    }
+  });
+
+  it('AC-08: the fork condition combined only by && still passes', () => {
+    // an extra top-level conjunct narrows the job, it cannot widen it
+    const text = mutate(`if: ${FORK_GATE_CONDITION}`, `if: github.actor != 'bot' && ${FORK_GATE_CONDITION}`);
+    expect(ids(text)).not.toContain('fork_guard');
+  });
+
   it('AC-09: a tag pin gives pinned_actions', () => {
     // actions/checkout@v4 is a movable tag
     expect(ids(mutate(/actions\/checkout@[0-9a-f]{40}/.exec(GOOD)![0], 'actions/checkout@v4'))).toContain(
@@ -229,6 +251,26 @@ describe('workflow rules: one failing case per rule', () => {
     expect(ids(mutate('set -euo pipefail', 'echo ${{ github.head_ref }}'))).toContain('run_expressions');
     // so is a dispatch input
     expect(ids(mutate('set -euo pipefail', 'echo ${{ inputs.name }}'))).toContain('run_expressions');
+  });
+
+  it('AC-83: dumping or indexing the github context inside run: gives run_expressions', () => {
+    // whole-context dumps carry the PR title, body and branch names
+    const dumps = [
+      'echo ${{ toJSON(github) }}',
+      'echo ${{ toJSON(github.event) }}',
+      "echo ${{ github['event'] }}",
+      "echo ${{ format('{0}', github.event.pull_request.body) }}",
+      "echo ${{ format('{0}', github) }}",
+      'echo ${{ GITHUB.EVENT.pull_request.title }}',
+    ];
+    for (const dump of dumps) {
+      expect(ids(mutate('set -euo pipefail', dump)), dump).toContain('run_expressions');
+    }
+  });
+
+  it('AC-83: a fixed github field such as github.sha inside run: is not flagged', () => {
+    // sha is not author controlled
+    expect(ids(mutate('set -euo pipefail', 'echo ${{ github.sha }}'))).not.toContain('run_expressions');
   });
 
   it('AC-83: the same expression under env is fine', () => {

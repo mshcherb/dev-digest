@@ -14,7 +14,7 @@ function mapError(err: unknown): never {
   if (status === 403 || status === 404 || status === 422) {
     throw new AppError('github_permission_missing', GITHUB_PERMISSION_MESSAGE);
   }
-  // A missing token (`github_unavailable`), a network error or any other failure keeps its own code.
+  // A missing token (`config_error`, 500, thrown by `container.github()`), a network error or any other failure keeps its own code.
   throw err;
 }
 
