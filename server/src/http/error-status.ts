@@ -45,6 +45,11 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   eval_diff_too_large: 422,
   eval_too_many_cases: 422,
   agent_version_conflict: 409,
+  ci_runner_bundle_missing: 409,
+  ci_provider_unsupported: 400,
+  ci_workflow_invalid: 422,
+  ci_target_unsupported: 400,
+  github_permission_missing: 400,
 };
 
 /** Status for an `AppError` code; an unmapped code falls back to 400. */

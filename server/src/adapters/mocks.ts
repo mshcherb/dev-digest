@@ -159,6 +159,34 @@ export interface MockGitHubOptions {
   zips?: Record<number, Uint8Array>;
   /** PR state keyed `owner/name#N`; a missing key is open, unmerged, `mergedAt` null. */
   prStates?: Record<string, PullRequestState>;
+  /**
+   * Failure injection per method: the function gets `owner/name` and returns an error to throw
+   * (or undefined to let the call succeed). Only the CI export and ingest calls honour it.
+   */
+  failures?: Partial<Record<MockGitHubFailureMethod, (repo: string) => Error | undefined>>;
+  /** Pre-existing open PRs keyed by head branch, answered by findOpenPr. */
+  openPrs?: Record<string, { url: string; number: number }>;
+  /** getRepository answers keyed `owner/name`; an unknown repo falls back to `repository`. */
+  repositories?: Record<string, RepoInfo>;
+  /** Completed runs per `owner/name`, then per workflow file; an unknown repo falls back to `workflowRuns`. */
+  workflowRunsByRepo?: Record<string, Record<string, WorkflowRun[]>>;
+}
+
+/** Methods of the CI export and ingest path that accept an injected failure. */
+export type MockGitHubFailureMethod =
+  | 'getRepository'
+  | 'commitFiles'
+  | 'openPullRequest'
+  | 'findOpenPr'
+  | 'listCompletedWorkflowRuns'
+  | 'listRunArtifacts'
+  | 'downloadArtifactZip'
+  | 'getPullRequestState';
+
+/** One recorded write call. */
+export interface MockGitHubWrite {
+  method: 'commitFiles' | 'openPullRequest' | 'postReview' | 'createReviewComment';
+  repo: string;
 }
 
 /** One recorded read of linked content. */
@@ -180,8 +208,15 @@ export class MockGitHubClient implements GitHubClient {
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
   public reads: MockGitHubRead[] = [];
+  /** Every write method call, in order (also the ones that were made to fail). */
+  public writes: MockGitHubWrite[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
+
+  private failIf(method: MockGitHubFailureMethod, repo: RepoRef): void {
+    const err = this.opts.failures?.[method]?.(`${repo.owner}/${repo.name}`);
+    if (err) throw err;
+  }
 
   async listPullRequests(_repo: RepoRef): Promise<PrMeta[]> {
     return (
@@ -233,7 +268,8 @@ export class MockGitHubClient implements GitHubClient {
     return { ...base, ...this.opts.detail };
   }
 
-  async postReview(_repo: RepoRef, n: number, review: GitHubReviewPayload): Promise<{ id: string }> {
+  async postReview(repo: RepoRef, n: number, review: GitHubReviewPayload): Promise<{ id: string }> {
+    this.writes.push({ method: 'postReview', repo: `${repo.owner}/${repo.name}` });
     this.posted.push({ n, review });
     return { id: `mock-review-${n}` };
   }
@@ -243,10 +279,11 @@ export class MockGitHubClient implements GitHubClient {
   }
 
   async createReviewComment(
-    _repo: RepoRef,
+    repo: RepoRef,
     _n: number,
     input: CreateReviewCommentInput,
   ): Promise<PrReviewComment> {
+    this.writes.push({ method: 'createReviewComment', repo: `${repo.owner}/${repo.name}` });
     this.createdComments.push(input);
     return {
       id: this.createdComments.length,
@@ -264,20 +301,27 @@ export class MockGitHubClient implements GitHubClient {
   }
 
   async openPullRequest(
-    _repo: RepoRef,
+    repo: RepoRef,
     payload: OpenPrPayload,
   ): Promise<{ url: string; number: number }> {
+    this.writes.push({ method: 'openPullRequest', repo: `${repo.owner}/${repo.name}` });
+    this.failIf('openPullRequest', repo);
     this.openedPrs.push(payload);
     return { url: 'https://github.com/mock/mock/pull/1', number: 1 };
   }
 
-  async commitFiles(_repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+  async commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+    this.writes.push({ method: 'commitFiles', repo: `${repo.owner}/${repo.name}` });
+    this.failIf('commitFiles', repo);
     assertResetBranchAllowed(payload);
     this.committed.push(payload);
     return { branch: payload.branch };
   }
 
-  async findOpenPr(_repo: RepoRef, branch: string): Promise<{ url: string; number: number } | null> {
+  async findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string; number: number } | null> {
+    this.failIf('findOpenPr', repo);
+    const preset = this.opts.openPrs?.[branch];
+    if (preset) return preset;
     const pr = this.openedPrs.find((p) => p.head === branch);
     return pr ? { url: 'https://github.com/mock/mock/pull/1', number: 1 } : null;
   }
@@ -338,8 +382,10 @@ export class MockGitHubClient implements GitHubClient {
   }
 
   async getRepository(repo: RepoRef): Promise<RepoInfo> {
-    this.reads.push({ method: 'getRepository', repo: `${repo.owner}/${repo.name}` });
-    return this.opts.repository ?? { githubId: 1, defaultBranch: 'main' };
+    const name = `${repo.owner}/${repo.name}`;
+    this.reads.push({ method: 'getRepository', repo: name });
+    this.failIf('getRepository', repo);
+    return this.opts.repositories?.[name] ?? this.opts.repository ?? { githubId: 1, defaultBranch: 'main' };
   }
 
   async listCompletedWorkflowRuns(
@@ -353,12 +399,15 @@ export class MockGitHubClient implements GitHubClient {
       workflowFile,
       perPage: opts.perPage,
     });
-    const runs = this.opts.workflowRuns?.[workflowFile];
+    this.failIf('listCompletedWorkflowRuns', repo);
+    const perRepo = this.opts.workflowRunsByRepo?.[`${repo.owner}/${repo.name}`];
+    const runs = (perRepo ?? this.opts.workflowRuns)?.[workflowFile];
     return runs ? { found: true, runs } : { found: false };
   }
 
   async listRunArtifacts(repo: RepoRef, runId: number): Promise<WorkflowArtifact[]> {
     this.reads.push({ method: 'listRunArtifacts', repo: `${repo.owner}/${repo.name}`, runId });
+    this.failIf('listRunArtifacts', repo);
     return this.opts.artifacts?.[runId] ?? [];
   }
 
@@ -373,6 +422,7 @@ export class MockGitHubClient implements GitHubClient {
       artifactId,
       maxBytes: opts.maxBytes,
     });
+    this.failIf('downloadArtifactZip', repo);
     const zip = this.opts.zips?.[artifactId];
     if (!zip) throw new GitHubArtifactError('not_found');
     if (zip.byteLength > opts.maxBytes) throw new GitHubArtifactError('too_large');
@@ -382,6 +432,7 @@ export class MockGitHubClient implements GitHubClient {
   async getPullRequestState(repo: RepoRef, n: number): Promise<PullRequestState> {
     const name = `${repo.owner}/${repo.name}`;
     this.reads.push({ method: 'getPullRequestState', repo: name, number: n });
+    this.failIf('getPullRequestState', repo);
     return this.opts.prStates?.[`${name}#${n}`] ?? { state: 'open', merged: false, mergedAt: null };
   }
 

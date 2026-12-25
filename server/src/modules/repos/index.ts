@@ -14,6 +14,8 @@ export interface ReposFacade {
   exists(workspaceId: string, repoId: string): Promise<boolean>;
   /** Where the repo is checked out; null when it is not in this workspace. */
   getCheckout(workspaceId: string, repoId: string): Promise<RepoCheckout | null>;
+  /** Read-only lookup by `owner/name` inside the workspace; null when absent. */
+  findByFullName(workspaceId: string, fullName: string): Promise<(RepoCheckout & { id: string }) | null>;
 }
 
 export interface RepoCheckout {
@@ -42,6 +44,12 @@ export function createReposModule(deps: { container: Container }): ReposModule {
         if (!row) return null;
         const { owner, name, fullName, clonePath } = row;
         return { owner, name, fullName, clonePath };
+      },
+      findByFullName: async (workspaceId, fullName) => {
+        const row = await repo.findByFullName(workspaceId, fullName);
+        if (!row) return null;
+        const { id, owner, name, clonePath } = row;
+        return { id, owner, name, fullName: row.fullName, clonePath };
       },
     },
     registerJobs: () => service.registerCloneJobHandler(),
