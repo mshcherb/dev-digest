@@ -5,9 +5,8 @@ GitHub Actions review, how the studio pulls the results back, which rules decide
 budgets, the error codes, and the manual checklist for stage G (the demo on `mshcherb/dev-digest`). Spec:
 `specs/2026-12-23-export-to-ci/spec.md`; plan: `specs/2026-12-23-export-to-ci/plan.md`.
 
-State of the code: the export, the pull ingest and the read routes are in this branch. The read side (`GET /ci/runs`,
-`GET /ci/runs/:id`, derived status, cursor) is still uncommitted in the working tree at the time of writing. This file
-describes that tree. Nothing here says the branch is merged or released.
+State of the code: the export, the pull ingest and the read routes (`GET /ci/runs`, `GET /ci/runs/:id`, derived status,
+cursor) are all in the branch `feat/export-to-ci`. Nothing here says the branch is merged or released.
 
 The module has the onion rings `domain/`, `application/`, `infrastructure/`, `http/`. Its factory is
 `server/src/modules/ci/index.ts:54` (`createCiModule`); `server/src/composition.ts:143` fills it with the agents and
@@ -113,7 +112,24 @@ Errors up to and including the commit store nothing (`export-ci.ts:83`).
 The validator that checks an edited workflow has one rule per item above (ids `permissions`, `concurrency`,
 `base_config_restore`, `pinned_actions`, `upload_always`, `run_expressions`, `fork_guard`, `timeout`,
 `self_hosted`, `secrets`, `forbidden_trigger`, `yaml_parse`); a violation is `ci_workflow_invalid` with the list in
-`details.rules` (`domain/workflow-rules.ts`, `infrastructure/workflow-yaml.ts:30`).
+`details.rules` (`domain/workflow-rules.ts`, `infrastructure/workflow-yaml.ts:30`). Every broken rule is reported,
+none stops the others (`workflow-rules.ts:253-268`). The rules are deny by default:
+
+- **Fork guard.** Every job needs an `if` that is a string equal to `github.event.pull_request.head.repo.fork == false`
+  after whitespace is collapsed, optionally inside one `${{ }}` wrapper that spans the whole string. Anything else
+  fails, including `GATE && other` and a missing `if` (`workflow-rules.ts:186-191`, `220-222`).
+- **No expressions where a shell reads them (`run_expressions`).** No `${{` in a step `run:`, in a step `shell:`,
+  nor in `defaults.run.shell` or `defaults.run.working-directory` at workflow or job level; values go through `env`
+  (`workflow-rules.ts:158-168`, `197-208`, `211-213`).
+- **No reusable workflows.** A job with `uses` is refused under the rule id `pinned_actions` (`workflow-rules.ts:214-219`).
+  A step `uses` must be `owner/repo@<40 hex>`, and a step that uses `actions/upload-artifact@` needs `if: always()`
+  (`workflow-rules.ts:38`, `144-156`).
+- **Permissions.** A top-level block is required; only `contents: read`, `pull-requests: read|write` and
+  `actions: read` are allowed, and a string such as `write-all` is refused (`workflow-rules.ts:31-35`, `83-108`).
+  This is wider than what the generator writes (above).
+- **Other.** `timeout-minutes` at most 10, no `self-hosted` in `runs-on`, only `secrets.OPENROUTER_API_KEY` and no
+  `secrets: inherit`, concurrency grouped by `pull_request.number` with `cancel-in-progress: true`, and the events in
+  `FORBIDDEN_TRIGGER_EVENTS` refused (`workflow-rules.ts:223-247`, `110-125`, `258-262`; `constants.ts:45`, `91`).
 
 ### What the runner does in CI
 
@@ -122,8 +138,9 @@ The validator that checks an edited workflow has one rule per item above (ids `p
   `maxTokens` 16 000 and at most 2 re-asks (`agent-runner/src/llm-guard.ts:5-36`).
 - It never posts `APPROVE`: an approve event becomes `COMMENT` (`run.ts:161-166`).
 - The artifact is written before posting; a failed post keeps `status: succeeded` and records `post_error`
-  (`run.ts:188-203`). The exit code is 1 only when the deterministic gate triggered (`run.ts:205-208`), which makes
-  the check red.
+  (`run.ts:188-203`). The exit code is 1 when the deterministic gate triggered (`run.ts:205-208`) and also after any
+  hard failure (manifest, missing key or token, diff fetch, model error), where a `failed` artifact is written
+  first (`run.ts:214-227`); both make the check red.
 - Artifact limits: at most 100 findings, most severe first, titles 300 and long texts 4 000 characters, error text
   500 (`agent-runner/src/artifact.ts:7-14`, `65-81`). Counts (`critical`, `warning`, `suggestion`,
   `findings_count`) cover all findings, not only the kept ones (`artifact.ts:107-136`).

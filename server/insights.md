@@ -61,6 +61,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the override does reach the model as the system message (the run snapshot holds it), but the long reviewer prompt and the task line outweigh a short block at the end. It is model behaviour, not a product bug.
 **Do instead:** for a deliberately bad prompt, replace the whole system prompt (a 4-line "never report anything" prompt gave recall 0 and precision n/a on the first try), and write the prediction before the run. Also on this model: a hono diff of about 6 kB hit the 16 000-token answer limit at 180 s (`timeout`) in 2 of 4 runs, so build datasets with spare cases.
 
+### 2026-12-25 — heuristic checks of an exported Actions workflow were bypassed three rounds in a row
+**Where:** `server/src/modules/ci/domain/workflow-rules.ts:186` (`isForkGateOnly`), `server/src/modules/ci/domain/workflow-rules.ts:159` (`run_expressions`), `server/src/modules/ci/domain/workflow-rules.ts:214` (job-level `uses`)
+**Symptom:** security review found bypasses of AC-17/AC-83 after each fix: `includes(gate)` passed `gate || true`; an `&&` split passed `(true && gate && true) == false`; a `github.*` field allowlist in `run:` passed `env: T: ${{ github.event...title }}` + `run: echo ${{ env.T }}`; job-level `uses:` and `${{` in `shell`/`defaults.run` were never looked at.
+**Cause:** parsing GitHub expression grammar with string tricks, and denylisting contexts, always leaves a route around.
+**Do instead:** deny by default: job `if` must equal `FORK_GATE_CONDITION` exactly (one optional `${{ }}` wrapper), any `${{` in `run:`, `shell` or `defaults.run` fails, any job-level `uses` fails. Keep the generated workflow (`domain/workflow.ts`) inside those rules.
+
 ## Codebase Patterns
 <!-- Conventions and architecture decisions that are not obvious from the code. -->
 
@@ -274,6 +280,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** a test that stores `pr_files` patches gets `diff_source: clone` and a diff of `src/config.ts`.
 **Cause:** without the `diff` option the mock returns a fake non-empty diff, so the fallback to stored patches never runs.
 **Do instead:** pass `new MockGitClient({ diff: '' })` when the test needs the stored patches.
+
+### 2026-12-25 — a keyset cursor over `timestamptz` must carry the database text, not a JS `Date`
+**Where:** `server/src/modules/ci/infrastructure/drizzle-ci-runs.read-model.ts:15` (`RAN_AT_KEY`), `server/src/modules/ci/domain/ci-run-cursor.ts:11` (`encodeCiRunCursor`)
+**Symptom:** rows whose `ran_at` differ only in microseconds can be skipped or repeated at a page edge.
+**Cause:** Postgres keeps microseconds; a JS `Date` truncates to milliseconds, so the cursor no longer equals the stored key.
+**Do instead:** select the key as `to_char(col at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, put that text in the cursor and compare against it in SQL.
 
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->

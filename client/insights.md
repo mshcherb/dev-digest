@@ -209,6 +209,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** a **value** import from `@devdigest/shared` (here `Severity.options` in `FindingsPanel/helpers.ts`) bundles the vendored barrel, whose `./contracts/*.js` specifiers Next's webpack cannot map to `.ts`. Vitest and tsc resolve them, so only the browser breaks.
 **Do instead:** import `@devdigest/shared` with `import type` only; keep runtime lists as literals (`as const satisfies readonly Severity[]` + a type-level exhaustiveness check). Guarded by `src/lib/shared-imports.test.ts`.
 
+### 2026-12-25 — a message key used both as a label and as a section swallows the label
+**Where:** `client/messages/en/ci.json:161` (`exportWizard.install`, `exportWizard.installStep`)
+**Symptom:** the Install button rendered the path `ci.exportWizard.install` and a test could not find the "Install" button.
+**Cause:** JSON cannot hold the same key twice: `"install": "Install"` and `"install": { … }` at one level collapse silently, and next-intl then finds an object where it wants a string.
+**Do instead:** keep section names distinct from leaf labels (`installStep` for the section).
+
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->
 

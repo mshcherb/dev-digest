@@ -7,7 +7,7 @@ Adapters (LLM, GitHub, git, ast-grep, …) sit behind a DI container so they can
 swapped for mocks in tests.
 
 > This is the **starter** module set. Later milestones add their own modules
-> (brief/context/onboarding, ci/hooks,
+> (brief/context/onboarding, hooks,
 > memory, plugins, …) — each is a self-contained `modules/<name>/` plugin plus,
 > usually, a slot it starts feeding the reviewer prompt. The DB schema already
 > contains **every** table; the unused ones simply sit empty until a milestone fills
@@ -84,6 +84,7 @@ flowchart TB
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
     skills["skills<br/>/skills · /skills/:id (versions · stats)<br/>/skills/import · /skills/count-tokens"]
     projectContext["project-context<br/>GET /repos/:id/context · /repos/:id/context/file · POST /repos/:id/context/reindex<br/>GET · PUT /agents/:id/context · /skills/:id/context"]
+    ci["ci<br/>POST /agents/:id/(ci-files|export-ci) · GET /agents/:id/ci-installations<br/>GET /ci/installations · POST /ci/refresh · GET /ci/runs · /ci/runs/:id"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -139,6 +140,21 @@ flowchart TB
   `server/src/modules/project-context/http/routes.ts:35` (`projectContextRoutes`); wired at
   `server/src/composition.ts:84`. Rules, budget and log lines:
   [`docs/review-execution.md`](docs/review-execution.md#project-context).
+
+- **`ci`** (`modules/ci/`, onion rings, no facade): Export to CI. `POST /agents/:id/ci-files` builds the files
+  for the preview and writes nothing; `POST /agents/:id/export-ci` either commits them to the branch
+  `devdigest/ci` and opens a PR (`action: 'open_pr'`) or returns a zip (`action: 'zip'`, nothing stored);
+  `GET /agents/:id/ci-installations` and `GET /ci/installations?repo=owner/name` list the installations of an
+  agent or a repository. `POST /ci/refresh` (no body) asks GitHub for new `devdigest-result.json` artifacts of
+  the installed repositories and stores them; `GET /ci/runs` (keyset cursor, filters `since`, `agent`, `repo`,
+  `status`, `cursor`) and `GET /ci/runs/:id` read the stored runs. Every query is scoped by workspace. Only the
+  agent provider `openrouter` can be exported (`ci_provider_unsupported`) and only the target `gha`
+  (`ci_target_unsupported`). The workflow runs the bundled `agent-runner/` package, which must be built
+  (`pnpm build` in `agent-runner`) or export answers 409 `ci_runner_bundle_missing`. Routes:
+  `server/src/modules/ci/http/routes.ts:32` (`ciRoutes`); factory `server/src/modules/ci/index.ts:54`
+  (`createCiModule`); wired at `server/src/composition.ts:143`, route plugin registered last at
+  `server/src/composition.ts:177`. Flow, workflow guarantees, validator rules, ingest rejection rules, budgets and
+  error codes: [`docs/ci-export.md`](docs/ci-export.md).
 
 ## Environment
 
