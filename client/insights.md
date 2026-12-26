@@ -161,6 +161,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the HW7 foundations PR copied `adapters.ts`, `agent-evals.ts`, `eval-ci.ts`, `observability.ts`, `platform.ts`, `review-api.ts` and `trace.ts` from the server copy and listed them in `COPIES`. Since that change, editing only one copy of these files fails the server unit run. `knowledge.ts` and `productionize.ts` still differ.
 **Do instead:** change a contract in the server copy, `cp` it to the client copy, and add any newly synced file to `COPIES`. Before relying on `knowledge.ts` or `productionize.ts`, sync them in their own change.
 
+### 2026-12-26 — nested dialogs: `useDialogFocus` registers child first, and a passthrough `AppShell` mock proves nothing
+**Where:** `client/src/vendor/ui/kit/useDialogFocus.ts:40` (`openDialogs`), `client/src/app/multi-agent-review/app-shell.test.tsx:12` (`vi.mock("@/components/app-shell")`)
+**Symptom:** a Modal rendered inside a Drawer that mounted with it left the Drawer on top, so Escape closed the Drawer first. Separately, pages without `AppShell` passed every page test.
+**Cause:** React runs effects child first, so a plain `openDialogs.push` registered the inner Modal before its Drawer. Page tests replace `AppShell` with a passthrough `({ children }) => children`, which renders the same thing whether the page wraps itself in the shell or not.
+**Do instead:** keep the DOM-containment insert in `useDialogFocus` (a dialog goes below any open dialog it contains). To prove a page sits in the shell, mock `AppShell` as a marker (`<div role="region" aria-label="App shell">`) and assert the page content is inside it, as `app-shell.test.tsx` does.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
