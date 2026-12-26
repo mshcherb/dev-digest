@@ -146,7 +146,7 @@ describe('ExportCi open_pr', () => {
   });
 
   it('AC-97: when the PR call fails after the commit, a failed installation is stored and the error is rethrown', async () => {
-    const boom = new AppError('github_permission_missing', 'refused ghp_abcdefghijklmnopqrstuvwxyz0123456789');
+    const boom = new AppError('github_permission_missing', 'refused ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789');
     const { useCase, store, github } = setup(new FakeGitHubExport({ fail: { openPr: boom } }));
     // the original error reaches the caller
     await expect(useCase.execute(WS, AGENT_ID, input())).rejects.toBe(boom);

@@ -440,7 +440,7 @@ describe('RefreshCiRuns', () => {
 
   it('NFR-07: a repository error line has no token even when GitHub put one into the message', async () => {
     await install();
-    hub.failListing['acme/api'] = new Error('bad credentials ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+    hub.failListing['acme/api'] = new Error('bad credentials ghp_' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
     const res = await refresh.execute(WS);
     // masked in the answer and in the log
     expect(res.errors[0]!.message).not.toContain('ghp_ABCDEFGHIJ');
