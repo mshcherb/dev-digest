@@ -15,6 +15,8 @@ erDiagram
   pull_requests ||--o| pr_intent : "pr_id PK (cascade)"
   pull_requests ||--o{ agent_runs : "pr_id (set null)"
   agents ||--o{ agent_runs : "agent_id (set null)"
+  multi_agent_runs ||--o{ agent_runs : "multi_run_id (set null)"
+  pull_requests ||--o{ multi_agent_runs : "pr_id (cascade)"
   agent_runs ||--o| run_traces : "run_id PK (cascade)"
   pull_requests ||--o{ reviews : "pr_id (cascade)"
   agent_runs ||..o{ reviews : "reviews.run_id (no FK)"
@@ -31,7 +33,8 @@ Solid lines are real foreign keys; dotted lines are plain uuid columns without a
 | `pr_files` / `pr_commits` | replaced wholesale on each PR detail refresh; `patch` is the review's fallback diff | `server/src/db/schema/pulls.ts:36` (`prFiles`) |
 | `pr_intent` | cache of the derived intent, one row per PR, owned by `modules/intent` (see below) | `server/src/db/schema/reviews.ts:57` (`prIntent`) |
 | `agents` | `provider` enum, `strategy` default `single-pass`, `ci_fail_on`, `repo_intel` toggle | `server/src/db/schema/agents.ts:8` (`agents`) |
-| `agent_runs` | one row per agent per review request; `status` is `running`/`done`/`failed`/`cancelled` (free text, not an enum) | `server/src/db/schema/runs.ts:9` (`agentRuns`) |
+| `agent_runs` | one row per agent per review request; `status` is `running`/`done`/`failed`/`cancelled` (free text, not an enum; a waiting multi-agent run is stored `running`, `queued` is derived); `multi_run_id`, `agent_name`, `agent_version` per [multi-agent-review.md](multi-agent-review.md) | `server/src/db/schema/runs.ts:10` (`agentRuns`) |
+| `multi_agent_runs` | parent of the runs of one `agentIds` request: `pr_id` (cascade), `ran_at`, nullable `finished_at` (see [run-events-and-trace.md](run-events-and-trace.md#multi-agent-runs-queued-finished_at-and-the-2-s-re-read)) | `server/src/db/schema/runs.ts:97` (`multiAgentRuns`) |
 | `agent_run_skills` | snapshot of the skills in a run's prompt | `server/src/db/schema/runs.ts:43` (`agentRunSkills`) |
 | `run_traces` | one jsonb `RunTrace` per run | `server/src/db/schema/runs.ts:62` (`runTraces`) |
 | `reviews` | `kind` `review`/`summary`; `run_id` links back to the run | `server/src/db/schema/reviews.ts:9` (`reviews`) |
@@ -196,7 +199,6 @@ belong in `specs/`, not here.
 |---|---|---|
 | `onboarding` | M5 Onboarding generator | `server/src/db/schema/context.ts:120` (`onboarding`) |
 | `ci_installations`, `ci_runs` | M6 Export to CI | `server/src/db/schema/ci.ts:14` (`ciRuns`) |
-| `multi_agent_runs` | M7 Multi-agent review | `server/src/db/schema/runs.ts:69` (`multiAgentRuns`) |
 | `memory` | M7 Persistent memory | `server/src/db/schema/knowledge.ts:8` (`memory`) |
 | `installed_plugins` | M8 Plugin export/import | `server/src/db/schema/ops.ts:29` (`installedPlugins`) |
 | `digests` | M8 weekly digest | `server/src/db/schema/ops.ts:41` (`digests`) |

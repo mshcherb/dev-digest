@@ -14,7 +14,7 @@
 | `/eval/:agentId` | one agent: metric tiles with change since the previous run, drop banner, trend chart, run history with Compare, "Run eval" | `client/src/app/eval/[agentId]/_components/AgentEvals/AgentEvals.tsx:29` (`AgentEvals`) |
 | `/eval/runs/:runId` | one run: progress while running, then metrics, coverage, configuration, every case | `client/src/app/eval/runs/[runId]/_components/RunDetail/RunDetail.tsx:27` (`RunDetail`) |
 | `/agents/:id?tab=evals` (`&case=<id>` opens a case) | the agent's cases (run, edit, delete per row), "New case" (`tab.newCase`), "Run all evals", tiles, history | `client/src/app/agents/_components/AgentEditor/_components/EvalsTab/EvalsTab.tsx:24` (`EvalsTab`) |
-| PR page, finding card | "Turn into eval case" / "View eval case" in the action row | `client/src/app/repos/[repoId]/pulls/[number]/_components/EvalCaseAction/EvalCaseAction.tsx:15` (`EvalCaseAction`), used in `FindingsPanel.tsx:101` and `DiffTab.tsx:103` |
+| PR page, finding card | "Turn into eval case" / "View eval case" in the action row | `client/src/components/eval-case-action/EvalCaseAction.tsx:15` (`EvalCaseAction`), used in the PR page's `FindingsPanel.tsx:101` and `DiffTab.tsx:103` and in the multi-agent results page's `TabsView.tsx:90` |
 
 Pages are thin; the shared UI of two or more routes lives in `client/src/components/`:
 

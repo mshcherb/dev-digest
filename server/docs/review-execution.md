@@ -16,15 +16,15 @@ sequenceDiagram
   participant I as intent facade
   participant E as reviewer-core reviewPullRequest
   participant DB as Postgres
-  UI->>R: { agentId } or { all: true }
+  UI->>R: { agentId } or { all: true } or { agentIds }
   R->>S: resolveTargets → runReview
   S->>DB: insert agent_runs (status 'running') per agent
-  S-->>UI: { runs: [{run_id, agent_id, agent_name}], reviews: [] }
+  S-->>UI: { runs: [{run_id, agent_id, agent_name}], reviews: [], multi_run_id }
   S-)X: executeRuns (not awaited)
   X->>X: loadDiff once (git diff → pr_files fallback)
   X->>I: forReview once, 45 s deadline
   I-->>X: intent slot, or null (run goes on without it)
-  loop each agent, one after another
+  loop each agent (at most 4 at once, see multi-agent-review.md)
     X->>X: resolve provider, build callers / repo map / rank note / skills
     X->>E: reviewPullRequest(...)
     E-->>X: grounded review + tokens + cost
@@ -39,15 +39,20 @@ sequenceDiagram
   calls. The body is parsed by hand with `RunRequest.parse(req.body ?? {})`, so an empty body is
   allowed: `server/src/modules/reviews/routes.ts:27` (`/pulls/:id/review`).
 - `resolveTargets`: `all: true` → every **enabled** agent; `agentId` → that agent (404 if
-  missing); neither → `invalid_run_request` 400:
-  `server/src/modules/reviews/service.ts:64` (`ReviewService.resolveTargets`).
+  missing); `agentIds` → each of 1–8 distinct ids (404 if one is not an agent of the workspace; this
+  starts a multi-agent run, see [multi-agent-review.md](multi-agent-review.md)); none of the three, or
+  `agentIds` combined with another field → `invalid_run_request` 400:
+  `server/src/modules/reviews/service.ts:84` (`ReviewService.resolveTargets`),
+  `server/src/modules/reviews/domain/run-request.ts:29` (`parseRunMode`).
 
 ## 2. Runs are created first, executed later
 
 `runReview` creates one `agent_runs` row per agent **before** any work, so the client gets
 `run_id`s at once and can subscribe to events. It then fires `executeRuns` with `void … .catch()`
-and returns: `server/src/modules/reviews/service.ts:121` (`ReviewService.runReview`). The row
-starts as `status: 'running'`: `server/src/modules/reviews/repository/run.repo.ts:117` (`createAgentRun`).
+and returns: `server/src/modules/reviews/service.ts:143` (`ReviewService.runReview`). The row
+starts as `status: 'running'`: `server/src/modules/reviews/repository/run.repo.ts:120` (`createAgentRun`).
+With `agentIds` the rows are created by `createWithRuns` in one transaction instead, together with the
+parent `multi_agent_runs` row.
 
 This is fire-and-forget, not JobRunner. Nothing persists the queue: a restart loses in-flight
 runs, and the boot reaper marks them failed (see [run-events-and-trace.md](run-events-and-trace.md)).
@@ -55,14 +60,14 @@ runs, and the boot reaper marks them failed (see [run-events-and-trace.md](run-e
 ## 3. Shared pre-work: the diff, then the intent
 
 `executeRuns` loads the diff **once** for all agents:
-`server/src/modules/reviews/run-executor.ts:65` (`ReviewRunExecutor.executeRuns`).
+`server/src/modules/reviews/run-executor.ts:95` (`ReviewRunExecutor.executeRuns`).
 
 - `loadDiff` tries `git diff base...head` on the clone. An error or an empty diff falls through to
   `diffFromPrFiles`, which glues the stored `pr_files.patch` rows into a synthetic unified diff:
   `server/src/modules/reviews/diff-loader.ts:12` (`loadDiff`),
   `server/src/modules/reviews/diff-loader.ts:33` (`diffFromPrFiles`).
 - If the diff cannot load at all, `failAll` marks **every** queued run `failed` with the error
-  text and saves a trace from the buffered log: `server/src/modules/reviews/run-executor.ts:85` (`failAll`).
+  text and saves a trace from the buffered log: `server/src/modules/reviews/run-executor.ts:115` (`failAll`).
 
 ### The intent step
 
@@ -97,13 +102,15 @@ agent gets the same snapshot: `server/src/modules/reviews/run-executor.ts:119` (
 
 The log lines are listed in [run-events-and-trace.md](run-events-and-trace.md#intent-lines).
 
-## 4. Per agent, sequentially
+## 4. Per agent, in a pool of 4
 
-Agents run in a `for … await` loop, one after another, not in parallel. A failure in one
-agent is caught and logged; the next agent still runs:
-`server/src/modules/reviews/run-executor.ts:121` (`for (const { agent, runId } of jobs)`).
+Agents run through a bounded pool, at most 4 at once (`MAX_PARALLEL_AGENTS`); the next waiting agent starts
+when one ends. A failure in one agent is caught and logged; the others still run:
+`server/src/modules/reviews/run-executor.ts:154` (`runWithLimit`). A single-agent request is a pool of one;
+`{ all: true }` can run up to 4 enabled agents together. More in [multi-agent-review.md](multi-agent-review.md#executing).
 
-Inside `runOneAgent` (`server/src/modules/reviews/run-executor.ts:206`):
+Inside `runOneAgent` (`server/src/modules/reviews/run-executor.ts:256`; the per-step line numbers in the
+rest of this file were taken before multi-agent review and are unverified, search by symbol):
 
 1. **Provider.** `container.llm(agent.provider)` throws when the key is missing; that becomes a
    failed run: `server/src/modules/reviews/run-executor.ts:227` (`runLog.step`). How providers

@@ -20,8 +20,8 @@ import {
 } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
 import type { PrFile } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
-import { EvalCaseAction } from "../EvalCaseAction";
+import { FindingCard } from "@/components/finding-card";
+import { EvalCaseAction } from "@/components/eval-case-action";
 import { SmartGroup } from "./_components/SmartGroup";
 import { ROLE_META } from "./constants";
 import { countFilesWithFindings, groupFiles, latestFindings, latestReviews } from "./helpers";

@@ -134,6 +134,8 @@ export class ReviewRepository {
     prId: string;
     provider: string | null;
     model: string | null;
+    agentName?: string | null;
+    agentVersion?: number | null;
   }): Promise<string> {
     return runRepo.createAgentRun(this.db, values);
   }

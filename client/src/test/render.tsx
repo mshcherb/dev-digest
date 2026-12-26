@@ -18,13 +18,15 @@ import evalMessages from "../../messages/en/eval.json";
 import shell from "../../messages/en/shell.json";
 import prReview from "../../messages/en/prReview.json";
 import ci from "../../messages/en/ci.json";
+import runs from "../../messages/en/runs.json";
+import multiAgentReview from "../../messages/en/multiAgentReview.json";
 
 /** `options.client`: pass the app's own `createQueryClient()` to test its global error handling. */
 export function renderWithProviders(ui: React.ReactElement, options: { client?: QueryClient } = {}) {
   const client = options.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
-      <NextIntlClientProvider locale="en" messages={{ agents, skills, conventions, brief, blast, context, eval: evalMessages, shell, prReview, ci }}>
+      <NextIntlClientProvider locale="en" messages={{ agents, skills, conventions, brief, blast, context, eval: evalMessages, shell, prReview, runs, multiAgentReview, ci }}>
         <ToastProvider>{ui}</ToastProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,

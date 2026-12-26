@@ -36,6 +36,12 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    section: "GLOBAL",
+    items: [
+      { key: "multi-agent", label: "Multi-Agent Review", icon: "Layers", href: "/multi-agent-review" },
+    ],
+  },
+  {
     section: "AUTOMATION",
     items: [{ key: "ci-runs", label: "CI Runs", icon: "Workflow", href: "/ci-runs" }],
   },
