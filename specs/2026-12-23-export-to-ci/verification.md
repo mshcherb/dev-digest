@@ -1,6 +1,7 @@
 ## Plan Verification: Export to CI (SPEC-05, plan.md, HEAD 09da434)
 Status: gaps
 Items: 187; rows: 187
+Stage M update: AC-43, AC-61 and S-35 re-judged on HEAD c2d8fd8 (merge of feature A 3c394c3 + G8) with `evidence/M/exit-codes.txt`; all other rows are as judged on HEAD 09da434. Status stays `gaps` because S-32 is still Partial. S-35 became Implemented after the browser and git evidence arrived (`exit-codes.txt:27-48`).
 ### Matrix
 Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3/`, pack base cbcf46b, HEAD 09da434, `git status` clean):
 - UNIT = `server_unit.log`, exit 0, 95 files / 1586 tests passed (no `.it`). IT = `server_integration.log`, exit 0, 37 files / 406 tests (ci-export.it 21, ci-ingest.it 40, ci-ingest-store.it 12, ci-installations.it 13, ci-runs-read.it 12, ci-scope.it 5, ci-merged-at-migration.it 4).
@@ -70,7 +71,7 @@ Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3
 | AC-41 | review and findings for imported PRs | Implemented | s:ci-ingest-store.it.test.ts:160; s:ci-runs-read.it.test.ts:162 (attribution parse); IT |
 | AC-94 | non-imported PR → counts only | Implemented | s:ci-ingest-store.it.test.ts:173,185; s:ci-ingest.it.test.ts:396; c:CiRunDetails.test.tsx:76; IT, CLI |
 | AC-42 | NUL and lone surrogates dropped | Implemented | s:ci-ingest-rules.test.ts:252,257; s:ci-ingest-store.it.test.ts:198; s:ci-ingest.it.test.ts:424; IT |
-| AC-43 | CI trace document; shared drawer shows sections | Partial | Held: server trace stored and parsed by `RunTrace` (s:ci-ingest-store.it.test.ts:217; s:ci-ingest.it.test.ts:441; s:ci-runs-read.it.test.ts:208; IT). Absent: the shared trace drawer part. `client/src/components/run-trace-drawer/**` does not exist (Glob: none); step 35 not done |
+| AC-43 | CI trace document; shared drawer shows sections | Implemented | Server part (unchanged from the earlier pass): trace stored and parsed by `RunTrace` (s:ci-ingest-store.it.test.ts:217; s:ci-ingest.it.test.ts:441; s:ci-runs-read.it.test.ts:208; IT; on merged HEAD 3c394c3 integration exit 0, 41 files / 443 tests). Client part (stage M update): `CiRunsTable.tsx:11,131-136` renders A's `RunTraceDrawer`; c:CiRunsTable.test.tsx:183 ("AC-43: …configuration, stats and log filled and the prompt, tool calls and raw output empty": model, provider, cost, grounding, "Prompt not recorded for CI runs", "No tool calls recorded.", log line) and :203 (failing trace request → drawer open with empty state); `client vitest run src/app/ci-runs` exit 0 (4 files, 47 tests, `exit-codes.txt:23`). Browser (`exit-codes.txt:45-46`): shared drawer shows Configuration, Stats, "Prompt not recorded for CI runs", Tool calls 0 for a CI-shaped trace |
 | AC-44 | one row per (workspace, repo id, run id, attempt) | Implemented | s:ci-ingest-store.it.test.ts:244; s:ci-ingest.it.test.ts:458; s:ci-refresh.test.ts:386; s:ci-ingest-migration.it.test.ts:207,212; IT |
 | AC-45 | failure without artifact → failed row | Implemented | `ingest-rules.ts:237` "No result artifact (conclusion: …)"; s:ci-ingest-rules.test.ts:127,140; s:ci-ingest.it.test.ts:479; s:ci-refresh.test.ts:251; IT |
 | AC-86 | seen records | Implemented | s:ci-ingest-rules.test.ts:114,119,135; s:ci-ingest-store.it.test.ts:284; s:ci-ingest.it.test.ts:492; s:ci-refresh.test.ts:233; IT |
@@ -94,7 +95,7 @@ Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3
 | AC-99 | empty state | Implemented | c:CiRunsView.test.tsx:112; CLI |
 | AC-59 | run details | Implemented | c:CiRunDetails.test.tsx:48,62,71,92; s:ci-runs-read.it.test.ts:181; CLI, IT. Browser check not in pack |
 | AC-60 | Job link target and rel | Implemented | c:CiRunsTable.test.tsx:77; CLI |
-| AC-61 | Trace action: drawer after A, details before | Partial | Held: fallback opens details (c:CiRunsTable.test.tsx:93; CiRunsView.test.tsx:255; CLI). Absent: the drawer path; no `run-trace-drawer` file (Glob none) and no reference to it in `client/src/app/ci-runs` (Grep 0 matches). Step 35 deferred to stage M |
+| AC-61 | Trace action: drawer after A, details before | Implemented | Drawer present on the branch (Glob `client/src/components/run-trace-drawer/**`: 21 files, `RunTraceDrawer.tsx`, `index.ts`). `CiRunsTable.tsx:105-107` Trace button sets the run, `:130-137` renders `<RunTraceDrawer runId agentName prNumber onClose>` with no `running`/`onStop`. c:CiRunsTable.test.tsx:128 (Trace opens drawer with `GET /runs/r9/trace`, Close removes it), :148 (no Stop run, no `/events` request), :160 (no PR number), :171 (second row loads its own trace); `client vitest run src/app/ci-runs` exit 0 (47 tests), client typecheck exit 0, full client unit exit 0 (178 files / 1420 tests), architecture + shared-imports tests exit 0 (`exit-codes.txt:22-25`). AC-59 details stay reachable through the added Details button (`CiRunsTable.tsx:108-110`, c:CiRunsTable.test.tsx:96, CiRunsView.test.tsx:255). The old details-only Trace test is gone (Grep). Browser check after the rebase ("Verify: browser") now shown: `exit-codes.txt:45-47` (drawer "Agent run · General Reviewer", "PR #42 · completed", Configuration/Stats/empty prompt, no live mode, Close works), and Details opens the run details (`:48`) |
 | AC-62 | hostile text rendered as text | Implemented | c:CiRunsTable.test.tsx:86; CiTab.test.tsx:208; PreviewStep.test.tsx:59; CiRunDetails.test.tsx:84; ExportWizard.test.tsx:485; web-url.test.ts:5; CLI |
 | AC-63 | PR cell link target | Implemented | c:CiRunsTable.test.tsx:63; CiRunsView/helpers.test.ts:9-26; CLI |
 | AC-64 | CI tab, `?tab=ci` | Implemented | c:AgentEditor.test.tsx:70,77; AgentsLayout/helpers.test.ts:17; `agents.json:65`; CLI |
@@ -162,7 +163,7 @@ Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3
 | S-32 | Step 32: CI Runs page, "each with `.test.tsx`" | Partial | Held: page, view, table, details, `useAutoRefresh.ts`, `helpers.ts`, tests for CiRunsView/CiRunsTable/CiRunDetails/helpers; CLI passes. Absent: `CiRunFilters/CiRunFilters.test.tsx` (the stat lists only `CiRunFilters.tsx`, `index.ts`, `styles.ts`); filters are covered in CiRunsView.test.tsx:120-151 instead |
 | S-33 | Step 33: nav AUTOMATION group, sidebar test | Implemented | `nav.ts:39-40`; `shell.json:28` already has `nav.ci-runs`; c:nav.test.ts:6,12; app-shell/helpers.test.ts:21; CLI |
 | S-34 | Step 34: CI tab runs section (last 10, link, last run per repo) | Implemented | c:CiTab.test.tsx:136,257,270,287; CiTab/helpers.test.ts:37-47; CLI |
-| S-35 | Step 35: open CI trace in shared drawer | Missing | No `run-trace-drawer` directory (Glob none); Grep `run-trace-drawer|RunTraceDrawer` in `client/src/app/ci-runs` → 0. `extra/summary.md:9`: deferred to stage M. The step says "otherwise skipped", but its `depends on` (feature A merged) is not met, so the work is not done |
+| S-35 | Step 35: open CI trace in shared drawer | Implemented | Stage M update with the added evidence: `git diff --stat 3c394c3 c2d8fd8 -- client/src/components/run-trace-drawer` → empty and the same against origin/main (`exit-codes.txt:35-36`), so A's file is unchanged; `git show --stat c2d8fd8` lists 4 files (`ci.json`, `CiRunsTable.test.tsx`, `CiRunsTable.tsx`, `CiRunsView.test.tsx`; `:30-34`); browser check on the isolated stack at c2d8fd8 (`:42-48`): Trace opens the shared drawer, only `GET /runs/:id/trace` 200, no `/events`, no Stop run, Close works; e2e 11/11 exit 0 (`:40`). The browser fixture is one synthetic run inserted by SQL. Earlier evidence: (superseded gaps now closed) Held: precondition met (drawer exists, feature A merged in 3c394c3); `CiRunsTable.tsx:11` imports `RunTraceDrawer` from `@/components/run-trace-drawer`, Trace opens it (`:105,131-136`), no `running` passed (insight respected); the step's vitest check holds: `vitest run src/app/ci-runs` exit 0, 47 tests, with the mocked `GET /runs/:id/trace` (c:CiRunsTable.test.tsx:128,183); red proof 6 failed / 41 passed before (`exit-codes.txt:21`, matches the 6 `AC-61:`/`AC-43:` tests at :128,148,160,171,183,203). Deviation: an added Details button (`:108`) and `detailsAction` string (`ci.json:65`); the step text does not forbid it. |
 | O-1 | Out: Precondition files edited only on `main`, no step edits them | Implemented | Shared diff touches only the precondition's files: `adapters.ts` 4 lines and `eval-ci.ts` 6 lines per copy (`server_shared-diff.log`), `schema/ci.ts` +2, `0020_ci_merged_at.sql` 1 line, `octokit.ts`, `mocks.ts` default. These match the plan's precondition list and arrive via commits 3485fd3/1538877/d18fb78/b8946f5 (git log) |
 | O-2 | Out: no change in `reviews/**`, multi-run, PR page, feed | Implemented | Full diff stat (151 files) lists no path under `server/src/modules/reviews`, PR page, feed or `multi-agent-review` |
 | O-3 | Out: no `reviewer-core/**` change | Implemented | No `reviewer-core/` path in the diff stat |
@@ -200,7 +201,7 @@ Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3
 | A-2 | Precondition gate: server typecheck passes on the updated branch | Implemented | `server_typecheck.log` exit 0 |
 
 ### Traceability (AC → step → test → commit)
-Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 2366f80; 23-25 530d1bc; 26-30 a9f18a6; 31-34 8e2956f; fix rounds 2d22dc1, 2918e2a, 09da434 (workflow rules, runner version/comments); step 35 none.
+Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 2366f80; 23-25 530d1bc; 26-30 a9f18a6; 31-34 8e2956f; fix rounds 2d22dc1, 2918e2a, 09da434 (workflow rules, runner version/comments); step 35 c2d8fd8 (after the merge of feature A, 3c394c3).
 
 | AC/NFR | steps | test or check | commit | verdict |
 |---|---|---|---|---|
@@ -263,7 +264,7 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 | AC-41 | 20, 22, 23 | s:ci-ingest-store.it.test.ts:160; s:ci-runs-read.it.test.ts:162 | 2366f80, 530d1bc | Implemented |
 | AC-94 | 20, 22, 23, 32 | s:ci-ingest-store.it.test.ts:173; c:CiRunDetails.test.tsx:76 | 2366f80, 8e2956f | Implemented |
 | AC-42 | 18, 20 | s:ci-ingest-rules.test.ts:252; s:ci-ingest-store.it.test.ts:198 | 2366f80 | Implemented |
-| AC-43 | 20, 22, 24, 35 | s:ci-ingest-store.it.test.ts:217; s:ci-runs-read.it.test.ts:208; drawer part: none (step 35 not done) | 2366f80, 530d1bc | Partial |
+| AC-43 | 20, 22, 24, 35 | s:ci-ingest-store.it.test.ts:217; s:ci-runs-read.it.test.ts:208; c:CiRunsTable.test.tsx:183,203 | 2366f80, 530d1bc, c2d8fd8 | Implemented |
 | AC-44 | 18, 20, 21, 22 | s:ci-ingest-store.it.test.ts:244; s:ci-ingest.it.test.ts:458 | 2366f80 | Implemented |
 | AC-45 | 18, 20, 21, 22 | s:ci-ingest.it.test.ts:479 | 2366f80 | Implemented |
 | AC-86 | 18, 20, 21, 22 | s:ci-ingest.it.test.ts:492 | 2366f80 | Implemented |
@@ -287,7 +288,7 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 | AC-99 | 32 | c:CiRunsView.test.tsx:112 | 8e2956f | Implemented |
 | AC-59 | 23, 24, 32 | s:ci-runs-read.it.test.ts:181; c:CiRunDetails.test.tsx:48 | 530d1bc, 8e2956f | Implemented |
 | AC-60 | 32 | c:CiRunsTable.test.tsx:77 | 8e2956f | Implemented |
-| AC-61 | 32, 35 | c:CiRunsTable.test.tsx:93 (details fallback only); drawer: none | 8e2956f | Partial |
+| AC-61 | 32, 35 | c:CiRunsTable.test.tsx:128,148,160,171; browser check `exit-codes.txt:45-47`; e2e 11/11 exit 0 | 8e2956f, c2d8fd8 | Implemented |
 | AC-62 | 28, 30, 32 | c:PreviewStep.test.tsx:59; CiTab.test.tsx:208; CiRunsTable.test.tsx:86 | a9f18a6, 8e2956f | Implemented |
 | AC-63 | 23, 32 | c:CiRunsTable.test.tsx:63 | 8e2956f | Implemented |
 | AC-64 | 26, 30 | c:AgentEditor.test.tsx:70,77 | a9f18a6 | Implemented |
@@ -323,14 +324,12 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 | NFR-10 | 2 | s:ci-workflow-rules.test.ts:261 | a297023 | Implemented |
 
 ### Open rows
-- AC-43 — verdict Partial: the shared trace drawer part is missing; step 35 not done, `client/src/components/run-trace-drawer/**` absent.
-- AC-61 — verdict Partial: only the details fallback exists; the drawer path (step 35) is not built. Browser check after rebase also missing.
 - AC-72 — verdict Not verifiable: no test or check besides the manual demo (stage G); no demo evidence.
 - AC-73 — verdict Not verifiable: only the manual demo (stage G) proves it; no evidence.
 - AC-74 — verdict Not verifiable: the manual log and artifact search is missing; only unit tests exist.
 - AC-75 — verdict Not verifiable: the manual comparison of the CI Runs row with the Actions run is missing; only a fake-based test exists.
 - AC-76 — verdict Not verifiable: no ruleset state evidence; demo not run.
-- Non-AC rows left open: S-16 (empty-env run of `node dist/index.js` has no output), S-32 (no `CiRunFilters.test.tsx`), S-35 (Missing), O-6, C-8, C-11, C-12, T-6, T-7, T-9 (Not verifiable).
+- Non-AC rows left open: S-16 (empty-env run of `node dist/index.js` has no output), S-32 (no `CiRunFilters.test.tsx`), O-6, C-8, C-11, C-12, T-6, T-7, T-9 (Not verifiable).
 
 ### Unplanned changes
 - `agent-runner/src/errors.ts` — changed (comment fix, fix round GAP-comments; no step names it)
@@ -345,6 +344,8 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 - `server/test/helpers/ci-fakes.ts`, `server/test/helpers/ci-runs-harness.ts` — added (step 22 names only `ci-fixtures.ts`)
 - `server/test/ci-merged-at-migration.it.test.ts` — added (precondition test, plan names `ci-ingest-migration.it.test.ts`)
 - `server/insights.md`, `server/docs/README.md` — changed
+- `client/src/app/ci-runs/_components/CiRunsView/CiRunsView.test.tsx`, `client/messages/en/ci.json` — changed (G8, c2d8fd8: Details test, `detailsAction` string; step 35 names only `CiRunsTable.tsx` and its test)
+- Merge 3c394c3 brought feature A into the branch (conflicts in `nav.ts`, `render.tsx`, `app-shell/helpers.test.ts`, `server/insights.md`, `client/README.md`, see `evidence/M/conflicts.md`); not re-judged here
 - `specs/2026-12-23-export-to-ci/spec.md`, `specs/2026-12-23-multi-agent-review/spec.md` — changed (arrive from the precondition commits 1538877/d18fb78, not from a step)
 - `server/src/db/migrations/0020_ci_merged_at.sql`, `meta/0020_snapshot.json`, `meta/_journal.json`, `server/src/db/schema/ci.ts`, both `vendor/shared` copies (`adapters.ts`, `eval-ci.ts`), `octokit.ts` merged_at, `mocks.ts` default — changed/added by the precondition PR, not by a step
 
@@ -357,6 +358,12 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 - reports.md G4: "404 on artifact download → rule 'artifact not found' (not in spec)" — shown in `server/docs/ci-export.md:235-237`; a rule outside the AC-36/AC-37 list (AC-37, AC-49).
 - fixes.md ARCH-1 and SEC-5: wontfix, recorded; ARCH-1 `drizzle-ci-run.store.ts` writes `agent_runs`/`reviews`/`findings`/`run_traces` itself (spec Shared agreements item 4 allows it).
 
+- Stage M, implementer: "Trace opens RunTraceDrawer with runId/agentName/prNumber, no running/onStop" — shown at `CiRunsTable.tsx:131-136` and c:CiRunsTable.test.tsx:148 (AC-61, S-35).
+- Stage M, implementer: "a new Details button keeps AC-59 details reachable" — shown at `CiRunsTable.tsx:108`, c:CiRunsTable.test.tsx:96 (AC-59, S-35 deviation).
+- Stage M, implementer: "6 tests `AC-61:`/`AC-43:` in CiRunsTable.test.tsx" — shown: 4 `AC-61:` and 2 `AC-43:` (:128,148,160,171,183,203); run exit 0.
+- Stage M, test-writer: "red proof: 6 failed before implementation" — shown at `exit-codes.txt:21` (6 failed, 41 passed).
+- Stage M, implementer: "A's drawer unchanged by B" — shown: empty `git diff --stat` of the drawer folder, `exit-codes.txt:35-36` (S-35).
+
 ### Missing inputs
 - Demo evidence (stage G): bot review, red required check, log and artifact secret search, CI Runs row vs Actions run, ruleset state — AC-72, AC-73, AC-74, AC-75, AC-76.
 - Output of `node agent-runner/dist/index.js` with an empty env (exit code and `r.json`) — S-16.
@@ -364,4 +371,4 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 - Output of `git diff --name-only main...` (overlap check) — T-6.
 - Record of live GitHub and OpenRouter usage, and of who ran git commands — O-6, C-12, C-11.
 - `DATABASE_URL` setting of the unit run, and a test-types check after G5 and the fix rounds — C-8, T-9.
-- Feature A merge (shared trace drawer) and the step 35 work — AC-43, AC-61, S-35.
+- none for S-35 and AC-61 (browser and diff evidence arrived). T-7 still lacks browser notes for AC-04, 13, 16, 53, 67, 94.
