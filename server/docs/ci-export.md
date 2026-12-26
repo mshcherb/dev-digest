@@ -99,8 +99,9 @@ Errors up to and including the commit store nothing (`export-ci.ts:83`).
 - `permissions` exactly `contents: read` and `pull-requests: write` (`constants.ts:53-56`);
 - job id `review`, name `DevDigest Review`, `timeout-minutes: 10`, `concurrency` per PR number with
   `cancel-in-progress` (`workflow.ts:106-115`);
-- fork guard `github.event.pull_request.head.repo.fork == false` (`constants.ts:64`);
-- action SHAs pinned with the release in a comment (`constants.ts:72-88`);
+- fork guard `github.event.pull_request.head.repo.full_name == github.repository` (`constants.ts:69`): a same-repo
+  check, because `head.repo.fork` is true for every PR of a repository that is itself a fork;
+- action SHAs pinned with the release in a comment (`constants.ts:76-92`);
 - the step `trusted-config` restores `.devdigest/` from the base commit; when the base has no `.devdigest/runner`
   it prints the notice "DevDigest is not installed on the base branch yet: merge the setup PR first", sets
   `trusted=false`, and the review step is skipped (`workflow.ts:66-79`, `139-147`);
@@ -115,9 +116,10 @@ The validator that checks an edited workflow has one rule per item above (ids `p
 `details.rules` (`domain/workflow-rules.ts`, `infrastructure/workflow-yaml.ts:30`). Every broken rule is reported,
 none stops the others (`workflow-rules.ts:253-268`). The rules are deny by default:
 
-- **Fork guard.** Every job needs an `if` that is a string equal to `github.event.pull_request.head.repo.fork == false`
-  after whitespace is collapsed, optionally inside one `${{ }}` wrapper that spans the whole string. Anything else
-  fails, including `GATE && other` and a missing `if` (`workflow-rules.ts:186-191`, `220-222`).
+- **Fork guard.** Every job needs an `if` that is a string equal to
+  `github.event.pull_request.head.repo.full_name == github.repository` after whitespace is collapsed, optionally
+  inside one `${{ }}` wrapper that spans the whole string. Anything else fails, including `GATE && other`, the
+  reversed comparison, the old `head.repo.fork == false` and a missing `if` (`workflow-rules.ts:186-191`, `220-222`).
 - **No expressions where a shell reads them (`run_expressions`).** No `${{` in a step `run:`, in a step `shell:`,
   nor in `defaults.run.shell` or `defaults.run.working-directory` at workflow or job level; values go through `env`
   (`workflow-rules.ts:158-168`, `197-208`, `211-213`).
@@ -129,7 +131,7 @@ none stops the others (`workflow-rules.ts:253-268`). The rules are deny by defau
   This is wider than what the generator writes (above).
 - **Other.** `timeout-minutes` at most 10, no `self-hosted` in `runs-on`, only `secrets.OPENROUTER_API_KEY` and no
   `secrets: inherit`, concurrency grouped by `pull_request.number` with `cancel-in-progress: true`, and the events in
-  `FORBIDDEN_TRIGGER_EVENTS` refused (`workflow-rules.ts:223-247`, `110-125`, `258-262`; `constants.ts:45`, `91`).
+  `FORBIDDEN_TRIGGER_EVENTS` refused (`workflow-rules.ts:223-247`, `110-125`, `258-262`; `constants.ts:45`, `95`).
 
 ### What the runner does in CI
 
@@ -389,7 +391,7 @@ the observation can be compared.
 
 ### Not done: pinned action SHAs
 
-The SHAs in `server/src/modules/ci/domain/constants.ts:72-88` were not re-verified against the release tags. This is
+The SHAs in `server/src/modules/ci/domain/constants.ts:76-92` were not re-verified against the release tags. This is
 the check to run (the file's "Not done" item in the plan's risk list):
 
 ```

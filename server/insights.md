@@ -188,6 +188,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** a clone error is caught and the loader falls back to `diffFromPrFiles`; with no `pr_files` that returns an empty diff, not an error.
 **Do instead:** to make the diff load fail, make `repo.getPrFiles` itself throw (build `ReviewRunExecutor` directly over the test DB with such a repository); `buildApp` cannot reach that path.
 
+### 2026-12-26 — `head.repo.fork == false` skips every PR in a repository that is itself a fork
+**Where:** `server/src/modules/ci/domain/constants.ts:68` (`FORK_GATE_CONDITION`), `server/src/modules/ci/domain/workflow-rules.ts:186` (`isForkGateOnly`)
+**Symptom:** the exported workflow's run on mshcherb/dev-digest (a fork of upstream) was `skipped` even for a same-repo PR.
+**Cause:** in the `pull_request` payload `head.repo.fork` describes the head repository; when the repo itself is a fork it is `true` for its own branches too.
+**Do instead:** gate on `github.event.pull_request.head.repo.full_name == github.repository`. The validator compares exact text, so generator, validator and spec AC-08 change together.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 

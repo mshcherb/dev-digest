@@ -128,6 +128,18 @@ describe('workflow rules: one failing case per rule', () => {
     }
   });
 
+  it('AC-08: the old head.repo.fork condition gives fork_guard', () => {
+    // head.repo.fork is true for every PR of a repository that is itself a fork, so the job would never run
+    const old = 'github.event.pull_request.head.repo.fork == false';
+    expect(ids(mutate(`if: ${FORK_GATE_CONDITION}`, `if: ${old}`))).toContain('fork_guard');
+  });
+
+  it('AC-08: the reversed same-repo comparison gives fork_guard', () => {
+    // deny by default: only the exact text of the gate is accepted, even an equivalent form is not
+    const reversed = 'github.repository == github.event.pull_request.head.repo.full_name';
+    expect(ids(mutate(`if: ${FORK_GATE_CONDITION}`, `if: ${reversed}`))).toContain('fork_guard');
+  });
+
   it('AC-08: the fork condition combined with && also gives fork_guard', () => {
     // deny by default: only the exact gate is accepted, an extra conjunct is not
     const text = mutate(`if: ${FORK_GATE_CONDITION}`, `if: github.actor != 'bot' && ${FORK_GATE_CONDITION}`);
