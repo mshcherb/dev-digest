@@ -43,7 +43,17 @@
     "running": "Running…",
     "runReview": "Run Review",
     "mergedWarning": "Already merged — review is informational",
-    "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code."
+    "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code.",
+    "selectAgents": "Select agents",
+    "runAgent": "Run {name}",
+    "runMulti": "Run multi-agent review ({count})",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "overLimit": "At most {max} agents per run",
+    "noAgents": "No agents yet",
+    "createAgent": "Create an agent",
+    "disabledSuffix": "disabled",
+    "agentsLabel": "Agents to run"
   },
   "runStatus": {
     "elapsed": "Running · {count} agent(s)",

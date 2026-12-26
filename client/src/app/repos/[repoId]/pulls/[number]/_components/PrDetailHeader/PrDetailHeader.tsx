@@ -2,7 +2,7 @@
 
 import React, { useCallback } from "react";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
-import { RunReviewDropdown } from "../RunReviewDropdown";
+import { RunAgentsPicker } from "../RunAgentsPicker";
 import { s } from "./styles";
 import { usePublishHeight } from "./usePublishHeight";
 import { PR_HEADER_HEIGHT_VAR } from "@/app/repos/[repoId]/pulls/[number]/constants";
@@ -90,7 +90,7 @@ export function PrDetailHeader({
             View on GitHub
           </Button>
           {prId && (
-            <RunReviewDropdown
+            <RunAgentsPicker
               prId={prId}
               warnMerged={pr.status === "merged" || pr.status === "closed"}
               onRunStart={handleRunStart}

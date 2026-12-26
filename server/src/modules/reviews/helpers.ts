@@ -129,3 +129,20 @@ export function intentLogLine(intent: ReviewIntentContext): string {
     .filter(Boolean)
     .join(' · ');
 }
+
+/** Model text for a `jsonb` column: Postgres rejects NUL and lone surrogates. */
+export function cleanText(text: string): string {
+  return (text.replace(/\u0000/g, '') as string & { toWellFormed(): string }).toWellFormed();
+}
+
+/** Findings the grounding gate dropped, as stored in `RunTrace.grounding_dropped`. */
+export function groundingDroppedOf(
+  dropped: readonly { finding: { file: string; start_line: number; title: string }; reason: string }[],
+): { file: string; line: number; title: string; reason: string }[] {
+  return dropped.map((d) => ({
+    file: cleanText(d.finding.file),
+    line: d.finding.start_line,
+    title: cleanText(d.finding.title),
+    reason: cleanText(d.reason),
+  }));
+}

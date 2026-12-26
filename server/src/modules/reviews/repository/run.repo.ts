@@ -18,6 +18,7 @@ export async function activeRunsForPull(
       agentId: t.agentRuns.agentId,
       ranAt: t.agentRuns.ranAt,
       agentName: t.agents.name,
+      snapshotName: t.agentRuns.agentName,
     })
     .from(t.agentRuns)
     .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
@@ -31,7 +32,8 @@ export async function activeRunsForPull(
   return rows.map((r) => ({
     run_id: r.id,
     agent_id: r.agentId,
-    agent_name: r.agentName ?? null,
+    // Stored snapshot first (survives rename and deletion), then the current name (AC-65).
+    agent_name: r.snapshotName ?? r.agentName ?? null,
     ran_at: r.ranAt ? r.ranAt.toISOString() : null,
   }));
 }
@@ -51,7 +53,8 @@ export async function listRunsForPull(
   return rows.map(({ run, agentName }) => ({
     run_id: run.id,
     agent_id: run.agentId,
-    agent_name: agentName ?? null,
+    // Stored snapshot first (survives rename and deletion), then the current name (AC-65).
+    agent_name: run.agentName ?? agentName ?? null,
     provider: run.provider,
     model: run.model,
     status: run.status,
@@ -122,6 +125,9 @@ export async function createAgentRun(
     prId: string;
     provider: string | null;
     model: string | null;
+    /** Snapshot of the agent at run time (survives agent deletion / edits). */
+    agentName?: string | null;
+    agentVersion?: number | null;
   },
 ): Promise<string> {
   const [row] = await db
@@ -134,6 +140,8 @@ export async function createAgentRun(
       model: values.model,
       status: 'running',
       source: 'local',
+      agentName: values.agentName ?? null,
+      agentVersion: values.agentVersion ?? null,
     })
     .returning({ id: t.agentRuns.id });
   return row!.id;

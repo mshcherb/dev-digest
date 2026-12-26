@@ -16,3 +16,11 @@ describe("Eval Dashboard in the sidebar", () => {
     expect(activeKeyFor("/eval/runs/run1")).toBe("eval");
   });
 });
+
+describe("Multi-Agent Review in the sidebar", () => {
+  it("AC-39: the item is active on the landing page, Configure run and a results page", () => {
+    expect(activeKeyFor("/multi-agent-review")).toBe("multi-agent");
+    expect(activeKeyFor("/multi-agent-review/new")).toBe("multi-agent");
+    expect(activeKeyFor("/multi-agent-review/x")).toBe("multi-agent");
+  });
+});

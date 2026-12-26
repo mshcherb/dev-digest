@@ -35,6 +35,8 @@ flowchart TD
   SETTINGS["/settings/:section<br/>API keys · models"]
   EVAL["/eval · /eval/:agentId · /eval/runs/:runId<br/>Eval Dashboard · agent evals · run detail"]
   AGENT -.->|"?tab=evals"| EVAL
+  MA["/multi-agent-review<br/>latest run, or Configure run"] --> MANEW["/multi-agent-review/new<br/>PR + agents + estimates"]
+  MA --> MARUN["/multi-agent-review/:multiRunId<br/>columns · tabs · groups · disagreements"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/intent · /pulls/:id/smart-diff · /pulls/:id/blast · /pulls/:id/history<br/>POST /pulls/:id/comments · /pulls/:id/review · /findings/:id/(accept|dismiss) · /pulls/:id/intent (+ /recompute)"| API
@@ -47,6 +49,10 @@ flowchart TD
   SKILL -->|"GET · PUT /skills/:id/context?repo_id="| API
   EVAL -->|"GET /eval-dashboard · /agents/:id/eval-cases · /agents/:id/eval-runs · /eval-runs/:id (?view=progress) · /eval-runs/compare<br/>POST /agents/:id/eval-runs · PUT /agents/:id (Promote)"| API
   PR -.->|"GET /pulls/:id/eval-cases · /findings/:id/eval-case<br/>POST /findings/:id/eval-case"| API
+  PR -.->|"2+ agents picked: POST /pulls/:id/review {agentIds}"| MARUN
+  MA -->|"GET /multi-agent-runs/latest"| API
+  MANEW -->|"GET /run-estimates · /repos/:id/pulls · /agents<br/>POST /pulls/:id/review {agentIds}"| API
+  MARUN -->|"GET /multi-agent-runs/:id (every 2 s while running)<br/>GET /runs/:id/trace · /runs/:id/events (trace drawer)<br/>POST /findings/:id/(accept|dismiss) · /runs/:id/cancel"| API
 ```
 
 The Project Context page (`src/app/repos/[repoId]/context/`, sidebar item "Project Context" in
@@ -80,6 +86,14 @@ The agent editor's **Evals** tab (`/agents/:id?tab=evals`, `?case=<id>` opens a 
 Editor and "Run all evals"; a finding card on the PR page has "Turn into eval case". Hooks, polling, the
 discard question, closed-dialog toasts and Promote: [`docs/eval-pages.md`](docs/eval-pages.md); server side:
 [`../server/docs/eval-pipeline.md`](../server/docs/eval-pipeline.md).
+
+Multi-Agent Review (sidebar "Multi-Agent Review", `src/vendor/ui/nav.ts:41`): `/multi-agent-review` opens the latest
+multi-agent run or Configure run (`/multi-agent-review/new`, `?pr=<prId>`), and `/multi-agent-review/:multiRunId`
+shows one run live (re-read every 2 s) as Columns or Tabs, with grouped findings and a "Where agents disagree"
+block. Screens, hooks and polling: [`docs/multi-agent-review-pages.md`](docs/multi-agent-review-pages.md); server
+side: [`../server/docs/multi-agent-review.md`](../server/docs/multi-agent-review.md). `FindingCard`, `EvalCaseAction`,
+`RunTraceDrawer` and `run-log` are shared with the PR page and live in `src/components/`, `finding-location` in
+`src/lib/`.
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

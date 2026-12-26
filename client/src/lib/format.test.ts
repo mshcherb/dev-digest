@@ -11,6 +11,7 @@ import {
   formatTime,
   EMPTY,
   relativeTime,
+  formatDuration,
 } from "./format";
 
 describe("formatUsd", () => {
@@ -93,5 +94,17 @@ describe("formatDateTimeShort", () => {
     expect(formatDateTimeShort(iso).length).toBeLessThan(formatDateTime(iso).length);
     expect(formatDateTimeShort(iso)).not.toMatch(/:09/);
     expect(formatDateTimeShort(null)).toBe(formatDateTime(null));
+  });
+});
+
+describe("formatDuration", () => {
+  it("shows seconds under a minute, minutes with padded seconds above, and a dash for unknown", () => {
+    // 8 400 ms rounds to 8 s.
+    expect(formatDuration(8400)).toBe("8s");
+    // 65 s is one minute and five seconds.
+    expect(formatDuration(65_000)).toBe("1m 05s");
+    // Unknown and negative values never print "NaN" or a minus sign.
+    expect(formatDuration(null)).toBe(EMPTY);
+    expect(formatDuration(-5)).toBe("0s");
   });
 });

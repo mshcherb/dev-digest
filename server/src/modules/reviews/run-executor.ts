@@ -6,6 +6,8 @@ import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import type {
+  MultiAgentRunWriter,
+  RunStartTracker,
   ReviewAgents,
   ReviewIntent,
   ReviewProjectContext,
@@ -14,7 +16,9 @@ import type {
 } from './application/ports.js';
 import type { RunSkills } from './application/run-skills.js';
 import { INTENT_DEADLINE_MS, REVIEW_STRATEGY } from './constants.js';
-import { changedFilesOf, intentLogLine, taskLine } from './helpers.js';
+import { changedFilesOf, groundingDroppedOf, intentLogLine, taskLine } from './helpers.js';
+import { runWithLimit } from './application/run-pool.js';
+import { MAX_PARALLEL_AGENTS } from './domain/constants.js';
 import { loadDiff } from './diff-loader.js';
 import { TimeoutError, withTimeout } from '../../platform/resilience.js';
 
@@ -76,6 +80,10 @@ export class ReviewRunExecutor {
       intent?: ReviewIntent;
       intentDeadlineMs?: number;
       projectContext?: ReviewProjectContext;
+      /** When the run started, per run id (derives the `queued` column state). */
+      tracker?: RunStartTracker;
+      /** Stamps `multi_agent_runs.finished_at` once every child has ended. */
+      multiRuns?: MultiAgentRunWriter;
     } = {},
   ) {}
 
@@ -88,7 +96,7 @@ export class ReviewRunExecutor {
     workspaceId: string,
     pull: PullRow,
     repo: typeof schema.repos.$inferSelect,
-    jobs: { agent: AgentRow; runId: string }[],
+    jobs: { agent: AgentRow; runId: string; multiRunId?: string | null }[],
     logger?: Logger,
   ): Promise<void> {
     // ONE logger fanned out over every queued run: shared pre-work (diff +
@@ -105,7 +113,7 @@ export class ReviewRunExecutor {
     // already emitted via runLog (fanned out → in each run's buffer); here we
     // mark the rows failed and persist the buffered log so it survives a reload.
     const failAll = async (msg: string) => {
-      for (const { runId, agent } of jobs) {
+      for (const { runId, agent, multiRunId } of jobs) {
         await this.repo
           .completeAgentRun(runId, {
             status: 'failed',
@@ -122,6 +130,7 @@ export class ReviewRunExecutor {
           .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed'))
           .catch(() => undefined);
         this.container.runBus.complete(runId);
+        await this.settleMulti(workspaceId, multiRunId);
       }
     };
 
@@ -140,10 +149,13 @@ export class ReviewRunExecutor {
     // Once for the whole set of runs: every agent gets the same snapshot.
     const intent = await this.deriveIntent(workspaceId, pull.id, diff, runLog, logger);
 
-    for (const { agent, runId } of jobs) {
+    // At most MAX_PARALLEL_AGENTS agents at once; the next starts when one ends.
+    // The pool never rejects: runOneAgent persists each failure itself.
+    await runWithLimit(jobs, MAX_PARALLEL_AGENTS, async ({ agent, runId, multiRunId }) => {
       const agentStart = Date.now();
+      this.options.tracker?.markStarted(runId, agentStart);
       logger?.info(
-        { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
+        { runId, multiRunId: multiRunId ?? null, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
@@ -160,6 +172,7 @@ export class ReviewRunExecutor {
         logger?.info(
           {
             runId,
+            multiRunId: multiRunId ?? null,
             agent: agent.name,
             findings: outcome.findings.length,
             grounding: outcome.grounding,
@@ -175,11 +188,26 @@ export class ReviewRunExecutor {
         // trace) and completed the bus; here we only log at the run level.
         const cancelled = err instanceof RunCancelledError;
         logger?.[cancelled ? 'info' : 'error'](
-          { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
+          {
+            runId,
+            multiRunId: multiRunId ?? null,
+            agent: agent.name,
+            err: (err as Error).message,
+            durationMs: Date.now() - agentStart,
+          },
           `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
         );
+      } finally {
+        this.options.tracker?.forget(runId);
+        await this.settleMulti(workspaceId, multiRunId);
       }
-    }
+    });
+  }
+
+  /** Stamp the parent's end once its last child has ended; never fails the run. */
+  private async settleMulti(workspaceId: string, multiRunId: string | null | undefined): Promise<void> {
+    if (!multiRunId || !this.options.multiRuns) return;
+    await this.options.multiRuns.markFinishedIfSettled(workspaceId, multiRunId).catch(() => undefined);
   }
 
   /**
@@ -395,6 +423,8 @@ export class ReviewRunExecutor {
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
+        // Findings the citation gate dropped (never persisted before).
+        grounding_dropped: groundingDroppedOf(outcome.dropped),
       };
       runLog.info('Run complete; trace persisted');
       await this.repo.saveRunTrace(runId, trace);

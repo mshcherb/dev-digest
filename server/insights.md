@@ -176,6 +176,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the write paths go through the retrying `this.octokit`. Octokit's own redirect following would also resend the token to the artifact storage host.
 **Do instead:** keep `opts.fetch` on both instances. Download artifacts with raw fetch in two hops: `redirect: 'manual'` with the token, then the https `Location` with no auth and `redirect: 'error'`, with a streamed byte cap (`server/test/github-ci-adapter.test.ts`).
 
+### 2026-12-25 — `loadDiffWithSource` never throws when the diff is missing
+**Where:** `server/src/modules/reviews/diff-loader.ts:16` (`loadDiffWithSource`), `server/test/multi-agent-executor.it.test.ts` (AC-08)
+**Symptom:** a "diff load fails, every run fails" test that makes the git client throw stays green for the wrong reason: the runs go on with an empty diff.
+**Cause:** a clone error is caught and the loader falls back to `diffFromPrFiles`; with no `pr_files` that returns an empty diff, not an error.
+**Do instead:** to make the diff load fail, make `repo.getPrFiles` itself throw (build `ReviewRunExecutor` directly over the test DB with such a repository); `buildApp` cannot reach that path.
+
 ## Tool & Library Notes
 <!-- Dependency and tooling quirks: name the package and version. -->
 
@@ -274,6 +280,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** a test that stores `pr_files` patches gets `diff_source: clone` and a diff of `src/config.ts`.
 **Cause:** without the `diff` option the mock returns a fake non-empty diff, so the fallback to stored patches never runs.
 **Do instead:** pass `new MockGitClient({ diff: '' })` when the test needs the stored patches.
+
+### 2026-12-25 — capture Fastify (pino) log lines in vitest through `process.stdout.write`
+**Where:** `server/test/multi-agent-start.it.test.ts:262` (NFR-07 spy)
+**Symptom:** a test that asserts a log line sees nothing when it spies on `console` or `fs.writeSync`, and a substring match on the raw chunk misses because quotes are escaped.
+**Cause:** under vitest pino writes each JSON line with `process.stdout.write`.
+**Do instead:** `buildApp({ logLevel: 'info', ... })`, `vi.spyOn(process.stdout, 'write')`, split the chunks by line and `JSON.parse` each one before matching fields such as `multiRunId`.
 
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->

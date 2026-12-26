@@ -115,3 +115,110 @@ export interface ReviewProjectContext {
     input: { agentId: string; repoId: string },
   ): Promise<ReviewProjectContextResult>;
 }
+
+/** The agent fields a run snapshots when it is created. */
+export interface RunAgentSnapshot {
+  id: string;
+  name: string;
+  version: number;
+  provider: string;
+  model: string;
+}
+
+/**
+ * In-process record of when the executor started each run. A stored `running`
+ * run with no start time is still queued behind the pool of 4 (derived state).
+ */
+export interface RunStartTracker {
+  markStarted(runId: string, atMs: number): void;
+  startedAt(runId: string): number | undefined;
+  forget(runId: string): void;
+}
+
+/** Writes of a multi-agent run: the parent row and its linked agent runs. */
+export interface MultiAgentRunWriter {
+  /** One transaction; the runs are created in the order of `agents`, status `running`. */
+  createWithRuns(
+    workspaceId: string,
+    prId: string,
+    agents: readonly RunAgentSnapshot[],
+  ): Promise<{ multiRunId: string; runIds: string[] }>;
+  /** Sets `finished_at` once, when no linked run is `running` any more. */
+  markFinishedIfSettled(workspaceId: string, multiRunId: string): Promise<void>;
+  /** After the boot reaper: sets `finished_at` on every settled multi-agent run still open. */
+  markReapedFinished(): Promise<number>;
+}
+
+/** One finding of a linked run, as the multi-agent read needs it. */
+export interface MultiAgentFindingRecord {
+  id: string;
+  severity: 'CRITICAL' | 'WARNING' | 'SUGGESTION';
+  category: string;
+  title: string;
+  file: string;
+  startLine: number;
+  endLine: number;
+  confidence: number;
+  rationale: string;
+  suggestion: string | null;
+  kind: string | null;
+  acceptedAt: Date | null;
+  dismissedAt: Date | null;
+}
+
+/** One linked agent run with its review fields and findings. */
+export interface MultiAgentRunRecord {
+  runId: string;
+  /** Null when the agent was deleted after the run. */
+  agentId: string | null;
+  /** Name stored with the run; null for runs created before snapshots. */
+  snapshotName: string | null;
+  /** Current name of the agent; null when it is deleted. */
+  currentName: string | null;
+  agentVersion: number | null;
+  /** Stored status, never `queued`. */
+  status: string | null;
+  error: string | null;
+  durationMs: number | null;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  costUsd: number | null;
+  provider: string | null;
+  model: string | null;
+  source: 'local' | 'ci';
+  /** From the run's `kind='review'` review, else from the run row. */
+  verdict: string | null;
+  score: number | null;
+  summary: string | null;
+  findings: MultiAgentFindingRecord[];
+}
+
+export interface MultiAgentRunHeader {
+  id: string;
+  prId: string;
+  prNumber: number;
+  prTitle: string;
+  ranAt: Date;
+  finishedAt: Date | null;
+  /** In `ran_at, id` order. */
+  runs: MultiAgentRunRecord[];
+}
+
+export interface MultiAgentRunReader {
+  /** Null outside the workspace. */
+  get(workspaceId: string, id: string): Promise<MultiAgentRunHeader | null>;
+  /** The most recently started multi-agent run of the workspace. */
+  latest(workspaceId: string): Promise<{ id: string; prId: string; prNumber: number } | null>;
+}
+
+/** A done local run counted in an agent estimate. */
+export interface EstimateRunRecord {
+  agentId: string;
+  durationMs: number | null;
+  costUsd: number | null;
+}
+
+export interface RunEstimateReader {
+  /** The last `limit` done local runs of each workspace agent (newest first per agent). */
+  lastDoneLocalRuns(workspaceId: string, limit: number): Promise<EstimateRunRecord[]>;
+}

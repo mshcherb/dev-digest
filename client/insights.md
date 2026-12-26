@@ -200,6 +200,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** only `fireEvent` is available, and jsdom does not implement the default key action of buttons.
 **Do instead:** in jsdom assert `tagName === "BUTTON"`, `aria-expanded` and the accessible name; prove Enter/Space with real key presses in the browser (e.g. Browser pane `computer` `key` after focusing the button) and record it, or add `user-event` as a planned dependency.
 
+### 2026-12-25 — RTL `rerender` after `renderWithProviders` drops next-intl and QueryClient
+**Where:** `client/src/test/render.tsx:24` (`renderWithProviders`), `client/src/app/multi-agent-review/_components/DisagreeBlock/DisagreeBlock.test.tsx:15` (`Host`)
+**Symptom:** `rerender(<Comp newProps/>)` throws from `useTranslations` (no intl context).
+**Cause:** `rerender` replaces the whole tree, including the provider wrapper that `renderWithProviders` added.
+**Do instead:** render a small stateful `Host` that owns the props and update it with `act(() => setProps(next))`, as `DisagreeBlock.test.tsx` and `GroupedFindings.test.tsx` do.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 

@@ -35,6 +35,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause** The README holds the one-row-per-flow table, `how-e2e-works.md` only the per-assertion text sources.
 **Do instead** For every new `NN-*.flow.json`, add a row to both files, naming the message keys the flow waits for.
 
+### 2026-12-26 — a page-wide `button[aria-expanded]` count breaks when the page header gains a popup trigger
+**Where:** `e2e/specs/08-smart-diff.flow.json:36`, `e2e/specs/08-smart-diff.flow.json:45`, `client/src/app/repos/[repoId]/pulls/[number]/_components/RunAgentsPicker/RunAgentsPicker.tsx:99` (`RunAgentsPicker`)
+**Symptom** On CI, flow 08 failed at "Original order is pressed and the files are listed without groups": `document.querySelectorAll('button[aria-expanded]').length === 0` was never true.
+**Cause** The PR header now always renders the agent picker trigger with `aria-expanded="false"` and `aria-haspopup="dialog"`. That is correct ARIA, but the flow counted every button on the page as a group header.
+**Do instead** Count disclosure buttons only inside the region under test: here `…find((b) => b.textContent.trim() === 'Original order')?.closest('section')?.querySelectorAll('button[aria-expanded]')`, which is the DiffTab `<section>` holding the SmartGroup headers. Never `document.querySelectorAll('button[aria-expanded]')` across the whole page.
+
 ## Tool & Library Notes
 
 ### 2026-12-19 — `agent-browser screenshot --full` captures only the first screen of an app page

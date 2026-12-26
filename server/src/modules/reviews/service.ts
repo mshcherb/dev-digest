@@ -3,11 +3,14 @@ import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/share
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import type {
+  MultiAgentRunWriter,
   ReviewAgents,
   ReviewIntent,
   ReviewProjectContext,
   ReviewRepoIntel,
+  RunStartTracker,
 } from './application/ports.js';
+import { isUuidShape, type RunMode } from './domain/run-request.js';
 import type { RunSkills } from './application/run-skills.js';
 import { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
@@ -36,6 +39,7 @@ export class ReviewService {
   private repo: ReviewRepository;
   private agents: ReviewAgents<AgentRow>;
   private executor: ReviewRunExecutor;
+  private multiRuns: MultiAgentRunWriter;
 
   /** `deps` are other modules' facades, passed in by `src/composition.ts`. */
   constructor(
@@ -46,10 +50,13 @@ export class ReviewService {
       runSkills: RunSkills;
       intent?: ReviewIntent;
       projectContext?: ReviewProjectContext;
+      multiRuns: MultiAgentRunWriter;
+      tracker: RunStartTracker;
     },
   ) {
     this.repo = new ReviewRepository(container.db);
     this.agents = deps.agents;
+    this.multiRuns = deps.multiRuns;
     this.executor = new ReviewRunExecutor(
       container,
       this.repo,
@@ -59,6 +66,8 @@ export class ReviewService {
       {
         ...(deps.intent ? { intent: deps.intent } : {}),
         ...(deps.projectContext ? { projectContext: deps.projectContext } : {}),
+        tracker: deps.tracker,
+        multiRuns: deps.multiRuns,
       },
     );
   }
@@ -68,19 +77,20 @@ export class ReviewService {
   // ===========================================================================
 
   /**
-   * Resolve which agents to run. `all` → all enabled agents; else a single agent.
+   * Resolve which agents to run. `all` → all enabled agents; `single` / `multi`
+   * look each id up in the workspace. Nothing is written here: an unknown id
+   * is a 404 before any row exists (AC-03).
    */
-  async resolveTargets(
-    workspaceId: string,
-    opts: { agentId?: string; all?: boolean },
-  ): Promise<AgentRow[]> {
-    if (opts.all) return this.agents.listEnabled(workspaceId);
-    if (opts.agentId) {
-      const agent = await this.agents.getById(workspaceId, opts.agentId);
+  async resolveTargets(workspaceId: string, mode: RunMode): Promise<AgentRow[]> {
+    if (mode.kind === 'all') return this.agents.listEnabled(workspaceId);
+    const ids = mode.kind === 'single' ? [mode.agentId] : mode.agentIds;
+    const found: AgentRow[] = [];
+    for (const id of ids) {
+      const agent = isUuidShape(id) ? await this.agents.getById(workspaceId, id) : undefined;
       if (!agent) throw new NotFoundError('Agent not found');
-      return [agent];
+      found.push(agent);
     }
-    throw new AppError('invalid_run_request', 'Provide agentId or all:true');
+    return found;
   }
 
   /** Delete a whole review run (one agent's pass) + its findings (cascade). */
@@ -118,7 +128,10 @@ export class ReviewService {
 
   /** Reap runs left 'running' by a previous (now-dead) process. Called on boot. */
   async reapStaleRuns(): Promise<number> {
-    return this.repo.reapStaleRunningRuns();
+    const reaped = await this.repo.reapStaleRunningRuns();
+    // A multi-agent run whose children were just reaped is over: stamp its end (C3).
+    await this.multiRuns.markReapedFinished();
+    return reaped;
   }
 
   /**
@@ -132,7 +145,12 @@ export class ReviewService {
     prId: string,
     targets: AgentRow[],
     logger?: Logger,
-  ): Promise<{ runs: { run_id: string; agent_id: string; agent_name: string }[]; reviews: ReviewDto[] }> {
+    opts: { multi?: boolean } = {},
+  ): Promise<{
+    runs: { run_id: string; agent_id: string; agent_name: string }[];
+    reviews: ReviewDto[];
+    multi_run_id: string | null;
+  }> {
     const pull = await this.repo.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
     const repo = await this.repo.getRepo(pull.repoId);
@@ -142,17 +160,44 @@ export class ReviewService {
     // the client persists these in global state and subscribes to the SSE
     // stream. The actual (slow) review runs in the background below.
     const runs: { run_id: string; agent_id: string; agent_name: string }[] = [];
-    const jobs: { agent: AgentRow; runId: string }[] = [];
-    for (const agent of targets) {
-      const runId = await this.repo.createAgentRun({
+    const jobs: { agent: AgentRow; runId: string; multiRunId: string | null }[] = [];
+    let multiRunId: string | null = null;
+    if (opts.multi) {
+      const created = await this.multiRuns.createWithRuns(
         workspaceId,
-        agentId: agent.id,
         prId,
-        provider: agent.provider,
-        model: agent.model,
+        targets.map((a) => ({
+          id: a.id,
+          name: a.name,
+          version: a.version,
+          provider: a.provider,
+          model: a.model,
+        })),
+      );
+      multiRunId = created.multiRunId;
+      targets.forEach((agent, i) => {
+        const runId = created.runIds[i]!;
+        runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
+        jobs.push({ agent, runId, multiRunId: created.multiRunId });
       });
-      runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
-      jobs.push({ agent, runId });
+      logger?.info(
+        { multiRunId, prId, agentCount: targets.length },
+        'review: multi-agent run started',
+      );
+    } else {
+      for (const agent of targets) {
+        const runId = await this.repo.createAgentRun({
+          workspaceId,
+          agentId: agent.id,
+          prId,
+          provider: agent.provider,
+          model: agent.model,
+          agentName: agent.name,
+          agentVersion: agent.version,
+        });
+        runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
+        jobs.push({ agent, runId, multiRunId: null });
+      }
     }
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
@@ -161,7 +206,7 @@ export class ReviewService {
       logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
     });
 
-    return { runs, reviews: [] };
+    return { runs, reviews: [], multi_run_id: multiRunId };
   }
 
   private publish(runId: string, kind: RunEventKind, msg: string, data?: unknown) {
