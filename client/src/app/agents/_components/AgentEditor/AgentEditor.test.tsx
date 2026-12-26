@@ -65,3 +65,23 @@ describe("Agent editor, Config tab", () => {
     });
   });
 });
+
+describe("Agent editor, tabs", () => {
+  it("AC-64: the tab list has a CI tab", () => {
+    mockApi({});
+    renderWithProviders(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    // the CI tab sits after Evals
+    expect(screen.getByRole("button", { name: "CI" })).toBeInTheDocument();
+  });
+
+  it("AC-64: ?tab=ci (the tab prop) renders the CI tab, and pressing the tab reports its key", async () => {
+    const onTab = vi.fn();
+    mockApi({ "GET /agents/ag1/ci-installations": () => ({ body: [] }) });
+    renderWithProviders(<AgentEditor agent={AGENT} tab="ci" onTab={onTab} />);
+    // the CI tab content is shown
+    expect(await screen.findByText("Not in CI yet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Config" }));
+    // the editor asks its parent to switch
+    expect(onTab).toHaveBeenCalledWith("config");
+  });
+});

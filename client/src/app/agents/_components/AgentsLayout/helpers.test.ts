@@ -13,6 +13,12 @@ describe("toTabKey", () => {
   });
 });
 
+describe("toTabKey, CI deep link", () => {
+  it("AC-64: ?tab=ci opens the CI tab", () => {
+    expect(toTabKey("ci")).toBe("ci");
+  });
+});
+
 describe("pickAgentId", () => {
   it("keeps the held agent wherever it moves, and takes the first once it is gone", () => {
     expect(pickAgentId(list("b", "a"), "a")).toBe("a");

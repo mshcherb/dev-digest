@@ -30,7 +30,9 @@ flowchart TD
   PULLS ~~~ CONV["/repos/:repoId/conventions<br/>extract · decide · create skill"]
   PULLS ~~~ CTX["/repos/:repoId/context<br/>Project Context: tree · read-only preview · rescan"]
 
-  AGENTS["/agents<br/>list · editor of the first agent"] --> AGENT["/agents/:id<br/>list · editor (config · skills · context)"]
+  AGENTS["/agents<br/>list · editor of the first agent"] --> AGENT["/agents/:id<br/>list · editor (config · skills · context · evals · CI)"]
+  CIRUNS["/ci-runs<br/>CI Runs: filters · refresh · details drawer"]
+  AGENT -.->|"?tab=ci → CI tab → Export to CI wizard"| CIRUNS
   SKILLS["/skills<br/>list · create · import"] --> SKILL["/skills/:id<br/>config · preview · context · evals · stats · versions"]
   SETTINGS["/settings/:section<br/>API keys · models"]
   EVAL["/eval · /eval/:agentId · /eval/runs/:runId<br/>Eval Dashboard · agent evals · run detail"]
@@ -49,6 +51,8 @@ flowchart TD
   SKILL -->|"GET · PUT /skills/:id/context?repo_id="| API
   EVAL -->|"GET /eval-dashboard · /agents/:id/eval-cases · /agents/:id/eval-runs · /eval-runs/:id (?view=progress) · /eval-runs/compare<br/>POST /agents/:id/eval-runs · PUT /agents/:id (Promote)"| API
   PR -.->|"GET /pulls/:id/eval-cases · /findings/:id/eval-case<br/>POST /findings/:id/eval-case"| API
+  AGENT -->|"CI tab + wizard: GET /agents/:id/ci-installations · /ci/runs<br/>POST /agents/:id/ci-files · /agents/:id/export-ci"| API
+  CIRUNS -->|"GET /ci/runs (cursor) · /ci/runs/:id<br/>POST /ci/refresh"| API
   PR -.->|"2+ agents picked: POST /pulls/:id/review {agentIds}"| MARUN
   MA -->|"GET /multi-agent-runs/latest"| API
   MANEW -->|"GET /run-estimates · /repos/:id/pulls · /agents<br/>POST /pulls/:id/review {agentIds}"| API
@@ -86,6 +90,21 @@ The agent editor's **Evals** tab (`/agents/:id?tab=evals`, `?case=<id>` opens a 
 Editor and "Run all evals"; a finding card on the PR page has "Turn into eval case". Hooks, polling, the
 discard question, closed-dialog toasts and Promote: [`docs/eval-pages.md`](docs/eval-pages.md); server side:
 [`../server/docs/eval-pipeline.md`](../server/docs/eval-pipeline.md).
+
+Export to CI. The agent editor's **CI** tab (`?tab=ci`,
+`client/src/app/agents/_components/AgentEditor/_components/CiTab/CiTab.tsx:20`, `CiTab`) lists the agent's
+installations per repository (status, workflow version, export PR link, last run, a notice when the exported
+fail-on differs from the agent's), the export history, the ten latest CI runs with a link to
+`/ci-runs?agent=<id>`, and the agent's fail-on select. "Add to CI" and "Update CI config" open the Export to CI
+wizard (`.../ExportWizard/ExportWizard.tsx:17`, `ExportWizard`): Target, Preview (the generated files; the workflow
+is editable and checked by the server's validator), Configure (triggers, post mode), Install (open a PR or download
+a zip). Closing it before Install sends nothing. The **CI Runs** page (`/ci-runs`, sidebar item "CI Runs",
+`src/vendor/ui/nav.ts:40`; `client/src/app/ci-runs/_components/CiRunsView/CiRunsView.tsx:24`, `CiRunsView`) lists
+the stored runs newest first with filters (range, default 7 days; agent in `?agent=`; repository; status), a "Load
+more" cursor, a details drawer, a Refresh button (`POST /ci/refresh`) and an automatic refresh every 60 s
+(`CiRunsView/helpers.ts:5`, `8`); per-repository refresh errors show as notices above the rows. All calls are in
+`client/src/lib/hooks/ci.ts`. Server side (routes, rejection rules, budgets):
+[`../server/docs/ci-export.md`](../server/docs/ci-export.md).
 
 Multi-Agent Review (sidebar "Multi-Agent Review", `src/vendor/ui/nav.ts:41`): `/multi-agent-review` opens the latest
 multi-agent run or Configure run (`/multi-agent-review/new`, `?pr=<prId>`), and `/multi-agent-review/:multiRunId`

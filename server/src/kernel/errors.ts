@@ -44,7 +44,12 @@ export type ErrorCode =
   | 'eval_run_not_comparable'
   | 'eval_diff_too_large'
   | 'eval_too_many_cases'
-  | 'agent_version_conflict';
+  | 'agent_version_conflict'
+  | 'ci_runner_bundle_missing'
+  | 'ci_provider_unsupported'
+  | 'ci_workflow_invalid'
+  | 'ci_target_unsupported'
+  | 'github_permission_missing';
 
 export class AppError extends Error {
   constructor(

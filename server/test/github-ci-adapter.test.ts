@@ -265,6 +265,17 @@ describe('GitHubClient.commitFiles', () => {
     files: [{ path: '.devdigest/agents/a.yml', contents: 'name: a\n' }],
   };
 
+  it('NFR-09: one commit of N files makes at most N+4 content-writing requests', async () => {
+    const { gh, calls } = gitApi('branchsha');
+    const many = Array.from({ length: 40 }, (_, i) => ({ path: `.devdigest/runner/f${i}.js`, contents: `// ${i}` }));
+    await gh.commitFiles(repo, { ...payload, files: many, deletePaths: ['.devdigest/agents/old.yaml'], resetToBase: true });
+    const writes = calls.filter((c) => c.method !== 'GET');
+    // files travel inline in one tree, so writes stay far below the N+4 budget (tree, commit, ref update)
+    expect(writes.length).toBeLessThanOrEqual(many.length + 4);
+    // and the commit is a single one
+    expect(writes.filter((c) => c.url.endsWith('/git/commits'))).toHaveLength(1);
+  });
+
   it('AC-27: deletePaths become createTree entries with sha:null next to the written files', async () => {
     const { gh, calls } = gitApi('branchsha');
     await gh.commitFiles(repo, { ...payload, deletePaths: ['.devdigest/agents/old.yml'] });

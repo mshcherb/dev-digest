@@ -17,6 +17,7 @@ import context from "../../messages/en/context.json";
 import evalMessages from "../../messages/en/eval.json";
 import shell from "../../messages/en/shell.json";
 import prReview from "../../messages/en/prReview.json";
+import ci from "../../messages/en/ci.json";
 import runs from "../../messages/en/runs.json";
 import multiAgentReview from "../../messages/en/multiAgentReview.json";
 
@@ -25,7 +26,7 @@ export function renderWithProviders(ui: React.ReactElement, options: { client?: 
   const client = options.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
-      <NextIntlClientProvider locale="en" messages={{ agents, skills, conventions, brief, blast, context, eval: evalMessages, shell, prReview, runs, multiAgentReview }}>
+      <NextIntlClientProvider locale="en" messages={{ agents, skills, conventions, brief, blast, context, eval: evalMessages, shell, prReview, runs, multiAgentReview, ci }}>
         <ToastProvider>{ui}</ToastProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
@@ -36,6 +37,8 @@ export function renderWithProviders(ui: React.ReactElement, options: { client?: 
 export interface ApiRequest {
   method: string;
   path: string;
+  /** Query string parameters of the URL (`mockApi` still matches routes by path only). */
+  query: Record<string, string>;
   body: unknown;
 }
 
@@ -56,6 +59,7 @@ export function mockApi(routes: Record<string, ApiHandler>) {
       const req: ApiRequest = {
         method: init?.method ?? "GET",
         path: new URL(url).pathname,
+        query: Object.fromEntries(new URL(url).searchParams),
         body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
       };
       requests.push(req);

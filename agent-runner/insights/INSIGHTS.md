@@ -17,6 +17,12 @@ See also: `insights/gotchas.md` for known quirks at project start.
 
 2026-07-08 — `agent-runner/tsconfig.json` intentionally mirrors `server/tsconfig.json`'s compiler options and path-alias block verbatim (aliasing `@devdigest/reviewer-core` → `../reviewer-core/src/index.ts` and `@devdigest/shared` → `../server/src/vendor/shared/index.ts`), so both consumers resolve the exact same source files. `agent-runner/vitest.config.ts` re-declares the same two aliases (vitest/vite doesn't read `tsconfig.json` paths automatically) — matches the pattern already used in `reviewer-core/vitest.config.ts`. ref: agent-runner/tsconfig.json:21
 
+### 2026-12-25 — the ncc bundle is a folder, and failures also carry an artifact
+**Where:** `server/src/modules/ci/infrastructure/fs-runner-bundle.ts:42` (`readdir`), `agent-runner/src/run.ts:71` (`ok`)
+**Symptom:** the CI runner would fail if only `dist/index.js` were shipped; `result.artifact === null` no longer tells failure from success.
+**Cause:** `pnpm build` (ncc) emits `index.js`, a `300.index.js` chunk loaded by dynamic `import()`, and `package.json`; since AC-29 every failure writes a `failed` artifact. Supersedes the 2026-07-08 narrowing note.
+**Do instead:** ship the whole `dist/` folder; narrow `RunCiResult` on the literal `ok: true | false`.
+
 ## Tool & Library Notes
 
 2026-07-08 — `@vercel/ncc` versions jump from `0.38.4` straight to `0.43.0`/`0.44.x` on npm (no `0.39`–`0.42` releases). A `^0.38.3` semver range resolves to `0.38.4`, not the newer `0.44.x` line — pin explicitly if the newer major-minor is desired. ref: agent-runner/package.json:15

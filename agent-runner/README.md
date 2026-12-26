@@ -25,9 +25,11 @@ executed by the target repo's workflow as `node .devdigest/runner/index.js`.
 5. **Computes a deterministic verdict** from the *grounded* findings + the
    manifest's `ci_fail_on` (`countBlockers` / `gateTriggered`), never from the
    model's self-reported verdict.
-6. **Writes `devdigest-result.json`** (`CiResultArtifact`) — the artifact the
-   studio ingests — then **posts** to the PR (`github_review` | `pr_comment` |
-   `none`) and **exits non-zero iff** the gate triggered `REQUEST_CHANGES`.
+6. **Writes `devdigest-result.json`** (`CiResultArtifact`), the artifact the
+   studio ingests, then **posts** to the PR (`github_review` | `pr_comment` |
+   `none`). It never posts `APPROVE` (an approve becomes `COMMENT`). A failed
+   post keeps `status: succeeded` and records `post_error`. It **exits 1** when
+   the gate triggered `REQUEST_CHANGES` or on a hard failure (see Exit codes).
 
 All orchestration lives in `src/run.ts` (`runCi`), which takes every side effect
 (fs, `fetch`, LLM provider, clock, diff retrieval) as an injectable dependency so
@@ -107,9 +109,11 @@ posted comment.
 - `0` — review completed; the deterministic gate did **not** request changes.
 - `1` — gate triggered `REQUEST_CHANGES`, **or** a hard failure anywhere in the
   pipeline (invalid manifest, missing skill file, unresolvable CI context,
-  diff-fetch error, or an LLM/model-call error). On hard failure the runner posts
-  nothing and writes no artifact — a failure upstream of "we have a grounded
-  review" produces **nothing**, never a synthetic review.
+  diff-fetch error, or an LLM/model-call error). Hard failures include a missing
+  `OPENROUTER_API_KEY`. On a hard failure the runner posts nothing and writes a
+  `failed` artifact with the redacted error text and no findings, never a
+  synthetic review. The studio shows it as a failed run. Limits, rejection rules
+  and the studio side: `server/docs/ci-export.md`.
 
 ## Invariants (do not break)
 

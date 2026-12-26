@@ -189,6 +189,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** cwd is no sandbox. Under `permissionMode: "dontAsk"` a tool in `allowedTools` is approved by the allow rule and never reaches `canUseTool` (SDK 0.3.327), so `canUseTool` cannot deny it; the trace took every `tool_use` block, before its result.
 **Do instead:** run a control with `confineToCwd: true`: a PreToolUse hook denies Read/Grep/Glob whose path or glob base resolves outside cwd (a hook deny beats the allow rule; checked live: confined run denied, unconfined run read the file). `filesRead` now drops a Read whose `tool_result` is an error.
 
+### 2026-12-25 — `sdd.mjs` parses commit-plan step ranges and wrapped `covers:` lines wrongly, and its no-progress check counts rows only
+**Where:** `.claude/skills/run-plan/scripts/lib.mjs:121` (`commitGroups`), `.claude/skills/run-plan/scripts/lib.mjs:89` (`planSteps` covers), `.claude/skills/run-plan/scripts/lib.mjs:253` (`fixDecision`)
+**Symptom:** `coverage` reported "step 2 is in no commit group" for a group listed as `1–4`, and "AC-07 is covered by no step" when the id sat on a wrapped `covers:` line; `fixes --start-round` returned `stop` ("no progress") when a round closed 2 rows and the re-review opened 2 new ones.
+**Cause:** steps are read with `/\d+/g` (a range gives its two ends), `covers:` is read from one line only, and progress compares the count of rows to fix with the previous round's count, not their ids.
+**Do instead:** in `plan.md` list every step number (`1, 2, 3, 4`) and keep each `covers:` on one line; after a `stop` that only reflects new findings, ask the user and run the extra round by hand, noting it in the report.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
@@ -209,6 +215,18 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Symptom:** the first CI run was red although the agents behaved well: the cases wanted rule ids, severities and a PASS/FAIL gate our `architecture-reviewer` does not have, and docs such as `server/docs/api-contracts.md` that do not exist here. After a first fix one workflow case still failed in CI: its prompt asked for API conventions, the check wanted `server/insights.md`.
 **Cause:** the cases came with the `evals/` package and were never run here; the first fix was checked with a single run.
 **Do instead:** before trusting a case, compare each practice with the agent's report format and each expected file with the repository, check that the prompt asks for that file's subject, and run the case 5 times.
+
+### 2026-12-25 — `verify:l06` fails in a fresh worktree with "evals/node_modules is missing"
+**Where:** `server/scripts/verify-l06-extra.mjs:53` (`eval-quality`)
+**Symptom:** `pnpm verify:l06` in `server/` ran all 276 tests green, then exited 1 on `FAIL eval-quality`.
+**Cause:** the extra script runs `pnpm eval:quality` in `evals/`, which has its own lockfile and no install in a new worktree.
+**Do instead:** run `pnpm install --frozen-lockfile` in `evals/` before `verify:l06`.
+
+### 2026-12-26 — `push-test-gate` runs suites on the working tree, so uncommitted red tests block any push
+**Where:** `.claude/hooks/push-test-gate.mjs:24` (`client-unit` suite), `.claude/hooks/push-test-gate.mjs:261` (suite `cwd` = working tree)
+**Symptom:** `git push origin <older-sha>:<branch>` is denied with `client-unit (failed)` although the pushed commit is green.
+**Cause:** the hook runs vitest in the checkout, not on the pushed commit; red tests left by `test-writer` (TDD red phase) are in the tree.
+**Do instead:** push before the red phase, or after the implementation turns the tests green; never commit the red tests just to push.
 
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->

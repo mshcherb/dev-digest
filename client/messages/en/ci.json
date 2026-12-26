@@ -11,7 +11,13 @@
       "last7Days": "Last 7 days",
       "allAgents": "All agents",
       "allRepos": "All repos",
-      "allStatuses": "All statuses"
+      "allStatuses": "All statuses",
+      "last30Days": "Last 30 days",
+      "allTime": "All time",
+      "time": "Time",
+      "agent": "Agent",
+      "repo": "Repository",
+      "status": "Status"
     },
     "table": {
       "timestamp": "Timestamp",
@@ -19,88 +25,194 @@
       "source": "Source",
       "findings": "Findings",
       "cost": "Cost",
-      "status": "Status"
+      "status": "Status",
+      "repository": "Repository",
+      "agent": "Agent",
+      "verdict": "Verdict",
+      "duration": "Duration",
+      "job": "Job"
     },
     "view": "View",
     "status": {
       "succeeded": "Succeeded",
       "noFindings": "No findings",
       "failed": "Failed",
-      "running": "Running"
+      "running": "Running",
+      "no_findings": "No findings"
+    },
+    "emptyCta": "Set up CI for an agent",
+    "errorTitle": "Could not load the CI runs",
+    "loading": "Loading CI runs…",
+    "autoRefreshAt": "auto-refresh on · last refresh {time}",
+    "autoRefreshNever": "auto-refresh on · not refreshed yet",
+    "refreshFailed": "The refresh failed. The list below may be out of date.",
+    "repoNotice": "{repo}: {message}",
+    "loadMore": "Load more",
+    "loadingMore": "Loading…",
+    "tableLabel": "CI runs",
+    "verdict": {
+      "approve": "Approve",
+      "comment": "Comment",
+      "request_changes": "Request changes"
+    },
+    "findingsCount": {
+      "critical": "{count} critical",
+      "warning": "{count} warning",
+      "suggestion": "{count} suggestion"
+    },
+    "source": "GitHub Actions",
+    "trace": "Trace",
+    "detailsAction": "Details",
+    "job": "Job",
+    "noPr": "—",
+    "details": {
+      "title": "CI run",
+      "close": "Close",
+      "loading": "Loading the run…",
+      "errorTitle": "Could not load the run",
+      "commit": "Commit",
+      "copySha": "Copy commit SHA",
+      "copied": "Copied",
+      "attempt": "Attempt",
+      "manifest": "Manifest version",
+      "model": "Model",
+      "runner": "Runner version",
+      "dependencies": "Dependencies",
+      "noDependencies": "None reported",
+      "digest": "Digest",
+      "digestMatched": "Matched",
+      "digestUnavailable": "Unavailable",
+      "error": "Error",
+      "findings": "Findings",
+      "findingsOnGitHub": "Findings are on GitHub",
+      "openJob": "Open the job on GitHub",
+      "none": "—",
+      "severity": {
+        "CRITICAL": "Critical",
+        "WARNING": "Warning",
+        "SUGGESTION": "Suggestion"
+      }
     }
+  },
+  "page": {
+    "crumb": "CI Runs"
   },
   "exportWizard": {
     "title": "Export to CI",
     "subtitle": "Run {agentName} automatically on pull requests",
-    "thisAgent": "this agent",
     "back": "Back",
     "continue": "Continue",
-    "install": "Install",
     "installing": "Installing…",
+    "close": "Close",
+    "retry": "Retry",
     "steps": {
       "target": "Target",
       "preview": "Preview",
       "configure": "Configure",
       "install": "Install"
     },
-    "targets": {
-      "gha": "GitHub Actions",
-      "circle": "CircleCI",
-      "jenkins": "Jenkins",
-      "cli": "Generic CLI",
-      "ghaDesc": "Runs on pull_request events",
-      "circleDesc": "config.yml job",
-      "jenkinsDesc": "Pipeline stage",
-      "cliDesc": "devdigest review --pr"
+    "target": {
+      "cardTitle": "GitHub Actions",
+      "cardDesc": "Runs on pull_request events",
+      "recommended": "recommended",
+      "repoLabel": "Target repository",
+      "repoHint": "The imported repository to add the workflow to",
+      "loadingRepos": "Loading repositories…",
+      "noRepoTitle": "Connect a repository first",
+      "noRepoBody": "Export to CI needs an imported repository to add the workflow to.",
+      "noRepoLink": "Add a repository",
+      "providerUnsupported": "The CI runner supports OpenRouter models only",
+      "replaces": "This replaces {agent} in {repo}",
+      "confirmReplace": "Replace {agent} in {repo}",
+      "version": "Workflow version v{version}"
     },
-    "recommended": "recommended",
-    "repoLabel": "Target repository",
-    "repoHint": "owner/name — the repo to add the workflow to",
-    "repoPlaceholder": "acme/payments-api",
-    "filesToCreate": "FILES TO CREATE",
-    "generating": "Generating…",
-    "editable": "editable",
-    "triggerLabel": "Trigger",
-    "postResultsLabel": "Post results as",
-    "postAs": {
-      "githubReview": "GitHub review",
-      "prComment": "PR comment",
-      "none": "None (exit code only)"
+    "preview": {
+      "filesToCreate": "FILES TO CREATE",
+      "generating": "Generating…",
+      "errorTitle": "Could not generate the files",
+      "editable": "editable",
+      "runnerReadOnly": "bundled runner, read-only",
+      "memoryNote": "Memory arrives in a later lesson",
+      "workflowEditor": "Workflow file contents",
+      "fileContents": "File contents",
+      "emptyFile": "(empty file)",
+      "rulesTitle": "This workflow breaks these rules"
     },
-    "blockMergeTitle": "Block merge on findings",
-    "blockMergeDesc": "Requires a GitHub App — not available with PAT in local mode",
-    "installCardTitle": "Open a PR with these files",
-    "installCardBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review” with the {count} generated files.",
-    "ownerRepo": "owner/repo",
-    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs."
+    "configure": {
+      "triggerLabel": "Trigger",
+      "triggerMin": "At least one trigger is required.",
+      "triggers": {
+        "opened": "opened",
+        "synchronize": "synchronize",
+        "reopened": "reopened"
+      },
+      "postResultsLabel": "Post results as",
+      "recommended": "recommended",
+      "postAs": {
+        "githubReview": "GitHub review",
+        "prComment": "PR comment",
+        "none": "None (exit code only)"
+      },
+      "note": "To block merges: set Fail CI on (CI tab) so the run fails, then make the DevDigest Review check required in a ruleset or branch protection, using the check name shown on the PR after the first run. No GitHub App needed.",
+      "replaceWarning": "Your workflow edits will be replaced",
+      "replaceBody": "Changing this option regenerates the workflow from the new options.",
+      "replaceConfirm": "Replace my edits",
+      "replaceCancel": "Keep my edits"
+    },
+    "install": "Install",
+    "installStep": {
+      "prTitle": "Open a PR with these files",
+      "prBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review” with the generated files.",
+      "zipTitle": "Download as zip",
+      "zipBody": "Get the same files as a zip. Nothing is written to GitHub.",
+      "successTitle": "Pull request ready",
+      "prLink": "View pull request",
+      "secretReminder": "Add OPENROUTER_API_KEY in Settings → Secrets and variables → Actions of {repo} before the workflow runs. DevDigest cannot read or check it.",
+      "requiredCheck": "To block merges: set Fail CI on (CI tab) so the run fails, then make the DevDigest Review check required in a ruleset or branch protection, using the check name shown on the PR after the first run. No GitHub App needed.",
+      "zipDone": "The zip was downloaded. Nothing was written to GitHub.",
+      "failedTitle": "The files were committed, but the pull request could not be opened",
+      "failedBody": "Use “Update CI config” on the agent's CI tab to retry.",
+      "permissionTitle": "GitHub refused the export",
+      "errorTitle": "The export did not finish"
+    }
   },
   "ciTab": {
-    "heading": "Continuous Integration",
-    "subtitle": "Run this agent automatically on pull requests in a target repo.",
-    "exportToCi": "Export to CI",
-    "publish": "Publish to CI",
-    "update": "Update CI",
-    "noRepo": "Connect a repository first",
-    "empty": "Not deployed to CI yet. Use “Publish to CI” to open a PR that adds the workflow + agent config.",
-    "installed": "installed {date}"
-  },
-  "publishDialog": {
-    "title": "Publish to CI",
-    "subtitle": "Run {agentName} on every pull request in {repo}",
-    "intro": "Opens a pull request in {repo} adding a GitHub Actions workflow + this agent's config under .devdigest/. On every PR the agent reviews the diff.",
-    "filesLabel": "FILES",
-    "generating": "Generating…",
-    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs. GITHUB_TOKEN is provided automatically.",
-    "cancel": "Cancel",
-    "publish": "Publish",
-    "publishing": "Publishing…",
-    "republish": "Re-publish (update)",
-    "doneTitle": "Published",
-    "doneBody": "Opened/updated a pull request in {repo} with the workflow + agent config.",
-    "openPr": "View pull request",
-    "close": "Close"
-  },
-  "page": {
-    "crumb": "CI Runs"
+    "loading": "Loading CI deployments…",
+    "errorTitle": "Could not load the CI deployments",
+    "emptyTitle": "Not in CI yet",
+    "emptyBody": "Deploy this agent to run automatically on every pull request in a repo's CI pipeline.",
+    "addToCi": "Add to CI",
+    "updateConfig": "Update CI config",
+    "deployment": "CI deployment",
+    "activeIn": "Active in {count} repos",
+    "gha": "GitHub Actions",
+    "prLink": "PR #{number}",
+    "noPr": "no PR",
+    "status": {
+      "pr_open": "PR open",
+      "merged": "Merged",
+      "closed": "Closed",
+      "failed": "Failed",
+      "replaced": "Replaced"
+    },
+    "drift": "{repo} uses {value}; update CI config to apply",
+    "failOn": {
+      "label": "Fail CI on",
+      "hint": "Exit non-zero when a finding at or above this severity lands. Pair with a required status check to block merges.",
+      "options": {
+        "critical": "Critical",
+        "warning": "Warning+",
+        "any": "Any finding",
+        "never": "Never"
+      }
+    },
+    "history": "Export history",
+    "historyEmpty": "No exports yet.",
+    "runs": "Recent CI runs",
+    "runsViewAll": "View all in CI Runs",
+    "runsEmpty": "No CI runs yet.",
+    "runsError": "Could not load the CI runs.",
+    "lastRun": "Last CI run {time}",
+    "noRunYet": "No CI run yet"
   }
 }
