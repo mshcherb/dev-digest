@@ -1,0 +1,68 @@
+name: DevDigest Review
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# One review per PR at a time; a new push cancels the stale run.
+concurrency:
+  group: devdigest-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: DevDigest Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Fork PRs never receive the API key or the token: this job does not run for them.
+    # The workflow uses the plain 'pull_request' event only.
+    if: github.event.pull_request.head.repo.fork == false
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      # Review with the BASE branch's DevDigest config, never the PR's own.
+      - name: Use trusted DevDigest config from base
+        id: trusted-config
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          if git cat-file -e "$BASE_SHA:.devdigest/runner" 2>/dev/null; then
+            rm -rf .devdigest
+            git checkout "$BASE_SHA" -- .devdigest
+            echo "trusted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::DevDigest is not installed on the base branch yet: merge the setup PR first"
+            echo "trusted=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Run DevDigest review
+        if: steps.trusted-config.outputs.trusted == 'true'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DEVDIGEST_POST_AS: github_review
+        run: node .devdigest/runner/index.js
+
+      - name: Upload review result artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: devdigest-result
+          path: devdigest-result.json
