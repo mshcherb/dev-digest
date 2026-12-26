@@ -34,7 +34,10 @@ export function useDialogFocus(body: React.RefObject<HTMLElement | null>, onClos
   React.useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    openDialogs.push(dialog);
+    // Effects run child first: a dialog rendered inside this one has already registered, and it
+    // stays on top, so this one goes below it.
+    const inner = openDialogs.findIndex((d) => dialog.contains(d));
+    openDialogs.splice(inner === -1 ? openDialogs.length : inner, 0, dialog);
     if (!dialog.contains(document.activeElement)) {
       const first = body.current ? focusables(body.current)[0] : undefined;
       (first ?? dialog).focus();
