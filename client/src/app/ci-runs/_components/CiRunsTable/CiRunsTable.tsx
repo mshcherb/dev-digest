@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Button } from "@devdigest/ui";
 import type { CiRun, Repo } from "@devdigest/shared";
-import { RunTraceDrawer } from "@/components/run-trace-drawer";
+import { RunTraceDrawer, drawerStatus } from "@/components/run-trace-drawer";
 import { formatDateTime, formatUsd } from "@/lib/format";
 import { isWebUrl } from "@/lib/web-url";
 import { formatDuration, prLink, severityCounts } from "../CiRunsView/helpers";
@@ -132,6 +132,7 @@ export function CiRunsTable({
           runId={traceRun.id}
           agentName={traceRun.agent_name}
           prNumber={traceRun.pr_number}
+          status={drawerStatus(traceRun.status)}
           onClose={() => setTraceRun(null)}
         />
       )}

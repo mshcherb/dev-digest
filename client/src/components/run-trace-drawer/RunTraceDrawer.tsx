@@ -13,6 +13,7 @@ import { useRunTrace } from "@/lib/hooks/trace";
 import { useRunEvents } from "@/lib/hooks/reviews";
 import { DRAWER_WIDTH, LOG_HEIGHT, TABS } from "./constants";
 import { eventsToLog, traceLog } from "@/components/run-log";
+import type { DrawerStatus } from "./helpers";
 import { s } from "./styles";
 import { TraceBody } from "./_components/TraceBody";
 
@@ -27,6 +28,8 @@ export interface RunTraceDrawerProps {
   running?: boolean;
   /** Cancels this run only; the "Stop run" button shows while the run is live. */
   onStop?: () => void;
+  /** Final state of the run, for the subtitle; without it a finished run reads "completed". */
+  status?: DrawerStatus;
   onClose: () => void;
 }
 
@@ -42,6 +45,7 @@ export function RunTraceDrawer({
   findings = [],
   running = false,
   onStop,
+  status,
   onClose,
 }: RunTraceDrawerProps) {
   const t = useTranslations("runs");
@@ -67,7 +71,14 @@ export function RunTraceDrawer({
   const shownLog = running ? log : persistedLog;
 
   const prCtx = prNumber != null ? `${t("drawer.pr", { number: prNumber })} · ` : "";
-  const subtitle = `${prCtx}${stillRunning ? t("drawer.running") : t("drawer.completed")}`;
+  const state = stillRunning
+    ? t("drawer.running")
+    : status === "failed"
+      ? t("drawer.failed")
+      : status === "cancelled"
+        ? t("drawer.cancelled")
+        : t("drawer.completed");
+  const subtitle = `${prCtx}${state}`;
 
   return (
     <Drawer

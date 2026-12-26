@@ -4,6 +4,10 @@ import { screen, cleanup, waitFor } from "@testing-library/react";
 import { mockApi, renderWithProviders } from "@/test/render";
 
 const replace = vi.fn();
+// The shell (sidebar, palette, shortcuts) is not part of this page's behaviour.
+vi.mock("@/components/app-shell", () => ({
+  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }) }));
 
 import MultiAgentLandingPage from "./page";

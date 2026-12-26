@@ -35,3 +35,23 @@ export function promptRecorded(pa: PromptAssembly): boolean {
   const { skills_tokens: _tokens, ...text } = pa;
   return Object.values(text).some((v) => typeof v === "string" && v.length > 0);
 }
+
+export type DrawerStatus = "done" | "failed" | "cancelled";
+
+/** The final state a run's drawer subtitle names. Accepts the run-history vocabulary
+ *  (`done | failed | cancelled | running`) and the CI one (`succeeded | no_findings | failed`);
+ *  anything else (live, unknown) gives `undefined`. */
+export function drawerStatus(status: string | null | undefined): DrawerStatus | undefined {
+  switch (status) {
+    case "done":
+    case "succeeded":
+    case "no_findings":
+      return "done";
+    case "failed":
+      return "failed";
+    case "cancelled":
+      return "cancelled";
+    default:
+      return undefined;
+  }
+}

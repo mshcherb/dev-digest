@@ -1,4 +1,9 @@
 {
+  "breadcrumb": {
+    "root": "Multi-agent review",
+    "configure": "Configure run",
+    "results": "Results"
+  },
   "configure": {
     "title": "Configure run",
     "subtitle": "Pick a pull request and the agents that review it together.",
