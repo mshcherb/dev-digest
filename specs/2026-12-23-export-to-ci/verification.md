@@ -1,7 +1,7 @@
 ## Plan Verification: Export to CI (SPEC-05, plan.md, HEAD 09da434)
-Status: gaps
+Status: incomplete
 Items: 187; rows: 187
-Stage M update: AC-43, AC-61 and S-35 re-judged on HEAD c2d8fd8 (merge of feature A 3c394c3 + G8) with `evidence/M/exit-codes.txt`; all other rows are as judged on HEAD 09da434. Status stays `gaps` because S-32 is still Partial. S-35 became Implemented after the browser and git evidence arrived (`exit-codes.txt:27-48`).
+Stage M update: AC-43, AC-61 and S-35 re-judged on HEAD c2d8fd8 (merge of feature A 3c394c3 + G8) with `evidence/M/exit-codes.txt`; all other rows are as judged on HEAD 09da434. S-32 re-judged afterwards on HEAD ef54387 plus `CiRunFilters.test.tsx` (committed in cbbadab) (`exit-codes.txt:51-61`): now Implemented, so no row is Partial or Missing and the status moved from `gaps` to `incomplete` (Not verifiable rows remain). S-35 became Implemented after the browser and git evidence arrived (`exit-codes.txt:27-48`).
 ### Matrix
 Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3/`, pack base cbcf46b, HEAD 09da434, `git status` clean):
 - UNIT = `server_unit.log`, exit 0, 95 files / 1586 tests passed (no `.it`). IT = `server_integration.log`, exit 0, 37 files / 406 tests (ci-export.it 21, ci-ingest.it 40, ci-ingest-store.it 12, ci-installations.it 13, ci-runs-read.it 12, ci-scope.it 5, ci-merged-at-migration.it 4).
@@ -160,7 +160,7 @@ Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3
 | S-29 | Step 29: Configure and Install + tests | Implemented | ConfigureStep/InstallStep + tests; c:ConfigureStep.test.tsx; InstallStep.test.tsx:41-75; CLI |
 | S-30 | Step 30: CI tab, TABS entry, editor wiring | Implemented | `constants.ts`, `AgentEditor.tsx` (+2), CiTab files; c:AgentEditor.test.tsx:70,77; CiTab.test.tsx:88-286; CLI |
 | S-31 | Step 31: runs hooks (`useCiRuns`, `useCiRun`, `useRefreshCiRuns`) | Implemented | `lib/hooks/ci.ts` (165 lines); TC exit 0; behaviour via c:CiRunsView.test.tsx |
-| S-32 | Step 32: CI Runs page, "each with `.test.tsx`" | Partial | Held: page, view, table, details, `useAutoRefresh.ts`, `helpers.ts`, tests for CiRunsView/CiRunsTable/CiRunDetails/helpers; CLI passes. Absent: `CiRunFilters/CiRunFilters.test.tsx` (the stat lists only `CiRunFilters.tsx`, `index.ts`, `styles.ts`); filters are covered in CiRunsView.test.tsx:120-151 instead |
+| S-32 | Step 32: CI Runs page, "each with `.test.tsx`" | Implemented | Earlier pass held: page, view, table, details, `useAutoRefresh.ts`, `helpers.ts`, tests for CiRunsView/CiRunsTable/CiRunDetails/helpers. The gap is closed: `CiRunFilters/CiRunFilters.test.tsx` now exists (Glob: `CiRunFilters.tsx`, `index.ts`, `styles.ts`, `CiRunFilters.test.tsx`), 8 tests named `AC-55:` at :42,51,62,67,78,88,99,110. Read against `CiRunFilters.tsx`: the four filters and labels (`:52,62,67,72`), time options Last 7 days / Last 30 days / All time (`:56`, test :51), `onAgent(v \|\| null)` (`:63`, test :67), `onRepo(v \|\| null)` (`:68`, test :88), statuses succeeded / no_findings / failed (`:14,76`, test :99), unknown `?agent=` id kept selectable (`:45`, test :78). Run evidence `exit-codes.txt:52` `vitest run …/CiRunFilters` exit 0 (8 tests); 4 product-code mutations each fail 1 test (`:54-58`); full client unit exit 0 (179 files / 1428 tests, `:60`); typecheck exit 0 (`:59`); architecture + shared-imports exit 0 (`:61`). The file was committed unchanged in cbbadab; the run was on the working tree, so it matches the code read |
 | S-33 | Step 33: nav AUTOMATION group, sidebar test | Implemented | `nav.ts:39-40`; `shell.json:28` already has `nav.ci-runs`; c:nav.test.ts:6,12; app-shell/helpers.test.ts:21; CLI |
 | S-34 | Step 34: CI tab runs section (last 10, link, last run per repo) | Implemented | c:CiTab.test.tsx:136,257,270,287; CiTab/helpers.test.ts:37-47; CLI |
 | S-35 | Step 35: open CI trace in shared drawer | Implemented | Stage M update with the added evidence: `git diff --stat 3c394c3 c2d8fd8 -- client/src/components/run-trace-drawer` → empty and the same against origin/main (`exit-codes.txt:35-36`), so A's file is unchanged; `git show --stat c2d8fd8` lists 4 files (`ci.json`, `CiRunsTable.test.tsx`, `CiRunsTable.tsx`, `CiRunsView.test.tsx`; `:30-34`); browser check on the isolated stack at c2d8fd8 (`:42-48`): Trace opens the shared drawer, only `GET /runs/:id/trace` 200, no `/events`, no Stop run, Close works; e2e 11/11 exit 0 (`:40`). The browser fixture is one synthetic run inserted by SQL. Earlier evidence: (superseded gaps now closed) Held: precondition met (drawer exists, feature A merged in 3c394c3); `CiRunsTable.tsx:11` imports `RunTraceDrawer` from `@/components/run-trace-drawer`, Trace opens it (`:105,131-136`), no `running` passed (insight respected); the step's vitest check holds: `vitest run src/app/ci-runs` exit 0, 47 tests, with the mocked `GET /runs/:id/trace` (c:CiRunsTable.test.tsx:128,183); red proof 6 failed / 41 passed before (`exit-codes.txt:21`, matches the 6 `AC-61:`/`AC-43:` tests at :128,148,160,171,183,203). Deviation: an added Details button (`:108`) and `detailsAction` string (`ci.json:65`); the step text does not forbid it. |
@@ -279,7 +279,7 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 | AC-52 | 33 | c:nav.test.ts:6,12; c:app-shell/helpers.test.ts:21 | 8e2956f | Implemented |
 | AC-53 | 23, 24, 31, 32 | c:CiRunsTable.test.tsx:20; s:ci-runs-read.it.test.ts:106 | 530d1bc, 8e2956f | Implemented |
 | AC-54 | 23, 24, 32 | s:ci-run-status.test.ts:17; s:ci-runs-read.it.test.ts:61 | 530d1bc, 8e2956f | Implemented |
-| AC-55 | 23, 32 | s:ci-runs-read.it.test.ts:79; c:CiRunsView.test.tsx:151 (no `CiRunFilters.test.tsx`) | 530d1bc, 8e2956f | Implemented |
+| AC-55 | 23, 32 | s:ci-runs-read.it.test.ts:79; c:CiRunsView.test.tsx:151; c:CiRunFilters.test.tsx:42-110 (8 `AC-55:` tests) | 530d1bc, 8e2956f, cbbadab | Implemented |
 | AC-56 | 31, 32 | c:CiRunsView.test.tsx:165 | 8e2956f | Implemented |
 | AC-95 | 32 | c:CiRunsView.test.tsx:196 | 8e2956f | Implemented |
 | AC-57 | 32 | c:CiRunsView.test.tsx:176 | 8e2956f | Implemented |
@@ -329,7 +329,7 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 - AC-74 — verdict Not verifiable: the manual log and artifact search is missing; only unit tests exist.
 - AC-75 — verdict Not verifiable: the manual comparison of the CI Runs row with the Actions run is missing; only a fake-based test exists.
 - AC-76 — verdict Not verifiable: no ruleset state evidence; demo not run.
-- Non-AC rows left open: S-16 (empty-env run of `node dist/index.js` has no output), S-32 (no `CiRunFilters.test.tsx`), O-6, C-8, C-11, C-12, T-6, T-7, T-9 (Not verifiable).
+- Non-AC rows left open: S-16 (empty-env run of `node dist/index.js` has no output), O-6, C-8, C-11, C-12, T-6, T-7, T-9 (Not verifiable).
 
 ### Unplanned changes
 - `agent-runner/src/errors.ts` — changed (comment fix, fix round GAP-comments; no step names it)
@@ -344,6 +344,7 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 - `server/test/helpers/ci-fakes.ts`, `server/test/helpers/ci-runs-harness.ts` — added (step 22 names only `ci-fixtures.ts`)
 - `server/test/ci-merged-at-migration.it.test.ts` — added (precondition test, plan names `ci-ingest-migration.it.test.ts`)
 - `server/insights.md`, `server/docs/README.md` — changed
+- none new for S-32: `client/src/app/ci-runs/_components/CiRunFilters/CiRunFilters.test.tsx` is named by step 32 ("each with `.test.tsx`"); committed in cbbadab
 - `client/src/app/ci-runs/_components/CiRunsView/CiRunsView.test.tsx`, `client/messages/en/ci.json` — changed (G8, c2d8fd8: Details test, `detailsAction` string; step 35 names only `CiRunsTable.tsx` and its test)
 - Merge 3c394c3 brought feature A into the branch (conflicts in `nav.ts`, `render.tsx`, `app-shell/helpers.test.ts`, `server/insights.md`, `client/README.md`, see `evidence/M/conflicts.md`); not re-judged here
 - `specs/2026-12-23-export-to-ci/spec.md`, `specs/2026-12-23-multi-agent-review/spec.md` — changed (arrive from the precondition commits 1538877/d18fb78, not from a step)
