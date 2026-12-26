@@ -60,8 +60,12 @@ export const OPENROUTER_SECRET_EXPR = '${{ secrets.OPENROUTER_API_KEY }}';
 /** The job token comes from the `github` context, so no second secret is referenced (AC-11, AC-17). */
 export const GITHUB_TOKEN_EXPR = '${{ github.token }}';
 
-/** Condition gating the job so fork PRs never receive the secret (AC-08). */
-export const FORK_GATE_CONDITION = 'github.event.pull_request.head.repo.fork == false';
+/**
+ * Condition gating the job so PRs from another repository never receive the secret (AC-08).
+ * A same-repo check, not `head.repo.fork == false`: that flag is true for every PR of a repository that is
+ * itself a GitHub fork, same-repo PRs included, so the job would never run there.
+ */
+export const FORK_GATE_CONDITION = 'github.event.pull_request.head.repo.full_name == github.repository';
 
 /** GitHub Actions context expressions used in the generated workflow (non-secret). */
 export const PR_HEAD_SHA_EXPR = '${{ github.event.pull_request.head.sha }}';

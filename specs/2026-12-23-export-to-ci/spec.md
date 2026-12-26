@@ -131,10 +131,13 @@ check in the worktree's own stack; feature B adds no e2e flows. `Verify: manual`
 - AC-07: (P1) The generated workflow shall be named `DevDigest Review`, trigger only on `pull_request` with exactly the
   selected activity types, and declare `permissions` exactly `contents: read` and `pull-requests: write`.
   Verify: unit — parsed YAML of generated files for each trigger selection.
-- AC-08: (P1) The generated workflow shall run its single job only WHEN `github.event.pull_request.head.repo.fork` is
-  false, and shall contain no `pull_request_target`, `workflow_run`, `issue_comment` or `pull_request_review_comment`
-  trigger.
-  Verify: unit — job condition present; forbidden triggers absent.
+- AC-08: (P1) The generated workflow shall run its single job only WHEN
+  `github.event.pull_request.head.repo.full_name == github.repository` (the PR head is in this repository), and shall
+  contain no `pull_request_target`, `workflow_run`, `issue_comment` or `pull_request_review_comment`
+  trigger. Not `head.repo.fork == false`: that flag is true for every PR of a repository that is itself a GitHub fork,
+  same-repo PRs included, so the job would never run there (found in the stage G demo, 2026-12-26).
+  Verify: unit — job condition present; the old `head.repo.fork` condition fails `fork_guard`; forbidden triggers
+  absent.
 - AC-09: (P1) The generated workflow shall reference every external action by a full 40-character commit SHA with the
   version as a comment: `actions/checkout` `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1), `actions/setup-node`
   `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (v7.2.0) with Node 22, and `actions/upload-artifact`
@@ -540,7 +543,8 @@ check in the worktree's own stack; feature B adds no e2e flows. `Verify: manual`
 - EC-12: Export PR itself runs before merge → job ends with the "merge the setup PR first" notice (AC-91).
 - EC-13: A PR modifies `.devdigest/**` or the workflow → base config used, notice posted (AC-10, AC-33); the modified
   workflow file itself still runs (residual risk, Untrusted inputs).
-- EC-14: Fork PR → job skipped, no secret exposed, seen record only (AC-08, AC-86).
+- EC-14: PR from another fork → job skipped, no secret exposed, seen record only (AC-08, AC-86). A same-repo PR in a
+  repository that is itself a fork runs normally.
 - EC-15: Model call or diff fetch fails in CI → failed artifact, exit 1, failed row in CI Runs (AC-29, AC-40).
 - EC-16: Run fails before the artifact is written (runner crash, timeout) → failed row from the conclusion (AC-45).
 - EC-17: More than 100 findings → truncated with flag (AC-32).

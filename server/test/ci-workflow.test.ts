@@ -73,10 +73,12 @@ describe('AC-07: name, trigger and permissions', () => {
 });
 
 describe('AC-08: fork guard', () => {
-  it('AC-08: the single job runs only when head.repo.fork is false', () => {
+  it('AC-08: the single job runs only when the PR head is in this repository', () => {
     const { wf } = load();
+    // one job, gated by the same-repo check so PRs from other forks are skipped
     expect(Object.keys(wf.jobs)).toEqual(['review']);
-    expect(wf.jobs.review!.if).toBe('github.event.pull_request.head.repo.fork == false');
+    // the condition is the same-repo check, which also holds in a repository that is itself a fork
+    expect(wf.jobs.review!.if).toBe('github.event.pull_request.head.repo.full_name == github.repository');
   });
 
   it('AC-08: no forbidden trigger word appears anywhere in the text', () => {

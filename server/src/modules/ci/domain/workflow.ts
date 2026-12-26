@@ -27,7 +27,7 @@ import type { GeneratedFile } from './types.js';
  * Pure GitHub Actions workflow generator. Every invariant below is load-bearing security:
  *
  *  - `permissions:` is exactly `contents: read` + `pull-requests: write` (AC-07).
- *  - The event is the plain `pull_request`, and the job is skipped for fork PRs (AC-08).
+ *  - The event is the plain `pull_request`, and the job is skipped for PRs from another repository (AC-08).
  *  - `on:` only lists whitelisted `pull_request` activity types (AC-18).
  *  - Third-party actions are pinned to a commit SHA, with the release in a comment (AC-09).
  *  - `.devdigest/` is restored from the base commit before the runner starts (AC-10, AC-91).
@@ -113,7 +113,8 @@ jobs:
     name: DevDigest Review
     runs-on: ubuntu-latest
     timeout-minutes: ${JOB_TIMEOUT_MINUTES}
-    # Fork PRs never receive the API key or the token: this job does not run for them.
+    # PRs from another repository (forks) never receive the API key or the token: this job runs only
+    # when the PR head branch lives in this repository.
     # The workflow uses the plain 'pull_request' event only.
     if: ${FORK_GATE_CONDITION}
     steps:
