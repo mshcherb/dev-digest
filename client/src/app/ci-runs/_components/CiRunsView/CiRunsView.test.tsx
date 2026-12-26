@@ -252,13 +252,13 @@ describe("CiRunsView", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
-  it("AC-61: Trace opens the details of the run (the shared drawer is not on the branch yet)", async () => {
+  it("AC-59: Details opens the details of the run", async () => {
     setup({
       "GET /ci/runs/r1": () => ({
         body: { ...ciRun(), dependencies: null, digest_status: "unavailable", error: null, findings: [] },
       }),
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Trace" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Details" }));
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("abcdef0")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));

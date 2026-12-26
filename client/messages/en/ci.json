@@ -62,6 +62,7 @@
     },
     "source": "GitHub Actions",
     "trace": "Trace",
+    "detailsAction": "Details",
     "job": "Job",
     "noPr": "—",
     "details": {
