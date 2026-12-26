@@ -305,6 +305,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** under vitest pino writes each JSON line with `process.stdout.write`.
 **Do instead:** `buildApp({ logLevel: 'info', ... })`, `vi.spyOn(process.stdout, 'write')`, split the chunks by line and `JSON.parse` each one before matching fields such as `multiRunId`.
 
+### 2026-12-26 — the export commit needs Workflows RW on a fine-grained PAT, and the 403 hides which call failed
+**Where:** `server/src/adapters/github/octokit.ts:324` (`commitFiles`, `createTree`), `server/src/modules/ci/infrastructure/github-export.gateway.ts:12` (`mapError`)
+**Symptom:** Install answered "GitHub refused the export…" (400 `github_permission_missing`); with Contents RW + Pull requests RW the real answer was still `403 POST /git/trees` "Resource not accessible by personal access token".
+**Cause:** the tree carries `.github/workflows/devdigest-review.yml` inline, and GitHub refuses any git-data write touching workflow files without the Workflows permission. `mapError` turns every 403/404/422 into the same message, so the failing call and status are not logged.
+**Do instead:** give the studio PAT Workflows RW together with Contents RW and Pull requests RW (verified on mshcherb/dev-digest, stage G). To diagnose, log `err.status`, `err.request.method/url` and `err.response.data` (never headers) in `mapError` temporarily.
+
 ## Recurring Errors & Fixes
 <!-- Error message or symptom → cause → exact fix. -->
 
