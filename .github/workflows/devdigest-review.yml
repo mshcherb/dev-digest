@@ -18,9 +18,10 @@ jobs:
     name: DevDigest Review
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Fork PRs never receive the API key or the token: this job does not run for them.
+    # PRs from another repository (forks) never receive the API key or the token: this job runs only
+    # when the PR head branch lives in this repository.
     # The workflow uses the plain 'pull_request' event only.
-    if: github.event.pull_request.head.repo.fork == false
+    if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
