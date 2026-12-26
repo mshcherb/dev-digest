@@ -2,6 +2,7 @@
 Status: incomplete
 Items: 187; rows: 187
 Stage M update: AC-43, AC-61 and S-35 re-judged on HEAD c2d8fd8 (merge of feature A 3c394c3 + G8) with `evidence/M/exit-codes.txt`; all other rows are as judged on HEAD 09da434. S-32 re-judged afterwards on HEAD ef54387 plus `CiRunFilters.test.tsx` (committed in cbbadab) (`exit-codes.txt:51-61`): now Implemented, so no row is Partial or Missing and the status moved from `gaps` to `incomplete` (Not verifiable rows remain). S-35 became Implemented after the browser and git evidence arrived (`exit-codes.txt:27-48`).
+Stage G update (2026-12-26): AC-72..AC-76 re-judged with the pack `docs/homework/hw7/evidence/G/` (all five now Implemented); manual parts of AC-12 and AC-91 recorded as observed (verdicts unchanged). AC-08: guard changed by PR https://github.com/mshcherb/dev-digest/pull/22 (merge 520b7965), see the AC-08 row. Status stays `incomplete` because other Not verifiable rows remain (S-16, O-6, C-8, C-11, C-12, T-6, T-7, T-9). The item count is unchanged.
 ### Matrix
 Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3/`, pack base cbcf46b, HEAD 09da434, `git status` clean):
 - UNIT = `server_unit.log`, exit 0, 95 files / 1586 tests passed (no `.it`). IT = `server_integration.log`, exit 0, 37 files / 406 tests (ci-export.it 21, ci-ingest.it 40, ci-ingest-store.it 12, ci-installations.it 13, ci-runs-read.it 12, ci-scope.it 5, ci-merged-at-migration.it 4).
@@ -20,12 +21,12 @@ Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3
 | AC-90 | missing build → 409 `ci_runner_bundle_missing` + message | Implemented | `fs-runner-bundle.ts:8` message text; s:ci-error-codes.test.ts:7; s:ci-runner-bundle.test.ts:51-67; s:ci-export.it.test.ts:136; UNIT, IT |
 | AC-06 | non-OpenRouter refused 400; wizard message, Continue disabled | Implemented | s:ci-error-codes.test.ts:12; s:ci-export.it.test.ts:152; c:ExportWizard.test.tsx:174, TargetStep.test.tsx:64; IT, CLI |
 | AC-07 | workflow name, `pull_request` types, permissions | Implemented | s:ci-workflow.test.ts:47,55,70; s:ci-workflow-rules.test.ts:28,79-105 (all 7 trigger subsets); UNIT |
-| AC-08 | fork guard, forbidden triggers absent | Implemented | s:ci-workflow.test.ts:76,82; s:ci-workflow-rules.test.ts:62-131; `workflow-rules.ts:259` forbidden trigger rule; UNIT |
+| AC-08 | fork guard, forbidden triggers absent | Implemented | Stage G note (2026-12-26): the earlier evidence (s:ci-workflow.test.ts:76,82; s:ci-workflow-rules.test.ts:62-131; `workflow-rules.ts:259`; UNIT on HEAD 09da434) was for the old guard `head.repo.fork == false`. PR https://github.com/mshcherb/dev-digest/pull/22 (merge 520b7965) changed it to `head.repo.full_name == github.repository`, because the demo repo is itself a fork and the old guard skipped every PR (`timeline.md` 16:42; export PR run 51969667270 skipped). The spec was updated by PR #22 (`spec.md:134-140`). Current code read: `constants.ts:68` `FORK_GATE_CONDITION = 'github.event.pull_request.head.repo.full_name == github.repository'`; `workflow.ts:119` emits it; `workflow-rules.ts:190,221` enforces it; s:ci-workflow.test.ts:81 and s:ci-workflow-rules.test.ts:131 (old condition gives `fork_guard`). Live: `export-pr-review.md` (workflow L24 holds the new condition, no forbidden trigger, L3-5); same-repo PR #23 ran the job (`run1-runner-step.log`). No unit run of the post-PR-#22 tests is in this pack (the last UNIT run was on 09da434), so the new-guard unit tests are read, not run. The verdict is carried from the earlier pass (not re-run) |
 | AC-09 | actions pinned by full SHA (3 SHAs, no `archive:false`) | Implemented | `constants.ts:75,80,85` hold the three SHAs of the spec; s:ci-workflow.test.ts:97-118; s:ci-workflow-rules.test.ts:160,167; UNIT. Tag-vs-SHA check not done (see S-25) |
 | AC-10 | runner and config from base commit | Implemented | s:ci-workflow.test.ts:126; s:ci-workflow-rules.test.ts:194,199; `workflow-rules.ts:132-142` restore-before-run rule; UNIT |
-| AC-91 | base without runner → notice, skip | Implemented | s:ci-workflow.test.ts:137; UNIT. Manual demo part is AC-72 stage G |
+| AC-91 | base without runner → notice, skip | Implemented | s:ci-workflow.test.ts:137; UNIT. Manual part (observed, stage G; verdict basis unchanged): export PR's own run 51972669703 ended success with notice "DevDigest is not installed on the base branch yet: merge the setup PR first", runner step skipped, 0 artifacts (`timeline.md` 17:08; `export-pr-review.md` checklist last row). The raw annotation output is not in the pack, only the record |
 | AC-11 | secret/env wiring, `if: always()` upload | Implemented | s:ci-workflow.test.ts:147-173; s:ci-workflow-rules.test.ts:174-222; `workflow-rules.ts:151-156`; UNIT |
-| AC-12 | job id/name, timeout, concurrency | Implemented | s:ci-workflow.test.ts:181,187; s:ci-workflow-rules.test.ts:228-255; UNIT. Check-context name is a stage-G observation (docs behaviour 3) |
+| AC-12 | job id/name, timeout, concurrency | Implemented | s:ci-workflow.test.ts:181,187; s:ci-workflow-rules.test.ts:228-255; UNIT. Manual part (observed, stage G; verdict basis unchanged): check-run name `DevDigest Review`, app github-actions, no commit statuses (`timeline.md` 17:18); `pr23-blocked.json` check `name":"DevDigest Review"`; `ruleset-on.json` required context `DevDigest Review`, integration 15368; `pr23-merge-blocked.png` shows "DevDigest Review / DevDigest Review (pull_request)" as Required |
 | AC-83 | no event expression in `run:` | Implemented | s:ci-workflow.test.ts:195,204; s:ci-workflow-rules.test.ts:266-363; `workflow-rules.ts:158-165` rejects every `${{` in `run:`; UNIT |
 | AC-13 | "Export to CI" modal, stepper, Back/Continue/Install | Implemented | c:ExportWizard.test.tsx:129,142; c:CiTab.test.tsx:180 (Add to CI opens it); CLI. Browser stepper check not in pack |
 | AC-14 | one GitHub Actions card, repo picker, active repo preselected | Implemented | c:ExportWizard.test.tsx:150,161; TargetStep.test.tsx:40,51; s:ci-routes-smoke.test.ts:26 (target 400); `routes.ts` repo lookup; UNIT, CLI |
@@ -108,11 +109,11 @@ Evidence legend (all from `.claude/agent-runs/2026-12-23-export-to-ci/evidence-3
 | AC-70 | Update CI config prefill | Implemented | c:ExportWizard.test.tsx:196; CiTab.test.tsx:186; helpers.test.ts:159,169; CLI |
 | AC-71 | CI tab loading state | Implemented | c:CiTab.test.tsx:88; CLI |
 | AC-105 | CI tab error with Retry | Implemented | c:CiTab.test.tsx:93; CLI |
-| AC-72 | demo: review posted on test PR | Not verifiable | Demo on `mshcherb/dev-digest` not run (stage G). Code path covered by r:run.test.ts:431. Needed: bot review on a test PR, Actions run page |
-| AC-73 | demo: red required check | Not verifiable | Needs the demo with the ruleset active (stage G). Gate exit code tested (r:run.test.ts:413). Needed: red check, blocked merge, ruleset screenshot |
-| AC-74 | demo: no secrets in log and artifact | Not verifiable | Redaction unit-tested (r:redact.test.ts, r:run.test.ts:513,525) but the item is about a real demo run log and artifact. Needed: search of the demo log and `devdigest-result.json` |
-| AC-75 | demo: CI Runs row matches Actions run | Not verifiable | s:ci-ingest.it.test.ts:662 passes on fakes (IT); the real run comparison is not in the pack. Needed: CI Runs row against the Actions run page |
-| AC-76 | demo: ruleset disabled afterwards | Not verifiable | No evidence of the ruleset state; demo not run. Needed: ruleset screenshot or settings export |
+| AC-72 | demo: review posted on test PR | Implemented | Stage G (all under `docs/homework/hw7/evidence/G/`). Same-repo test PR #23 (branch demo/ci-critical, head f6d2869a) opened after export PR #21 was merged (23f48503) and the key set (`timeline.md` 17:16-17:18). `run1-runner-step.log:13` `[agent-runner] findings=2 blockers=2 gateTriggered=true posted=github_review`; env shows `OPENROUTER_API_KEY: ***` (:5). `pr23-review-critical.png`: github-actions[bot] "Security Reviewer — Changes requested", 2 critical, inline file:line; `timeline.md` 17:18 records state CHANGES_REQUESTED (not APPROVE) and run 51974095317. Check ran: `pr23-blocked.json` check `DevDigest Review` COMPLETED. Plus r:run.test.ts:431 (never APPROVE) |
+| AC-73 | demo: red required check | Implemented | `ruleset-on.json`: enforcement `active`, required_status_checks context `DevDigest Review`, integration 15368. `run1-runner-step.log:14` `##[error]Process completed with exit code 1`; `pr23-blocked.json` `mergeStateStatus":"BLOCKED"`, check `DevDigest Review` `conclusion":"FAILURE"` (attempt 2, run 51974095317); `pr23-merge-blocked.png`: check Failing, Required, Merge pull request button disabled. Critical finding with fail-on critical: `run1-devdigest-result.json` verdict request_changes, critical 2. Deviation recorded: the ruleset evidence is an API export plus the merge-box screenshot, not a screenshot of the ruleset settings page (the spec's Verify names a ruleset screenshot) |
+| AC-74 | demo: no secrets in log and artifact | Implemented | `timeline.md` 17:19 and 17:25: search of the full logs of attempts 1 and 2 and both artifacts for `sk-or-`, `ghs_`, `github_pat_`, `ghp_`: no-hit. My Grep of those four patterns over all `.json` and `.log` files in `evidence/G/` (includes `run1-devdigest-result.json`, `run1-attempt2-devdigest-result.json`, `run1-runner-step.log`): no matches; the log shows `OPENROUTER_API_KEY: ***`, `GITHUB_TOKEN: ***` (`run1-runner-step.log:5-6`). Limit: only the runner step of attempt 1 is in the pack as a log, so the full-log scans rest on the recorded search in the timeline; the artifacts are in the pack |
+| AC-75 | demo: CI Runs row matches Actions run | Implemented | `ci-runs-api.json`: rows for repo `mshcherb/dev-digest`, `pr_number` 23, `commit_sha` f6d2869a292816fd31cd7b78989b695446827225 (equals the PR #23 head f6d2869a, `timeline.md` 17:18; also `commit_sha` in both artifacts), `actions_run_id` 51974095317, attempts 1 and 2, `job_url` https://github.com/mshcherb/dev-digest/actions/runs/51974095317 (the Actions run URL of `timeline.md` 17:18). `timeline.md` 17:20: UI row shows PR #23 link and Job link to the same run, after Refresh. Plus s:ci-ingest.it.test.ts:662 (IT). Not in the pack: a screenshot of the CI Runs page; the click on the Job link is recorded, not shown |
+| AC-76 | demo: ruleset disabled afterwards | Implemented | `ruleset-off.json`: id 30568900 `demo-devdigest-review`, `enforcement":"disabled"`, `updated_at` 2026-12-26T17:31:51+01:00; `timeline.md` 17:32 records it as the only ruleset of the repo and PR #23 mergeStateStatus changed from BLOCKED to UNSTABLE. The state is recorded as a settings export (the spec allows "screenshot or settings export"). Deviation recorded: PR #23 is intentionally left open until the user's video; export PR #21 is merged into main and its revert is postponed until after the video (caveat a); neither is part of AC-76 |
 | AC-77 | workspace scoping, 404 for foreign ids | Implemented | s:ci-scope.it.test.ts:49-86 (5 tests); s:ci-export.it.test.ts:391,422; s:ci-installations.it.test.ts:123; s:ci-ingest.it.test.ts:643; IT |
 | AC-78 | Back keeps state | Implemented | c:ExportWizard.test.tsx:325; helpers.test.ts:80; CLI |
 | AC-106 | closing the wizard writes nothing | Implemented | c:ExportWizard.test.tsx:206; s:ci-export.test.ts:255; CLI, UNIT |
@@ -213,12 +214,12 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 | AC-90 | 1, 6, 11 | s:ci-runner-bundle.test.ts:51; s:ci-export.it.test.ts:136 | a297023, 80b0b92 | Implemented |
 | AC-06 | 1, 7, 11, 28 | s:ci-export.it.test.ts:152; c:TargetStep.test.tsx:64 | a297023, 80b0b92, a9f18a6 | Implemented |
 | AC-07 | 2 | s:ci-workflow-rules.test.ts:28; s:ci-workflow.test.ts:47 | a297023 | Implemented |
-| AC-08 | 2 | s:ci-workflow-rules.test.ts:62; s:ci-workflow.test.ts:76 | a297023, 2918e2a | Implemented |
+| AC-08 | 2 | s:ci-workflow-rules.test.ts:62,131; s:ci-workflow.test.ts:76,81 (guard changed by PR #22, 2026-12-26; new-guard tests read, not run in this pack); live: `evidence/G/export-pr-review.md` L24 | a297023, 2918e2a, 800fd6d8 (PR #22, merge 520b7965) | Implemented |
 | AC-09 | 2 | s:ci-workflow.test.ts:97; s:ci-workflow-rules.test.ts:160 | a297023 | Implemented |
 | AC-10 | 2 | s:ci-workflow.test.ts:126; s:ci-workflow-rules.test.ts:194 | a297023 | Implemented |
-| AC-91 | 25 | s:ci-workflow.test.ts:137 | 530d1bc | Implemented |
+| AC-91 | 25 | s:ci-workflow.test.ts:137; manual: `evidence/G/timeline.md` 17:08 (export PR run 51972669703 notice, runner skipped, 0 artifacts) | 530d1bc | Implemented |
 | AC-11 | 2 | s:ci-workflow.test.ts:147; s:ci-workflow-rules.test.ts:174 | a297023 | Implemented |
-| AC-12 | 2, 25 | s:ci-workflow.test.ts:181; s:ci-workflow-rules.test.ts:228 | a297023, 530d1bc | Implemented |
+| AC-12 | 2, 25 | s:ci-workflow.test.ts:181; s:ci-workflow-rules.test.ts:228; manual: `evidence/G/pr23-blocked.json` (check name `DevDigest Review`), `ruleset-on.json` (context), `pr23-merge-blocked.png` | a297023, 530d1bc | Implemented |
 | AC-83 | 2 | s:ci-workflow.test.ts:195; s:ci-workflow-rules.test.ts:266 | a297023, 2d22dc1, 2918e2a, 09da434 | Implemented |
 | AC-13 | 26, 28, 30 | c:ExportWizard.test.tsx:129 | a9f18a6 | Implemented |
 | AC-14 | 1, 4, 11, 28 | c:TargetStep.test.tsx:40; s:ci-routes-smoke.test.ts:26 | a297023, 80b0b92, a9f18a6 | Implemented |
@@ -301,11 +302,11 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 | AC-70 | 27, 30 | c:helpers.test.ts:159; c:CiTab.test.tsx:186 | a9f18a6 | Implemented |
 | AC-71 | 30 | c:CiTab.test.tsx:88 | a9f18a6 | Implemented |
 | AC-105 | 30 | c:CiTab.test.tsx:93 | a9f18a6 | Implemented |
-| AC-72 | 15, 16, 25 | manual demo: none in pack | 855d430, 530d1bc | Not verifiable |
-| AC-73 | 15, 25 | manual demo: none in pack | 855d430, 530d1bc | Not verifiable |
-| AC-74 | 12, 25 | r:redact.test.ts:5; manual demo: none in pack | 855d430, 530d1bc | Not verifiable |
-| AC-75 | 22, 25 | s:ci-ingest.it.test.ts:662; manual demo: none in pack | 2366f80, 530d1bc | Not verifiable |
-| AC-76 | 25 | manual ruleset state: none in pack | 530d1bc | Not verifiable |
+| AC-72 | 15, 16, 25 | manual (stage G): `evidence/G/pr23-review-critical.png`, `run1-runner-step.log`, `timeline.md` 17:18; r:run.test.ts:431 | 855d430, 530d1bc | Implemented |
+| AC-73 | 15, 25 | manual (stage G): `evidence/G/ruleset-on.json`, `pr23-blocked.json`, `pr23-merge-blocked.png`; r:run.test.ts:413 | 855d430, 530d1bc | Implemented |
+| AC-74 | 12, 25 | manual (stage G): grep over `evidence/G/*.json,*.log` no match, `timeline.md` 17:19, 17:25 scan record; r:redact.test.ts:5 | 855d430, 530d1bc | Implemented |
+| AC-75 | 22, 25 | manual (stage G): `evidence/G/ci-runs-api.json`, `timeline.md` 17:20; s:ci-ingest.it.test.ts:662 | 2366f80, 530d1bc | Implemented |
+| AC-76 | 25 | manual (stage G): `evidence/G/ruleset-off.json`, `timeline.md` 17:32 | 530d1bc | Implemented |
 | AC-77 | 4, 9, 11, 22, 24 | s:ci-scope.it.test.ts:49-86; s:ci-installations.it.test.ts:123 | a297023, 80b0b92, 2366f80, 530d1bc | Implemented |
 | AC-78 | 27 | c:helpers.test.ts:80; c:ExportWizard.test.tsx:325 | a9f18a6 | Implemented |
 | AC-106 | 10, 27, 28 | c:ExportWizard.test.tsx:206; s:ci-export.test.ts:255 | 80b0b92, a9f18a6 | Implemented |
@@ -324,11 +325,8 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 | NFR-10 | 2 | s:ci-workflow-rules.test.ts:261 | a297023 | Implemented |
 
 ### Open rows
-- AC-72 — verdict Not verifiable: no test or check besides the manual demo (stage G); no demo evidence.
-- AC-73 — verdict Not verifiable: only the manual demo (stage G) proves it; no evidence.
-- AC-74 — verdict Not verifiable: the manual log and artifact search is missing; only unit tests exist.
-- AC-75 — verdict Not verifiable: the manual comparison of the CI Runs row with the Actions run is missing; only a fake-based test exists.
-- AC-76 — verdict Not verifiable: no ruleset state evidence; demo not run.
+- AC-72, AC-73, AC-74, AC-75, AC-76 — closed by the stage G pack (2026-12-26), all Implemented. Caveats, not open rows: AC-73 ruleset evidence is an API export plus the merge-box screenshot, not a settings-page screenshot; AC-74 full-log scans are recorded in `timeline.md`, the pack holds only the attempt-1 runner step log; PR #23 stays open and the export revert is postponed until after the user's video.
+- Spec-AC rows open: none.
 - Non-AC rows left open: S-16 (empty-env run of `node dist/index.js` has no output), O-6, C-8, C-11, C-12, T-6, T-7, T-9 (Not verifiable).
 
 ### Unplanned changes
@@ -366,7 +364,7 @@ Commit map by step group: steps 1-4 a297023; 5-11 80b0b92; 12-16 855d430; 17-22 
 - Stage M, implementer: "A's drawer unchanged by B" — shown: empty `git diff --stat` of the drawer folder, `exit-codes.txt:35-36` (S-35).
 
 ### Missing inputs
-- Demo evidence (stage G): bot review, red required check, log and artifact secret search, CI Runs row vs Actions run, ruleset state — AC-72, AC-73, AC-74, AC-75, AC-76.
+- Demo evidence (stage G): arrived in `docs/homework/hw7/evidence/G/` on 2026-12-26 — AC-72, AC-73, AC-74, AC-75, AC-76 no longer missing. Not in the pack: the raw logs of the full runs (AC-74 scan rests on the timeline record), a ruleset settings-page screenshot (AC-73), a CI Runs page screenshot (AC-75), the raw AC-91 annotation output.
 - Output of `node agent-runner/dist/index.js` with an empty env (exit code and `r.json`) — S-16.
 - Browser check notes for AC-04, 13, 16, 52, 53, 59, 61, 67, 94 — T-7 (the unit tests cover the same behaviours; rows above rely on them).
 - Output of `git diff --name-only main...` (overlap check) — T-6.
