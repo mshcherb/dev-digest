@@ -222,6 +222,12 @@ Written through the `engineering-insights` skill (`.claude/skills/engineering-in
 **Cause:** the extra script runs `pnpm eval:quality` in `evals/`, which has its own lockfile and no install in a new worktree.
 **Do instead:** run `pnpm install --frozen-lockfile` in `evals/` before `verify:l06`.
 
+### 2026-12-26 — `push-test-gate` runs suites on the working tree, so uncommitted red tests block any push
+**Where:** `.claude/hooks/push-test-gate.mjs:24` (`client-unit` suite), `.claude/hooks/push-test-gate.mjs:261` (suite `cwd` = working tree)
+**Symptom:** `git push origin <older-sha>:<branch>` is denied with `client-unit (failed)` although the pushed commit is green.
+**Cause:** the hook runs vitest in the checkout, not on the pushed commit; red tests left by `test-writer` (TDD red phase) are in the tree.
+**Do instead:** push before the red phase, or after the implementation turns the tests green; never commit the red tests just to push.
+
 ## Session Notes
 <!-- Dated wrap-ups: what changed, what is left. 2–3 lines each. -->
 
