@@ -10,10 +10,11 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button, ErrorState, Skeleton } from "@devdigest/ui";
+import { AppShell } from "@/components/app-shell";
 import { ApiError } from "@/lib/api";
 import { useMultiAgentRun } from "@/lib/hooks/multi-agent";
 import { useCancelRun } from "@/lib/hooks/reviews";
-import { RunTraceDrawer } from "@/components/run-trace-drawer";
+import { RunTraceDrawer, drawerStatus } from "@/components/run-trace-drawer";
 import { ResultsHeader, type ResultsMode } from "../ResultsHeader";
 import { ColumnsView } from "../ColumnsView";
 import { TabsView } from "../TabsView";
@@ -23,6 +24,7 @@ import { s } from "./styles";
 
 export function ResultsView({ multiRunId }: { multiRunId: string }) {
   const t = useTranslations("multiAgentReview.results");
+  const tc = useTranslations("multiAgentReview.breadcrumb");
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -59,6 +61,7 @@ export function ResultsView({ multiRunId }: { multiRunId: string }) {
         prNumber={run.pr_number ?? null}
         agentName={traceColumn?.agent_name ?? null}
         running={traceColumn?.status === "queued" || traceColumn?.status === "running"}
+        status={drawerStatus(traceColumn?.status)}
         onStop={() => cancel.mutate(traceRunId)}
         onClose={() => setTrace(null)}
       />
@@ -130,9 +133,11 @@ export function ResultsView({ multiRunId }: { multiRunId: string }) {
   }
 
   return (
-    <div style={s.root}>
-      {body}
-      {drawer}
-    </div>
+    <AppShell crumb={[{ label: tc("root"), href: "/multi-agent-review" }, { label: tc("results") }]}>
+      <div style={s.root}>
+        {body}
+        {drawer}
+      </div>
+    </AppShell>
   );
 }

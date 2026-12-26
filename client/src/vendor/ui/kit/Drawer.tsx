@@ -1,5 +1,6 @@
 import React from "react";
 import { IconBtn } from "../primitives";
+import { useDialogFocus } from "./useDialogFocus";
 
 export function Drawer({
   width = 720,
@@ -16,6 +17,8 @@ export function Drawer({
   children?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const dialogRef = useDialogFocus(bodyRef, onClose);
   return (
     <div style={{ position: "fixed", inset: 0, display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
       <div
@@ -23,9 +26,12 @@ export function Drawer({
         style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.45)", animation: "ddfadein .15s ease" }}
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         style={{
+          outline: "none",
           position: "relative",
           width,
           maxWidth: "94%",
@@ -54,7 +60,9 @@ export function Drawer({
           </div>
           {onClose && <IconBtn icon="X" label="Close" onClick={onClose} />}
         </div>
-        <div style={{ flex: 1, overflow: "auto", padding: 24 }}>{children}</div>
+        <div ref={bodyRef} style={{ flex: 1, overflow: "auto", padding: 24 }}>
+          {children}
+        </div>
         {footer && (
           <div style={{ borderTop: "1px solid var(--border)", padding: "16px 24px", background: "var(--bg-primary)" }}>
             {footer}

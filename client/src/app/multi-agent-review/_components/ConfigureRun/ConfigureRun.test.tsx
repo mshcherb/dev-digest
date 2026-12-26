@@ -5,6 +5,10 @@ import type { Agent, AgentRunEstimate, PrMeta } from "@devdigest/shared";
 import { mockApi, renderWithProviders, type ApiHandler } from "@/test/render";
 
 const push = vi.fn();
+// The shell (sidebar, palette, shortcuts) is not part of this page's behaviour.
+vi.mock("@/components/app-shell", () => ({
+  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
 }));
